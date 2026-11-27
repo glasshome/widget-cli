@@ -1,4 +1,4 @@
-import { Node, Project, SyntaxKind } from "ts-morph";
+import { Node, Project, type SourceFile, SyntaxKind } from "ts-morph";
 
 export interface TCall {
   line: number;
@@ -24,50 +24,65 @@ const isUseTranslation = (node: Node | undefined, sdk: SdkNames): boolean => {
   );
 };
 
-export function findTCalls(fileName: string, text: string): TCall[] {
-  const file = project.createSourceFile(fileName, text, { overwrite: true });
-  const functions = new Set<string>();
-  const translators = new Set<string>();
-  const sdk: SdkNames = { hooks: new Set(), namespaces: new Set() };
+interface Scope {
+  sdk: SdkNames;
+  functions: Set<string>;
+  translators: Set<string>;
+}
 
+function readImports(file: SourceFile, scope: Scope) {
   for (const decl of file.getImportDeclarations()) {
     if (decl.getModuleSpecifierValue() !== SDK) continue;
     const namespace = decl.getNamespaceImport();
-    if (namespace) sdk.namespaces.add(namespace.getText());
+    if (namespace) scope.sdk.namespaces.add(namespace.getText());
     for (const spec of decl.getNamedImports()) {
       const local = spec.getAliasNode()?.getText() ?? spec.getName();
-      if (spec.getName() === "t") functions.add(local);
-      if (spec.getName() === "useTranslation") sdk.hooks.add(local);
+      if (spec.getName() === "t") scope.functions.add(local);
+      if (spec.getName() === "useTranslation") scope.sdk.hooks.add(local);
     }
   }
+}
+
+function readTranslators(file: SourceFile, scope: Scope) {
   for (const decl of file.getDescendantsOfKind(SyntaxKind.VariableDeclaration)) {
-    if (!isUseTranslation(decl.getInitializer(), sdk)) continue;
+    if (!isUseTranslation(decl.getInitializer(), scope.sdk)) continue;
     const name = decl.getNameNode();
-    if (Node.isIdentifier(name)) translators.add(name.getText());
+    if (Node.isIdentifier(name)) scope.translators.add(name.getText());
     else if (Node.isObjectBindingPattern(name)) {
       for (const element of name.getElements()) {
         const source = element.getPropertyNameNode()?.getText() ?? element.getName();
-        if (source === "t") functions.add(element.getName());
+        if (source === "t") scope.functions.add(element.getName());
       }
     }
   }
+}
 
-  const calls: TCall[] = [];
-  for (const call of file.getDescendantsOfKind(SyntaxKind.CallExpression)) {
-    const callee = call.getExpression();
-    const isT = Node.isIdentifier(callee)
-      ? functions.has(callee.getText())
-      : Node.isPropertyAccessExpression(callee) &&
-        callee.getName() === "t" &&
-        (translators.has(callee.getExpression().getText()) ||
-          isUseTranslation(callee.getExpression(), sdk));
-    if (!isT) continue;
-    const arg = call.getArguments()[0];
-    const literal =
-      arg && (Node.isStringLiteral(arg) || Node.isNoSubstitutionTemplateLiteral(arg))
-        ? arg.getLiteralValue()
-        : null;
-    calls.push({ line: call.getStartLineNumber(), key: literal });
-  }
-  return calls;
+function isTranslatorCall(callee: Node, scope: Scope): boolean {
+  if (Node.isIdentifier(callee)) return scope.functions.has(callee.getText());
+  if (!Node.isPropertyAccessExpression(callee) || callee.getName() !== "t") return false;
+  const owner = callee.getExpression();
+  return scope.translators.has(owner.getText()) || isUseTranslation(owner, scope.sdk);
+}
+
+const literalKey = (arg: Node | undefined): string | null =>
+  arg && (Node.isStringLiteral(arg) || Node.isNoSubstitutionTemplateLiteral(arg))
+    ? arg.getLiteralValue()
+    : null;
+
+export function findTCalls(fileName: string, text: string): TCall[] {
+  const file = project.createSourceFile(fileName, text, { overwrite: true });
+  const scope: Scope = {
+    sdk: { hooks: new Set(), namespaces: new Set() },
+    functions: new Set(),
+    translators: new Set(),
+  };
+  readImports(file, scope);
+  readTranslators(file, scope);
+  return file
+    .getDescendantsOfKind(SyntaxKind.CallExpression)
+    .filter((call) => isTranslatorCall(call.getExpression(), scope))
+    .map((call) => ({
+      line: call.getStartLineNumber(),
+      key: literalKey(call.getArguments()[0]),
+    }));
 }

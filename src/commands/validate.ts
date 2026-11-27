@@ -150,71 +150,82 @@ function validateManifest(manifest: WidgetManifest, installedSdk: string | null)
   };
 }
 
-export function validateCatalogs(
-  cwd: string,
-  slug: string,
+type Findings = Pick<ValidationResult, "errors" | "warnings">;
+
+function manifestTextFindings(manifest: WidgetManifest, english: Record<string, string>): Findings {
+  const errors = reservedRefusals(manifest, english).map(
+    (refusal) => `Reserved key "${refusal.key}": ${refusal.reason}`,
+  );
+  const warnings = reservedKeysLeftOut(manifest).map(
+    (key) =>
+      `Reserved key "${key}" stays English in every language: translations carry plain text only, without {, <, tabs or past the length limit`,
+  );
+  const names = [manifest.name, (manifest as { displayName?: string }).displayName];
+  for (const value of names) {
+    const refusal = typeof value === "string" ? nameRefusal(value) : null;
+    if (refusal) errors.push(`Widget name "${value}": ${refusal}`);
+  }
+  return { errors, warnings };
+}
+
+function localeFileFindings(
+  file: { tag: string; path: string },
   manifest: WidgetManifest,
-): Pick<ValidationResult, "errors" | "warnings"> {
+  english: Record<string, string>,
+): Findings {
+  const rel = `locales/${file.tag}.json`;
+  if (!isSidecarLocale(file.tag)) {
+    return { errors: [`${rel}: "${file.tag}" is not a language GlassHome ships`], warnings: [] };
+  }
+  const parsed = parseCatalog(readFileSync(file.path, "utf8"));
+  if (!parsed.ok) return { errors: [`${rel}: ${JSON.stringify(parsed.error)}`], warnings: [] };
+  if (file.tag === "en") return { errors: [], warnings: [] };
+  const errors = reservedLocaleRefusals(manifest, Object.fromEntries(parsed.value)).map(
+    (refusal) => `${rel}: reserved key "${refusal.key}": ${refusal.reason}`,
+  );
+  const warnings = [...parsed.value.keys()]
+    .filter((key) => !Object.hasOwn(english, key) && !key.startsWith("manifest."))
+    .map((key) => `${rel}: key "${key}" is not in locales/en.json`);
+  return { errors, warnings };
+}
+
+function sourceCallFindings(cwd: string, slug: string, english: Record<string, string>): Findings {
+  const findings: Findings = { errors: [], warnings: [] };
+  for (const file of widgetSourceFiles(cwd, slug)) {
+    if (!/\.tsx?$/.test(file)) continue;
+    const rel = relative(cwd, file);
+    for (const call of findTCalls(rel, readFileSync(file, "utf8"))) {
+      if (call.key === null) {
+        findings.warnings.push(
+          `${rel}:${call.line} t() takes a key that is not a literal, so it is not checked`,
+        );
+      } else if (!Object.hasOwn(english, call.key)) {
+        findings.errors.push(`${rel}:${call.line} t("${call.key}") is not in locales/en.json`);
+      }
+    }
+  }
+  return findings;
+}
+
+export function validateCatalogs(cwd: string, slug: string, manifest: WidgetManifest): Findings {
   const errors: string[] = [];
-  const warnings: string[] = [];
-  const localesDir = resolve(cwd, "src", slug, "locales");
   let english: Record<string, string> = {};
   try {
     english = readAuthorEnglish(cwd, slug);
   } catch (err) {
     errors.push(err instanceof Error ? err.message : String(err));
   }
-
-  for (const refusal of reservedRefusals(manifest, english)) {
-    errors.push(`Reserved key "${refusal.key}": ${refusal.reason}`);
-  }
-  for (const key of reservedKeysLeftOut(manifest)) {
-    warnings.push(
-      `Reserved key "${key}" stays English in every language: translations carry plain text only, without {, <, tabs or past the length limit`,
-    );
-  }
-  const names = [manifest.name, (manifest as { displayName?: string }).displayName];
-  for (const value of names) {
-    const refusal = typeof value === "string" ? nameRefusal(value) : null;
-    if (refusal) errors.push(`Widget name "${value}": ${refusal}`);
-  }
-
-  for (const file of localeFiles(localesDir)) {
-    const rel = `locales/${file.tag}.json`;
-    if (!isSidecarLocale(file.tag)) {
-      errors.push(`${rel}: "${file.tag}" is not a language GlassHome ships`);
-      continue;
-    }
-    const parsed = parseCatalog(readFileSync(file.path, "utf8"));
-    if (!parsed.ok) {
-      errors.push(`${rel}: ${JSON.stringify(parsed.error)}`);
-      continue;
-    }
-    if (file.tag === "en") continue;
-    for (const refusal of reservedLocaleRefusals(manifest, Object.fromEntries(parsed.value))) {
-      errors.push(`${rel}: reserved key "${refusal.key}": ${refusal.reason}`);
-    }
-    for (const key of parsed.value.keys()) {
-      if (!Object.hasOwn(english, key) && !key.startsWith("manifest.")) {
-        warnings.push(`${rel}: key "${key}" is not in locales/en.json`);
-      }
-    }
-  }
-
-  for (const file of widgetSourceFiles(cwd, slug)) {
-    if (!/\.tsx?$/.test(file)) continue;
-    const rel = relative(cwd, file);
-    for (const call of findTCalls(rel, readFileSync(file, "utf8"))) {
-      if (call.key === null) {
-        warnings.push(
-          `${rel}:${call.line} t() takes a key that is not a literal, so it is not checked`,
-        );
-      } else if (!Object.hasOwn(english, call.key)) {
-        errors.push(`${rel}:${call.line} t("${call.key}") is not in locales/en.json`);
-      }
-    }
-  }
-  return { errors, warnings };
+  const phases = [
+    manifestTextFindings(manifest, english),
+    ...localeFiles(resolve(cwd, "src", slug, "locales")).map((file) =>
+      localeFileFindings(file, manifest, english),
+    ),
+    sourceCallFindings(cwd, slug, english),
+  ];
+  return {
+    errors: [...errors, ...phases.flatMap((p) => p.errors)],
+    warnings: phases.flatMap((p) => p.warnings),
+  };
 }
 
 export async function runValidate(
