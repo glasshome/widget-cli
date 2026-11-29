@@ -5,6 +5,14 @@ All notable changes to `@glasshome/widget-cli` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.22.7](https://github.com/glasshome/widget-cli/compare/v0.22.6...v0.22.7) (2026-11-29)
+
+
+### Bug Fixes
+
+* **deps:** pin sync-layer 0.12.14 ([52065bd](https://github.com/glasshome/widget-cli/commit/52065bd83c22c3c094721cbaebfe637d05c9d9ca))
+* **deps:** pin sync-layer 0.12.14 ([c31af65](https://github.com/glasshome/widget-cli/commit/c31af65944191cbebc2d24728a2c3b47cc7401a5))
+
 ## [0.22.6](https://github.com/glasshome/widget-cli/compare/v0.22.5...v0.22.6) (2026-11-27)
 
 
