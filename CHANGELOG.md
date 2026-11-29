@@ -5,6 +5,23 @@ All notable changes to `@glasshome/widget-cli` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.22.7](https://github.com/glasshome/widget-cli/compare/v0.22.6...v0.22.7) (2026-11-29)
+
+
+### Bug Fixes
+
+* **deps:** pin sync-layer 0.12.14 ([52065bd](https://github.com/glasshome/widget-cli/commit/52065bd83c22c3c094721cbaebfe637d05c9d9ca))
+* **deps:** pin sync-layer 0.12.14 ([c31af65](https://github.com/glasshome/widget-cli/commit/c31af65944191cbebc2d24728a2c3b47cc7401a5))
+
+## [0.22.6](https://github.com/glasshome/widget-cli/compare/v0.22.5...v0.22.6) (2026-11-27)
+
+
+### Bug Fixes
+
+* **deps:** bun.lock follows the widget-sdk 1.34.2 pin ([94ed40f](https://github.com/glasshome/widget-cli/commit/94ed40f40db92dcf79215cd25a6adae157de560b))
+* **deps:** pin widget-sdk 1.34.2 ([0275cfb](https://github.com/glasshome/widget-cli/commit/0275cfb53239dc72e30d2e4f4ce8884e70f52271))
+* **deps:** pin widget-sdk 1.34.2 ([d874d7b](https://github.com/glasshome/widget-cli/commit/d874d7bd7808e020ff01623534e9f7fd7b16eed2))
+
 ## [0.22.5](https://github.com/glasshome/widget-cli/compare/v0.22.4...v0.22.5) (2026-11-24)
 
 
