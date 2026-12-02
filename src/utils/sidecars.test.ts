@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { emitFiles, refusedSidecars, walkSidecars } from "./sidecars";
@@ -50,9 +50,8 @@ describe("walkSidecars", () => {
 describe("emitFiles", () => {
   test("copies src/<w>/files and leaves assets/ out", () => {
     root = mkdtempSync(join(tmpdir(), "emit-files-"));
-    cpSync(join(import.meta.dir, "../../../widgets/src/lock"), join(root, "src", "lock"), {
-      recursive: true,
-    });
+    mkdirSync(join(root, "src", "lock", "assets"), { recursive: true });
+    writeFileSync(join(root, "src", "lock", "assets", "preview.png"), "p");
     emitFiles(root, "lock");
     expect(existsSync(join(root, "dist", "lock", "files"))).toBe(false);
 
