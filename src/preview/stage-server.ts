@@ -64,6 +64,18 @@ export interface StageServerOptions {
   manifestPath: (widget: string) => string;
 }
 
+/** A served widget's built file, or null when the path names none. */
+function widgetFileResponse(path: string, opts: StageServerOptions): Response | null {
+  const [, widget, name] = WIDGET_FILE.exec(path) ?? [];
+  if (!widget || !name || !opts.widgets.includes(widget) || !FILE_PATH.test(`files/${name}`))
+    return null;
+  const file = resolve(opts.distDir, widget, "files", name);
+  const type = MIME[file.slice(file.lastIndexOf(".") + 1)] ?? "application/octet-stream";
+  return existsSync(file)
+    ? new Response(readFileSync(file), { headers: headers(type) })
+    : text("Not Found", 404);
+}
+
 /** Serves one page: its stage files, built bundles and files, widget manifests and icons, under the CLI's own CSP. */
 export function startStageServer(opts: StageServerOptions): {
   origin: string;
@@ -90,19 +102,8 @@ export function startStageServer(opts: StageServerOptions): {
         existsSync(opts.manifestPath(manifest[1]))
       )
         return text(readFileSync(opts.manifestPath(manifest[1]), "utf8"));
-      const widgetFile = WIDGET_FILE.exec(path);
-      if (
-        widgetFile?.[1] &&
-        widgetFile[2] &&
-        opts.widgets.includes(widgetFile[1]) &&
-        FILE_PATH.test(`files/${widgetFile[2]}`)
-      ) {
-        const file = resolve(opts.distDir, widgetFile[1], "files", widgetFile[2]);
-        const type = MIME[file.slice(file.lastIndexOf(".") + 1)] ?? "application/octet-stream";
-        return existsSync(file)
-          ? new Response(readFileSync(file), { headers: headers(type) })
-          : text("Not Found", 404);
-      }
+      const widgetFile = widgetFileResponse(path, opts);
+      if (widgetFile) return widgetFile;
       const icons = ICONS.exec(path);
       if (icons?.[1]) return iconsFor(icons[1], url.searchParams.get("icons"));
 

@@ -116,6 +116,24 @@ async function download(url: URL, limit: number): Promise<Uint8Array> {
   return result.value;
 }
 
+function assertStagePaths(files: Record<string, unknown>): void {
+  const paths = Object.keys(files);
+  if (paths.length > MAX_FILES) throw new Error(`the stage lists more than ${MAX_FILES} files`);
+  const lower = new Set<string>();
+  for (const path of paths) {
+    if (lower.has(path.toLowerCase()))
+      throw new Error(`${path}: collides with another path in the stage`);
+    lower.add(path.toLowerCase());
+  }
+  for (const path of paths) {
+    const sha = files[path];
+    if (!STAGE_PATH.test(path) || path.split("/").some((s) => s === "." || s === ".."))
+      throw new Error(`${path}: not a path inside the stage`);
+    if (path === MANIFEST_NAME || typeof sha !== "string" || !SHA256_HEX.test(sha))
+      throw new Error(`${path}: the manifest gives no sha-256 for it`);
+  }
+}
+
 function parseManifest(bytes: Uint8Array): StageManifest {
   let raw: unknown;
   try {
@@ -137,21 +155,7 @@ function parseManifest(bytes: Uint8Array): StageManifest {
     throw new Error("the stage manifest lists its parameters as something other than names");
   if (!m.files || typeof m.files !== "object" || Array.isArray(m.files))
     throw new Error("the stage manifest lists no files");
-  const paths = Object.keys(m.files);
-  if (paths.length > MAX_FILES) throw new Error(`the stage lists more than ${MAX_FILES} files`);
-  const lower = new Set<string>();
-  for (const path of paths) {
-    if (lower.has(path.toLowerCase()))
-      throw new Error(`${path}: collides with another path in the stage`);
-    lower.add(path.toLowerCase());
-  }
-  for (const path of paths) {
-    const sha = m.files[path];
-    if (!STAGE_PATH.test(path) || path.split("/").some((s) => s === "." || s === ".."))
-      throw new Error(`${path}: not a path inside the stage`);
-    if (path === MANIFEST_NAME || typeof sha !== "string" || !SHA256_HEX.test(sha))
-      throw new Error(`${path}: the manifest gives no sha-256 for it`);
-  }
+  assertStagePaths(m.files);
   return m as StageManifest;
 }
 
