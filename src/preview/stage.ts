@@ -27,12 +27,15 @@ const SHA256_HEX = /^[0-9a-f]{64}$/;
 export interface StageDir {
   dir: string;
   sdkVersion: string;
+  /** The query parameters the stage accepts; empty for a stage that lists none. */
+  params: ReadonlySet<string>;
   from: "network" | "cache";
 }
 
 interface StageManifest {
   stageVersion: number;
   sdkVersion: string;
+  params?: string[];
   files: Record<string, string>;
 }
 
@@ -113,6 +116,24 @@ async function download(url: URL, limit: number): Promise<Uint8Array> {
   return result.value;
 }
 
+function assertStagePaths(files: Record<string, unknown>): void {
+  const paths = Object.keys(files);
+  if (paths.length > MAX_FILES) throw new Error(`the stage lists more than ${MAX_FILES} files`);
+  const lower = new Set<string>();
+  for (const path of paths) {
+    if (lower.has(path.toLowerCase()))
+      throw new Error(`${path}: collides with another path in the stage`);
+    lower.add(path.toLowerCase());
+  }
+  for (const path of paths) {
+    const sha = files[path];
+    if (!STAGE_PATH.test(path) || path.split("/").some((s) => s === "." || s === ".."))
+      throw new Error(`${path}: not a path inside the stage`);
+    if (path === MANIFEST_NAME || typeof sha !== "string" || !SHA256_HEX.test(sha))
+      throw new Error(`${path}: the manifest gives no sha-256 for it`);
+  }
+}
+
 function parseManifest(bytes: Uint8Array): StageManifest {
   let raw: unknown;
   try {
@@ -127,23 +148,14 @@ function parseManifest(bytes: Uint8Array): StageManifest {
     );
   if (typeof m.sdkVersion !== "string" || !semver.valid(m.sdkVersion))
     throw new Error("the stage manifest names no SDK version");
+  if (
+    m.params !== undefined &&
+    (!Array.isArray(m.params) || m.params.some((param) => typeof param !== "string"))
+  )
+    throw new Error("the stage manifest lists its parameters as something other than names");
   if (!m.files || typeof m.files !== "object" || Array.isArray(m.files))
     throw new Error("the stage manifest lists no files");
-  const paths = Object.keys(m.files);
-  if (paths.length > MAX_FILES) throw new Error(`the stage lists more than ${MAX_FILES} files`);
-  const lower = new Set<string>();
-  for (const path of paths) {
-    if (lower.has(path.toLowerCase()))
-      throw new Error(`${path}: collides with another path in the stage`);
-    lower.add(path.toLowerCase());
-  }
-  for (const path of paths) {
-    const sha = m.files[path];
-    if (!STAGE_PATH.test(path) || path.split("/").some((s) => s === "." || s === ".."))
-      throw new Error(`${path}: not a path inside the stage`);
-    if (path === MANIFEST_NAME || typeof sha !== "string" || !SHA256_HEX.test(sha))
-      throw new Error(`${path}: the manifest gives no sha-256 for it`);
-  }
+  assertStagePaths(m.files);
   return m as StageManifest;
 }
 
@@ -209,6 +221,10 @@ async function downloadInto(
   }
 }
 
+function stageFacts(manifest: StageManifest): Pick<StageDir, "sdkVersion" | "params"> {
+  return { sdkVersion: manifest.sdkVersion, params: new Set(manifest.params ?? []) };
+}
+
 /** The dash's stage, verified file by file against its manifest and kept under `cacheRoot`. */
 export async function fetchStage(
   dashUrl: string,
@@ -232,24 +248,24 @@ export async function fetchStage(
     note(
       `${base.origin} is unreachable; using the cached stage (SDK ${cached.manifest.sdkVersion})`,
     );
-    return { dir: cached.dir, sdkVersion: cached.manifest.sdkVersion, from: "cache" };
+    return { dir: cached.dir, ...stageFacts(cached.manifest), from: "cache" };
   }
 
   const manifest = parseManifest(manifestBytes);
   assertSdk(manifest, widgetSdkRange);
   const dir = join(cacheRoot, sha256(manifestBytes));
-  if (verifiedEntry(dir)) return { dir, sdkVersion: manifest.sdkVersion, from: "cache" };
+  if (verifiedEntry(dir)) return { dir, ...stageFacts(manifest), from: "cache" };
 
   mkdirSync(cacheRoot, { recursive: true });
   if (existsSync(dir)) {
-    if (verifiedEntry(dir)) return { dir, sdkVersion: manifest.sdkVersion, from: "cache" };
+    if (verifiedEntry(dir)) return { dir, ...stageFacts(manifest), from: "cache" };
     renameSync(dir, `${dir}.stale-${process.pid}-${randomBytes(4).toString("hex")}`);
   }
   await downloadInto(base, manifest, manifestBytes, dir);
   for (const name of readdirSync(cacheRoot))
     if (name.startsWith(`${basename(dir)}.stale-${process.pid}-`))
       rmSync(join(cacheRoot, name), { recursive: true, force: true });
-  return { dir, sdkVersion: manifest.sdkVersion, from: "network" };
+  return { dir, ...stageFacts(manifest), from: "network" };
 }
 
 /** The stage's bytes, read once and hashed again, so what is served is what the manifest names. */

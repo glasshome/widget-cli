@@ -93,6 +93,18 @@ test("a path that leaves the stage, a newer stage or another SDK is refused", as
   await expect(fetchStage(url(), tmp(), "^2.0.0")).rejects.toThrow("1.30.0");
 });
 
+test("the parameters a stage lists are kept from the network and the cache; an older stage lists none", async () => {
+  const files = Object.fromEntries(Object.entries(FILES).map(([p, t]) => [p, sha(t)]));
+  serveManifest({ stageVersion: 1, sdkVersion: "1.30.0", params: ["src", "files"], files });
+  const root = tmp();
+  expect([...(await fetchStage(url(), root, "^1.0.0")).params]).toEqual(["src", "files"]);
+  expect([...(await fetchStage(url(), root, "^1.0.0")).params]).toEqual(["src", "files"]);
+  serveManifest({ stageVersion: 1, sdkVersion: "1.30.0", files });
+  expect((await fetchStage(url(), tmp(), "^1.0.0")).params.size).toBe(0);
+  serveManifest({ stageVersion: 1, sdkVersion: "1.30.0", params: "files", files });
+  await expect(fetchStage(url(), tmp(), "^1.0.0")).rejects.toThrow("parameters");
+});
+
 test("a cached file edited on disk is fetched again", async () => {
   serve({});
   const root = tmp();

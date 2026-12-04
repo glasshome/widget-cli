@@ -4,6 +4,7 @@ import lucideJson from "@iconify-json/lucide/icons.json";
 import mdiJson from "@iconify-json/mdi/icons.json";
 import type { IconifyJSON } from "@iconify/types";
 import { getIcons } from "@iconify/utils";
+import { FILE_PATH } from "@glasshome/widget-contract/sidecars";
 
 export const STAGE_CSP =
   "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; media-src 'self' data: blob:; frame-src 'none'; object-src 'none'; base-uri 'none'";
@@ -17,6 +18,10 @@ const MAX_ICONS = 256;
 const BUNDLE = /^\/dist\/([A-Za-z0-9._-]+)\.(js|css)$/;
 const MANIFEST = /^\/manifest\/([A-Za-z0-9._-]+)\.json$/;
 const ICONS = /^\/iconify\/([a-z0-9-]+)\.json$/;
+const WIDGET_FILE = /^\/widget-files\/local\/local\/([A-Za-z0-9._-]+)\/0\.0\.0\/files\/([^/]+)$/;
+
+/** The folder the stage names a built widget's `files/` from, in the shape the realm admits. */
+export const filesBase = (widget: string) => `/widget-files/local/local/${widget}/0.0.0/files/`;
 
 const MIME: Record<string, string> = {
   html: "text/html; charset=utf-8",
@@ -26,6 +31,9 @@ const MIME: Record<string, string> = {
   woff2: "font/woff2",
   json: "application/json",
   bin: "application/octet-stream",
+  png: "image/png",
+  jpg: "image/jpeg",
+  webp: "image/webp",
 };
 
 const headers = (type: string) => ({
@@ -56,7 +64,19 @@ export interface StageServerOptions {
   manifestPath: (widget: string) => string;
 }
 
-/** Serves one page: its stage files, built bundles, widget manifests and icons, under the CLI's own CSP. */
+/** A served widget's built file, or null when the path names none. */
+function widgetFileResponse(path: string, opts: StageServerOptions): Response | null {
+  const [, widget, name] = WIDGET_FILE.exec(path) ?? [];
+  if (!widget || !name || !opts.widgets.includes(widget) || !FILE_PATH.test(`files/${name}`))
+    return null;
+  const file = resolve(opts.distDir, widget, "files", name);
+  const type = MIME[file.slice(file.lastIndexOf(".") + 1)] ?? "application/octet-stream";
+  return existsSync(file)
+    ? new Response(readFileSync(file), { headers: headers(type) })
+    : text("Not Found", 404);
+}
+
+/** Serves one page: its stage files, built bundles and files, widget manifests and icons, under the CLI's own CSP. */
 export function startStageServer(opts: StageServerOptions): {
   origin: string;
   stop: () => Promise<void>;
@@ -82,6 +102,8 @@ export function startStageServer(opts: StageServerOptions): {
         existsSync(opts.manifestPath(manifest[1]))
       )
         return text(readFileSync(opts.manifestPath(manifest[1]), "utf8"));
+      const widgetFile = widgetFileResponse(path, opts);
+      if (widgetFile) return widgetFile;
       const icons = ICONS.exec(path);
       if (icons?.[1]) return iconsFor(icons[1], url.searchParams.get("icons"));
 
