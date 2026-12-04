@@ -1,6 +1,6 @@
 {
   "name": "@glasshome/widget-cli",
-  "version": "0.23.1",
+  "version": "0.24.0",
   "description": "CLI for creating and managing GlassHome widgets",
   "keywords": [
     "cli",
