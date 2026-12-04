@@ -1,11 +1,17 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { STAGE_CSP, startStageServer } from "./stage-server";
+import { filesBase, STAGE_CSP, startStageServer } from "./stage-server";
 
+const HERO = new Uint8Array([82, 73, 70, 70]);
 const dist = mkdtempSync(join(tmpdir(), "stage-server-"));
 writeFileSync(join(dist, "w.js"), "export default 1");
+mkdirSync(join(dist, "w", "files"), { recursive: true });
+writeFileSync(join(dist, "w", "files", "hero.webp"), HERO);
+writeFileSync(join(dist, "w", "files", "notes.txt"), "notes");
+mkdirSync(join(dist, "other", "files"), { recursive: true });
+writeFileSync(join(dist, "other", "files", "hero.webp"), HERO);
 let server: ReturnType<typeof startStageServer>;
 
 beforeAll(() => {
@@ -48,6 +54,26 @@ test("files are served with their type, and only the listed ones", async () => {
   );
   expect((await fetch(`${server.origin}/assets/../../etc/passwd`)).status).toBe(404);
   expect((await fetch(`${server.origin}/dist/other.js`)).status).toBe(404);
+});
+
+test("a served widget's built files are images at the folder the stage names", async () => {
+  const res = await fetch(`${server.origin}${filesBase("w")}hero.webp`);
+  expect(res.headers.get("content-type")).toBe("image/webp");
+  expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+  expect(res.headers.get("content-security-policy")).toBe(STAGE_CSP);
+  expect(new Uint8Array(await res.arrayBuffer())).toEqual(HERO);
+});
+
+test("no other widget's files, and nothing outside the files grammar", async () => {
+  for (const path of [
+    `${filesBase("other")}hero.webp`,
+    `${filesBase("w")}notes.txt`,
+    `${filesBase("w")}HERO.webp`,
+    `${filesBase("w")}missing.webp`,
+    "/widget-files/local/local/w/1.0.0/files/hero.webp",
+    `${filesBase("w")}%2E%2E%2Fw.js`,
+  ])
+    expect((await fetch(`${server.origin}${path}`)).status).toBe(404);
 });
 
 test("a request that names another host is refused", async () => {

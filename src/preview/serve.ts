@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { buildWidgets } from "@glasshome/widget-sdk/vite";
 import semver from "semver";
 import vitePluginSolid from "vite-plugin-solid";
-import { startStageServer } from "./stage-server";
+import { filesBase, startStageServer } from "./stage-server";
 import { assertWidgetSdk, fetchStage, readStage, stageCacheRoot } from "./stage";
 
 export interface HarnessServer {
@@ -14,6 +14,7 @@ export interface HarnessServer {
   sdkVersion: string;
   withManifest: ReadonlySet<string>;
   withCss: ReadonlySet<string>;
+  withFiles: ReadonlySet<string>;
   close: () => Promise<void>;
 }
 
@@ -28,12 +29,13 @@ export interface StageRequest {
 }
 
 export function stageUrl(
-  server: Pick<HarnessServer, "base" | "withManifest" | "withCss">,
+  server: Pick<HarnessServer, "base" | "withManifest" | "withCss" | "withFiles">,
   req: StageRequest,
 ): string {
   const q = new URLSearchParams({ src: `/dist/${req.widget}.js` });
   if (server.withCss.has(req.widget)) q.set("css", `/dist/${req.widget}.css`);
   if (server.withManifest.has(req.widget)) q.set("man", `/manifest/${req.widget}.json`);
+  if (server.withFiles.has(req.widget)) q.set("files", filesBase(req.widget));
   q.set("ex", String(req.ex));
   q.set("theme", req.theme);
   if (req.box) {
@@ -49,7 +51,7 @@ export function stageUrl(
 /**
  * Build the widget bundles, fetch the dash's stage, and serve both on loopback.
  * The stage page can reach only what is listed here: its verified files, the
- * built bundles and manifests, and the two icon sets.
+ * built bundles, files and manifests, and the two icon sets.
  */
 export async function serveHarness(
   projectDir: string,
@@ -88,6 +90,13 @@ export async function serveHarness(
     if (range && semver.validRange(range)) assertWidgetSdk(stage, name, range);
   }
 
+  // An older dash's stage refuses a parameter it does not list.
+  const withFiles = new Set(
+    stage.params.has("files")
+      ? widgets.filter((name) => existsSync(resolve(distDir, name, "files")))
+      : [],
+  );
+
   const server = startStageServer({ files: readStage(stage), distDir, widgets, manifestPath });
   return {
     base: `${server.origin}/index.html`,
@@ -97,6 +106,7 @@ export async function serveHarness(
     sdkVersion: stage.sdkVersion,
     withManifest,
     withCss,
+    withFiles,
     close: server.stop,
   };
 }
