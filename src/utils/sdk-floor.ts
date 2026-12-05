@@ -73,18 +73,21 @@ type Settled = { ok: true } | { ok: false; message: string };
 
 type Floor = { ok: true; floor: string; notice: string | null } | { ok: false; message: string };
 
-const KEPT_BECAUSE: Readonly<Record<string, string>> = {
+const KEPT_BECAUSE = {
   namespace_import: "the widget imports the SDK as a namespace",
   direct_ui_import: "the widget imports @glasshome/ui directly",
   no_history: "the installed SDK predates export history",
   unreadable: "the built bundle could not be read",
-};
+} as const;
 
-function kept(buildSdk: string, why: string): Floor {
+const isKeptReason = (why: string): why is keyof typeof KEPT_BECAUSE =>
+  Object.hasOwn(KEPT_BECAUSE, why);
+
+function kept(buildSdk: string, why: keyof typeof KEPT_BECAUSE): Floor {
   return {
     ok: true,
     floor: buildSdk,
-    notice: `Floor kept at ${buildSdk}: ${KEPT_BECAUSE[why] ?? why}`,
+    notice: `Floor kept at ${buildSdk}: ${KEPT_BECAUSE[why]}`,
   };
 }
 
@@ -120,7 +123,7 @@ function floorOf(cwd: string, widgetName: string): Floor {
       message: `${result.names.join(", ")} ${verb} not in any released SDK. Release the SDK first.`,
     };
   }
-  if (result.reason === "derived") return { ok: true, floor: result.floor, notice: null };
+  if (!isKeptReason(result.reason)) return { ok: true, floor: result.floor, notice: null };
   return kept(result.floor, result.reason);
 }
 
