@@ -48,7 +48,8 @@ function validateManifest(manifest: WidgetManifest, installedSdk: string | null)
     typeof manifest.maxSize.h === "number";
 
   // Canonical publish-time validation shared with the Hub.
-  const schemaResult = publishManifestSchema.safeParse(manifest);
+  const { version: _version, ...published } = manifest;
+  const schemaResult = publishManifestSchema.safeParse(published);
   if (!schemaResult.success) {
     errors.push(`Manifest schema: ${formatSchemaError(schemaResult.error)}`);
     const capabilities = (manifest as { capabilities?: unknown }).capabilities;
