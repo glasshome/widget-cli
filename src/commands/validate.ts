@@ -151,7 +151,7 @@ type Findings = Pick<ValidationResult, "errors" | "warnings">;
 
 function manifestTextFindings(manifest: WidgetManifest, english: Record<string, string>): Findings {
   const errors = reservedRefusals(manifest, english).map(
-    (refusal) => `Reserved key "${refusal.key}": ${refusal.reason}`,
+    (refusal) => `Reserved key "${refusal.key}": ${refusal.kind}`,
   );
   const warnings = reservedKeysLeftOut(manifest).map(
     (key) =>
@@ -160,7 +160,7 @@ function manifestTextFindings(manifest: WidgetManifest, english: Record<string, 
   const names = [manifest.name, (manifest as { displayName?: string }).displayName];
   for (const value of names) {
     const refusal = typeof value === "string" ? nameRefusal(value) : null;
-    if (refusal) errors.push(`Widget name "${value}": ${refusal}`);
+    if (refusal) errors.push(`Widget name "${value}": ${refusal.kind}`);
   }
   return { errors, warnings };
 }
@@ -178,7 +178,7 @@ function localeFileFindings(
   if (!parsed.ok) return { errors: [`${rel}: ${JSON.stringify(parsed.error)}`], warnings: [] };
   if (file.tag === "en") return { errors: [], warnings: [] };
   const errors = reservedLocaleRefusals(manifest, Object.fromEntries(parsed.value)).map(
-    (refusal) => `${rel}: reserved key "${refusal.key}": ${refusal.reason}`,
+    (refusal) => `${rel}: reserved key "${refusal.key}": ${refusal.kind}`,
   );
   const warnings = [...parsed.value.keys()]
     .filter((key) => !Object.hasOwn(english, key) && !key.startsWith("manifest."))

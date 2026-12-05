@@ -73,15 +73,19 @@ type Settled = { ok: true } | { ok: false; message: string };
 
 type Floor = { ok: true; floor: string; notice: string | null } | { ok: false; message: string };
 
-const KEPT_BECAUSE = {
-  "namespace-import": "the widget imports the SDK as a namespace",
-  "direct-ui-import": "the widget imports @glasshome/ui directly",
-  "no-history": "the installed SDK predates export history",
+const KEPT_BECAUSE: Readonly<Record<string, string>> = {
+  namespace_import: "the widget imports the SDK as a namespace",
+  direct_ui_import: "the widget imports @glasshome/ui directly",
+  no_history: "the installed SDK predates export history",
   unreadable: "the built bundle could not be read",
-} as const;
+};
 
-function kept(buildSdk: string, why: keyof typeof KEPT_BECAUSE): Floor {
-  return { ok: true, floor: buildSdk, notice: `Floor kept at ${buildSdk}: ${KEPT_BECAUSE[why]}` };
+function kept(buildSdk: string, why: string): Floor {
+  return {
+    ok: true,
+    floor: buildSdk,
+    notice: `Floor kept at ${buildSdk}: ${KEPT_BECAUSE[why] ?? why}`,
+  };
 }
 
 function floorOf(cwd: string, widgetName: string): Floor {
@@ -93,7 +97,7 @@ function floorOf(cwd: string, widgetName: string): Floor {
     };
   }
   const record = readExportHistory(cwd);
-  if (!record) return kept(buildSdk, "no-history");
+  if (!record) return kept(buildSdk, "no_history");
   const code = readBuiltChunks(cwd, widgetName);
   if (code === null) return kept(buildSdk, "unreadable");
 
@@ -103,17 +107,17 @@ function floorOf(cwd: string, widgetName: string): Floor {
     buildSdk,
     releases: record.releases,
   });
-  if ("incomplete" in result) {
+  if (result.kind === "incomplete") {
     return {
       ok: false,
-      message: `The SDK's export history has no entry for ${result.incomplete.join(", ")}, so no floor can be derived. Run scripts/backfill-export-history.ts in the SDK, then rebuild it.`,
+      message: `The SDK's export history has no entry for ${result.releases.join(", ")}, so no floor can be derived. Run scripts/backfill-export-history.ts in the SDK, then rebuild it.`,
     };
   }
-  if ("refused" in result) {
-    const verb = result.refused.length === 1 ? "is" : "are";
+  if (result.kind === "refused") {
+    const verb = result.names.length === 1 ? "is" : "are";
     return {
       ok: false,
-      message: `${result.refused.join(", ")} ${verb} not in any released SDK. Release the SDK first.`,
+      message: `${result.names.join(", ")} ${verb} not in any released SDK. Release the SDK first.`,
     };
   }
   if (result.reason === "derived") return { ok: true, floor: result.floor, notice: null };

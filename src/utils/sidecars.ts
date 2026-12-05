@@ -9,7 +9,6 @@ import {
   statSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
-import { LOCALES } from "@glasshome/widget-contract";
 import { sidecarPathRefusal } from "@glasshome/widget-contract/sidecars";
 import { uploadToR2 } from "./hub-api";
 
@@ -62,8 +61,8 @@ export function walkSidecars(distDir: string, slug: string): Sidecar[] {
 
 export function refusedSidecars(sidecars: readonly Sidecar[]): string[] {
   return sidecars.flatMap((sidecar) => {
-    const refusal = sidecarPathRefusal(sidecar.path, LOCALES);
-    return refusal ? [`${sidecar.path} (${refusal})`] : [];
+    const refusal = sidecarPathRefusal(sidecar.path);
+    return refusal ? [`${sidecar.path} (${refusal.kind})`] : [];
   });
 }
 

@@ -44,7 +44,7 @@ describe("validateCatalogs", () => {
   test("a manifest key written in en.json is author-defined", () => {
     const cwd = widget({ "en.json": '{"manifest.name":"X"}' });
     const { errors } = validateCatalogs(cwd, "climate", manifest);
-    expect(errors.join("\n")).toContain("author-defined");
+    expect(errors.join("\n")).toContain("author_defined");
   });
 
   test("a locale's reserved name over the limit, text past the grammar or an unknown key fails", () => {
@@ -57,9 +57,9 @@ describe("validateCatalogs", () => {
     });
     const errors = validateCatalogs(cwd, "climate", manifest).errors.join("\n");
     expect(errors).toContain("fr.json");
-    expect(errors).toContain("too-long");
+    expect(errors).toContain("too_long");
     expect(errors).toContain("grammar");
-    expect(errors).toContain("unknown-key");
+    expect(errors).toContain("unknown_key");
   });
 
   test("a literal t() key missing from en.json fails with key, file and line", () => {
