@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
-import { buildSdkVersion } from "@glasshome/widget-contract/sdk-floor";
+import { buildSdkVersion } from "@glasshome/widget-contract/sdk-version";
 import semver from "semver";
 import { isBunGlobalCache } from "./resolution";
 

@@ -3,7 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import { log, spinner } from "@clack/prompts";
 import semver from "semver";
 import { installedGuide, writeAgentStubs } from "../utils/agent-guide";
-import { buildSdkVersion } from "@glasshome/widget-contract/sdk-floor";
+import { buildSdkVersion } from "@glasshome/widget-contract/sdk-version";
 import { discoverWidgets, readManifest, writeManifest } from "../utils/manifest";
 import { getInstalledSdkVersion } from "../utils/sdk-version";
 import { runValidate } from "./validate";
