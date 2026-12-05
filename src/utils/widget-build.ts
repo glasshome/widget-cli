@@ -1,12 +1,11 @@
 import { pathToFileURL } from "node:url";
+import type { SdkMajor } from "@glasshome/widget-contract/sdk-version";
 import type { BuildWidgetsOptions } from "@glasshome/widget-sdk/vite";
 import semver from "semver";
 import type { Plugin } from "vite";
 import { discoverWidgets, readManifest } from "./manifest";
 import { isBunGlobalCache } from "./resolution";
 import { getInstalledSdkVersion } from "./sdk-version";
-
-type SdkMajor = 1 | 2;
 
 type SolidPluginFactory = (options?: Record<string, unknown>) => Plugin | Plugin[];
 

@@ -8,7 +8,7 @@ import { isBunGlobalCache } from "./resolution";
 /**
  * The SDK a widget actually builds against.
  *
- * `@glasshome/widget-sdk` is host-provided (`HOST_PROVIDED_MODULES`), so the
+ * `@glasshome/widget-sdk` is host-provided (`BY_MAJOR`), so the
  * build externalizes it and the published bundle runs against whatever SDK the
  * host serves. That is why `manifest.sdkVersion` exists: it is the range the
  * host checks before mounting. It must be derived from, and checked against,
