@@ -2,12 +2,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { log, spinner } from "@clack/prompts";
 import {
+  checkSdkCompat,
   formatSchemaError,
   isSidecarLocale,
   nameRefusal,
   publishManifestSchema,
   requiresCapabilities,
-  satisfiesSdk,
 } from "@glasshome/widget-contract";
 import { parseCatalog } from "@glasshome/widget-contract/i18n";
 import {
@@ -73,17 +73,14 @@ function validateManifest(manifest: WidgetManifest, installedSdk: string | null)
     manifest.sdkVersion &&
     manifest.sdkVersion !== "*" &&
     semver.validRange(manifest.sdkVersion) &&
-    !satisfiesSdk(installedSdk, manifest.sdkVersion)
+    checkSdkCompat(installedSdk, manifest.sdkVersion).kind === "block"
   ) {
     errors.push(
       `sdkVersion "${manifest.sdkVersion}" excludes the installed SDK ${installedSdk}, so it claims a compatibility it was not built for; \`bun widget publish\` sets it from the built bundle`,
     );
   }
 
-  // INS-05: "*" sdkVersion is rejected at publish time, authors must declare
-  // a real range (e.g. "^0.3.0"). Installed widgets that already ship "*" are
-  // still tolerated by the loader with a warn-and-mount, but new publishes
-  // are blocked here.
+  // INS-05: "*" sdkVersion is rejected at publish time, authors must declare a real range.
   if (manifest.sdkVersion === "*") {
     errors.push(
       `sdkVersion "*" is not allowed, declare a semver range (e.g. "^0.3.0") to opt into host compatibility checks`,
