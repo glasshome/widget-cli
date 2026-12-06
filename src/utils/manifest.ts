@@ -1,9 +1,9 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
-import type { WidgetManifest as SdkWidgetManifest } from "@glasshome/widget-sdk";
+import type { WidgetManifest as PublishedManifest } from "@glasshome/widget-contract";
 
-export type WidgetManifest = SdkWidgetManifest & { version?: string };
+export type WidgetManifest = PublishedManifest & { version?: string };
 
 export interface Registry {
   version: number;
