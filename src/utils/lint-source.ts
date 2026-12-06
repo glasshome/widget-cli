@@ -31,12 +31,12 @@ const LOCALE_RULES: { pattern: RegExp; message: string }[] = [
     pattern:
       /\.toLocale(?:(?:Date|Time)?String|(?:Upper|Lower)Case)\(\s*(?:(?:undefined|\[\s*\])\s*)?[,)]/,
     message:
-      "toLocaleString() and toLocaleUpperCase() with no locale use the browser's language; use formatNumber, formatDate or formatTemperature from the SDK, or pass a locale.",
+      "toLocaleString() and toLocaleUpperCase() with no locale use the browser's language; use formatNumber, formatDate or formatTemperature from useTranslation(), or pass a locale.",
   },
   {
     pattern: /\bIntl\.\w+\(\s*(?:(?:undefined|\[\s*\])\s*)?[,)](?!\.resolvedOptions)/,
     message:
-      "an Intl formatter with no locale uses the browser's language; use formatNumber or formatDate from the SDK, or pass a locale.",
+      "an Intl formatter with no locale uses the browser's language; use formatNumber or formatDate from useTranslation(), or pass a locale.",
   },
   {
     pattern: /\.localeCompare\((?:[^,]*\)|[^,]*,\s*undefined\b)/,
