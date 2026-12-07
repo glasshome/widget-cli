@@ -1,3 +1,3 @@
-const UPGRADE_COMMAND = "bunx @glasshome/widget-cli@1 upgrade";
+import { UPGRADE_LINE } from "../../cli/names";
 
-export const UPGRADE_HINT = `Coming from SDK 1? Run ${UPGRADE_COMMAND}.`;
+export const UPGRADE_HINT = `Coming from SDK 1? Run ${UPGRADE_LINE}.`;

@@ -2,24 +2,19 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { intro, log, outro } from "@clack/prompts";
+import { CLI_BIN } from "../src/cli/names";
+import { findProject } from "../src/cli/project";
+import { finish } from "../src/cli/report";
 import { notifyCliUpdate, notifySdkUpdate } from "../src/utils/version";
 
 function resolveWidgetDir(): string {
-  if (explicitDir) {
-    const dir = resolve(process.cwd(), explicitDir);
-    if (existsSync(resolve(dir, "src"))) return dir;
-    log.error(`No src/ directory found in ${dir}`);
-    process.exit(1);
-  }
-  const cwd = process.cwd();
-  if (existsSync(resolve(cwd, "src"))) return cwd;
-  const sibling = resolve(cwd, "../widgets");
-  if (existsSync(resolve(sibling, "src"))) return sibling;
-  return cwd;
+  const found = findProject(resolve(process.cwd(), explicitDir ?? "."));
+  if (!found.ok) finish({ refusal: found.refusal, items: [] }, { json: flags.json === true });
+  return found.root;
 }
 
 const HELP = `
-glasshome-widget <command> [--dir <path>] [options]
+glasshome-widget [--dir <path>] [--json] <command> [options]
 
 Commands:
   create                 Create a new widget project (default when no project found)
@@ -80,6 +75,7 @@ const { values: flags, positionals } = parseArgs({
   args: process.argv.slice(2),
   options: {
     dir: { type: "string" },
+    json: { type: "boolean" },
     name: { type: "string" },
     description: { type: "string" },
     bump: { type: "string" },
@@ -127,7 +123,7 @@ if (effectiveCommand === "help") {
   process.exit(0);
 }
 
-intro(`glasshome-widget ${effectiveCommand}`);
+intro(`${CLI_BIN} ${effectiveCommand}`);
 
 // Best-effort, throttled nudge when a newer CLI is on npm. Never blocks.
 await notifyCliUpdate();
