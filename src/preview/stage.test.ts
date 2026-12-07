@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "bun:test";
-import { fetchStage } from "./stage";
+import { assertWidgetSdk, fetchStage } from "./stage";
 
 const FILES: Record<string, string> = { "stage.js": "export {}", "assets/a.css": "a{}" };
 const SHA = "0".repeat(64);
@@ -91,6 +91,19 @@ test("a path that leaves the stage, a newer stage or another SDK is refused", as
   await expect(fetchStage(url(), tmp(), "^1.0.0")).rejects.toThrow("upgrade @glasshome/widget-cli");
   serveManifest({ stageVersion: 1, sdkVersion: "1.30.0", files: {} });
   await expect(fetchStage(url(), tmp(), "^2.0.0")).rejects.toThrow("1.30.0");
+});
+
+test("a stage that runs both SDK majors serves a widget of either", async () => {
+  serveManifest({
+    stageVersion: 1,
+    sdkVersion: "1.30.0",
+    sdkVersions: { 1: "1.30.0", 2: "2.0.0" },
+    files: {},
+  });
+  const stage = await fetchStage(url(), tmp(), "^2.0.0");
+  expect(() => assertWidgetSdk(stage, "climate", "^2.0.0")).not.toThrow();
+  expect(() => assertWidgetSdk(stage, "legacy", "^1.0.0")).not.toThrow();
+  expect(() => assertWidgetSdk(stage, "future", "^3.0.0")).toThrow("1.30.0 and 2.0.0");
 });
 
 test("a cached file edited on disk is fetched again", async () => {

@@ -27,12 +27,14 @@ const SHA256_HEX = /^[0-9a-f]{64}$/;
 export interface StageDir {
   dir: string;
   sdkVersion: string;
+  sdkVersions: string[];
   from: "network" | "cache";
 }
 
 interface StageManifest {
   stageVersion: number;
   sdkVersion: string;
+  sdkVersions?: Record<string, string>;
   files: Record<string, string>;
 }
 
@@ -127,6 +129,15 @@ function parseManifest(bytes: Uint8Array): StageManifest {
     );
   if (typeof m.sdkVersion !== "string" || !semver.valid(m.sdkVersion))
     throw new Error("the stage manifest names no SDK version");
+  const majors = m.sdkVersions;
+  if (
+    majors !== undefined &&
+    (!majors ||
+      typeof majors !== "object" ||
+      Array.isArray(majors) ||
+      !Object.values(majors).every((v) => typeof v === "string" && semver.valid(v)))
+  )
+    throw new Error("the stage manifest names an SDK version that is not one");
   if (!m.files || typeof m.files !== "object" || Array.isArray(m.files))
     throw new Error("the stage manifest lists no files");
   const paths = Object.keys(m.files);
@@ -147,11 +158,19 @@ function parseManifest(bytes: Uint8Array): StageManifest {
   return m as StageManifest;
 }
 
-function assertSdk(manifest: StageManifest, range: string): void {
-  if (!semver.satisfies(manifest.sdkVersion, range))
+function runsSdks(manifest: StageManifest): string[] {
+  return [...new Set([manifest.sdkVersion, ...Object.values(manifest.sdkVersions ?? {})])];
+}
+
+function assertSdk(versions: string[], range: string, label?: string): void {
+  if (!versions.some((v) => semver.satisfies(v, range)))
     throw new Error(
-      `the stage runs SDK ${manifest.sdkVersion}, outside the widget's sdkVersion ${range}`,
+      `${label ? `${label}: ` : ""}the stage runs SDK ${versions.join(" and ")}, outside the widget's sdkVersion ${range}`,
     );
+}
+
+function stageDir(dir: string, manifest: StageManifest, from: StageDir["from"]): StageDir {
+  return { dir, sdkVersion: manifest.sdkVersion, sdkVersions: runsSdks(manifest), from };
 }
 
 function verifiedEntry(dir: string): StageManifest | null {
@@ -228,28 +247,28 @@ export async function fetchStage(
       throw new Error(
         `${base.origin} is unreachable and no stage is cached: ${(err as Error).message}`,
       );
-    assertSdk(cached.manifest, widgetSdkRange);
+    assertSdk(runsSdks(cached.manifest), widgetSdkRange);
     note(
       `${base.origin} is unreachable; using the cached stage (SDK ${cached.manifest.sdkVersion})`,
     );
-    return { dir: cached.dir, sdkVersion: cached.manifest.sdkVersion, from: "cache" };
+    return stageDir(cached.dir, cached.manifest, "cache");
   }
 
   const manifest = parseManifest(manifestBytes);
-  assertSdk(manifest, widgetSdkRange);
+  assertSdk(runsSdks(manifest), widgetSdkRange);
   const dir = join(cacheRoot, sha256(manifestBytes));
-  if (verifiedEntry(dir)) return { dir, sdkVersion: manifest.sdkVersion, from: "cache" };
+  if (verifiedEntry(dir)) return stageDir(dir, manifest, "cache");
 
   mkdirSync(cacheRoot, { recursive: true });
   if (existsSync(dir)) {
-    if (verifiedEntry(dir)) return { dir, sdkVersion: manifest.sdkVersion, from: "cache" };
+    if (verifiedEntry(dir)) return stageDir(dir, manifest, "cache");
     renameSync(dir, `${dir}.stale-${process.pid}-${randomBytes(4).toString("hex")}`);
   }
   await downloadInto(base, manifest, manifestBytes, dir);
   for (const name of readdirSync(cacheRoot))
     if (name.startsWith(`${basename(dir)}.stale-${process.pid}-`))
       rmSync(join(cacheRoot, name), { recursive: true, force: true });
-  return { dir, sdkVersion: manifest.sdkVersion, from: "network" };
+  return stageDir(dir, manifest, "network");
 }
 
 /** The stage's bytes, read once and hashed again, so what is served is what the manifest names. */
@@ -268,8 +287,5 @@ export function readStage(stage: StageDir): Map<string, Uint8Array> {
 
 /** Throws naming `label` when the stage's SDK is outside `range`. */
 export function assertWidgetSdk(stage: StageDir, label: string, range: string): void {
-  if (!semver.satisfies(stage.sdkVersion, range))
-    throw new Error(
-      `${label}: the stage runs SDK ${stage.sdkVersion}, outside the widget's sdkVersion ${range}`,
-    );
+  assertSdk(stage.sdkVersions, range, label);
 }
