@@ -4,8 +4,8 @@ import {
   formatSchemaError,
   isSidecarLocale,
   nameRefusal,
+  publishManifestSchema,
   type WidgetManifest,
-  widgetManifestSchema,
 } from "@glasshome/widget-contract";
 import { parseCatalog } from "@glasshome/widget-contract/i18n";
 import {
@@ -40,7 +40,9 @@ export function checkManifest(
     const message = err instanceof Error ? err.message : String(err);
     return { ok: false, item: finding("CHECK-manifest", { file }, message) };
   }
-  const parsed = widgetManifestSchema.safeParse(json);
+  const { version: _version, ...published } =
+    typeof json === "object" && json !== null ? (json as Record<string, unknown>) : {};
+  const parsed = publishManifestSchema.safeParse(published);
   if (parsed.success) return { ok: true, manifest: parsed.data };
   return {
     ok: false,
@@ -64,12 +66,8 @@ function manifestTextItems(name: string, manifest: WidgetManifest, english: Cata
   for (const key of reservedKeysLeftOut(manifest)) {
     items.push(finding("CHECK-reserved-english", { file }, `${key} stays English`));
   }
-  const displayName = (manifest as { displayName?: unknown }).displayName;
-  for (const value of [manifest.name, displayName]) {
-    if (typeof value !== "string") continue;
-    const refusal = nameRefusal(value);
-    if (refusal) items.push(finding("CHECK-name", { file }, `"${value}": ${refusal.kind}`));
-  }
+  const refusal = nameRefusal(manifest.name);
+  if (refusal) items.push(finding("CHECK-name", { file }, `"${manifest.name}": ${refusal.kind}`));
   return items;
 }
 

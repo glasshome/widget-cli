@@ -5,7 +5,8 @@ type CliCode =
   | "typescript_missing"
   | "tsconfig_missing"
   | "typecheck_failed"
-  | "build_failed";
+  | "build_failed"
+  | "widget_not_found";
 
 export interface CliRefusal {
   code: CliCode | HubErrorCode;

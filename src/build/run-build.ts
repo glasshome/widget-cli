@@ -49,7 +49,7 @@ function compilerItems(output: string): ReportItem[] {
     } else if (/^\s/.test(line) && last) {
       last.message = `${last.message}\n${line.trim()}`;
     } else if (line.trim() !== "") {
-      items.push(finding("CHECK-types", { file: "tsconfig.json" }, line.trim()));
+      items.push(finding("CHECK-types", { file: "." }, line.trim()));
     }
   }
   return items;
@@ -141,14 +141,23 @@ export async function runBuild(
   options: BuildOptions = {},
   deps: BuildDeps = { resolveTypescript },
 ): Promise<BuildResult> {
+  const available = discoverWidgets(cwd);
+  const unknown = options.only?.filter((name) => !available.includes(name)) ?? [];
+  if (unknown.length > 0) {
+    const refusal: CliRefusal = {
+      code: "widget_not_found",
+      message: `No widget named ${unknown.join(", ")}. Available: ${available.join(", ") || "none"}.`,
+    };
+    return { refusal, items: [], widgets: [] };
+  }
+
   const refusedTypes = typecheck(cwd, deps);
   if (refusedTypes) return refusedTypes;
 
   const refusal = await bundle(cwd, options);
   if (refusal) return { refusal, items: [], widgets: [] };
 
-  const only = options.only && new Set(options.only);
-  const names = discoverWidgets(cwd).filter((name) => !only || only.has(name));
+  const names = options.only ?? available;
 
   const items: ReportItem[] = [];
   const widgets: BuiltWidget[] = [];

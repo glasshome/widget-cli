@@ -15,7 +15,8 @@ const RULES = {
   },
   "CHECK-manifest": {
     status: "error",
-    message: "The built manifest is not one the Hub publishes.",
+    message:
+      "The built manifest is not one the Hub publishes: a field past its cap, an unknown key or sizes out of order.",
   },
   "CHECK-catalog": {
     status: "error",

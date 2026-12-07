@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { appendFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runCopy as copyFixture } from "../../test-fixtures/run-copy";
 import { exitCode } from "../cli/report";
@@ -19,6 +19,11 @@ function runCopy(name: string): string {
 
 function appendLine(dir: string, file: string, line: string): void {
   appendFileSync(join(dir, file), `${line}\n`);
+}
+
+function replaceIn(dir: string, file: string, from: string, to: string): void {
+  const path = join(dir, file);
+  writeFileSync(path, readFileSync(path, "utf8").replace(from, to));
 }
 
 test("one build writes bundle, catalogs and files under dist/<w>", async () => {
@@ -63,6 +68,49 @@ test("a type error refuses the build and lists each compiler error", async () =>
       file: "src/hello/index.tsx",
       line: 12,
       rule: "CHECK-types",
+    }),
+  ]);
+  expect(result.widgets).toEqual([]);
+});
+
+test("an unknown widget name is refused before anything builds, naming the widgets", async () => {
+  const dir = runCopy("one-widget");
+  const result = await runBuild(dir, { only: ["helo"] });
+  expect(result.refusal).toEqual({
+    code: "widget_not_found",
+    message: "No widget named helo. Available: hello.",
+  });
+  expect(existsSync(join(dir, "dist"))).toBe(false);
+  expect(exitCode(result)).toBe(1);
+});
+
+test("a minSize past maxSize fails the build with CHECK-manifest", async () => {
+  const dir = runCopy("one-widget");
+  replaceIn(dir, "src/hello/index.tsx", "minSize: { w: 1, h: 1 }", "minSize: { w: 3, h: 1 }");
+  const result = await runBuild(dir);
+  expect(result.items).toEqual([
+    expect.objectContaining({
+      status: "error",
+      file: "dist/hello/manifest.json",
+      rule: "CHECK-manifest",
+    }),
+  ]);
+  expect(exitCode(result)).toBe(1);
+});
+
+test("a defaultSize outside minSize and maxSize fails the build with CHECK-manifest", async () => {
+  const dir = runCopy("one-widget");
+  replaceIn(
+    dir,
+    "src/hello/index.tsx",
+    "capabilities: []",
+    "capabilities: [], defaultSize: { w: 3, h: 1 }",
+  );
+  const result = await runBuild(dir);
+  expect(result.items).toEqual([
+    expect.objectContaining({
+      rule: "CHECK-manifest",
+      message: expect.stringContaining("defaultSize"),
     }),
   ]);
   expect(result.widgets).toEqual([]);

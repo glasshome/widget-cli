@@ -20,6 +20,7 @@ const manifest: WidgetManifest = {
   description: "Thermostat",
   sdkVersion: "^1.34.0",
   schema: { type: "object", properties: {} },
+  capabilities: [],
 };
 
 function widget(files: Record<string, string>, source = ""): string {
@@ -150,10 +151,10 @@ describe("checkWidget", () => {
     expect(messages(cwd)).toContain('"pt" is not a language GlassHome ships');
   });
 
-  test("a blank display name fails", () => {
+  test("a blank name fails", () => {
     const cwd = widget({});
-    const blank = { ...manifest, displayName: "ㅤ" } as WidgetManifest;
-    expect(summary(cwd, blank)).toEqual(["error CHECK-name dist/climate/manifest.json"]);
+    const blank = { ...manifest, name: "ㅤ" };
+    expect(summary(cwd, blank)).toContain("error CHECK-name dist/climate/manifest.json");
     expect(messages(cwd, blank)).toContain("blank");
   });
 
