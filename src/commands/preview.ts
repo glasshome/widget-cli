@@ -122,6 +122,7 @@ export interface SweepFlags {
   config?: string;
   service?: string[];
   click?: string;
+  sheet?: string;
   eval?: string;
 }
 
@@ -199,6 +200,7 @@ export async function runSweepPreview(
       config: parseConfig(flags.config),
       services: flags.service ?? [],
       click: flags.click,
+      sheet: flags.sheet,
       evaluate: flags.eval,
       onProgress: progress,
       onResult: (line) => process.stdout.write(`${line}\n`),

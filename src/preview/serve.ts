@@ -25,6 +25,7 @@ export interface StageRequest {
   config?: Record<string, string | number | boolean>;
   services?: string[];
   at?: Date;
+  sheet?: string;
 }
 
 export function stageUrl(
@@ -43,6 +44,7 @@ export function stageUrl(
   if (req.config) q.set("cfg", Buffer.from(JSON.stringify(req.config)).toString("base64url"));
   for (const s of req.services ?? []) q.append("svc", s);
   if (req.at) q.set("at", req.at.toISOString());
+  if (req.sheet) q.set("sheet", req.sheet);
   return `${server.base}?${q}`;
 }
 

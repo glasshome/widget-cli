@@ -37,6 +37,7 @@ Commands:
                          --service <domain.service|entity_id|json> changes demo state first (repeatable)
                          --at <iso time> sets the clock, --click <selector> taps before the shot
                          --eval <expr> prints an expression per render (root = widget shadow root)
+                         --sheet <tab> opens the widget's dialog on that tab (controls, settings) first
   validate [name]        Validate all widgets or a specific one
   publish [hub-url]      Build and publish a widget to Hub
                          --allow-prerelease-dash publishes when only a beta or rc Dash runs it
@@ -96,6 +97,7 @@ const { values: flags, positionals } = parseArgs({
     config: { type: "string" },
     service: { type: "string", multiple: true },
     click: { type: "string" },
+    sheet: { type: "string" },
     eval: { type: "string" },
     dry: { type: "boolean" },
     help: { type: "boolean", short: "h" },
@@ -181,6 +183,7 @@ switch (effectiveCommand) {
       config: str(flags.config),
       service: flags.service?.flatMap((s) => str(s) ?? []),
       click: str(flags.click),
+      sheet: str(flags.sheet),
       eval: str(flags.eval),
     };
     const dash = str(flags.dash);
