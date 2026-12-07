@@ -59,6 +59,7 @@ function refreshAgentStubs(cwd: string): void {
 }
 
 const SDK_PKG = "@glasshome/widget-sdk";
+const BUILT_SDK_MAJOR = 2;
 
 /** Moves each manifest whose sdkVersion floors at another SDK major onto the installed SDK. */
 function moveManifestsToMajor(cwd: string, installed: string): void {
@@ -185,7 +186,8 @@ export async function runUpgrade(cwd: string, options: UpgradeOptions = {}): Pro
   }
 
   const before = getInstalledSdkVersion(cwd);
-  const target = options.to ?? (before ? `^${semver.major(before)}` : "latest");
+  const major = before ? semver.major(before) : null;
+  const target = options.to ?? (major === null ? "latest" : `^${Math.max(major, BUILT_SDK_MAJOR)}`);
   if (!bumpSdkDependency(cwd, section, target)) process.exit(1);
 
   const installed = getInstalledSdkVersion(cwd);

@@ -30,9 +30,9 @@ bunx @glasshome/widget-cli create
 | `publish [hub-url]` | Select and publish a widget to GlassHome Hub |
 | `login [hub-url]` | Authenticate with GlassHome Hub (required before publish) |
 | `info [name]` | Show widget metadata and bundle info |
-| `upgrade` | Upgrade @glasshome/widget-sdk to the newest release of its major |
+| `upgrade` | Upgrade @glasshome/widget-sdk to the newest release of its major; an SDK 1 project moves to SDK 2 |
 
-`build`, `connect` and `preview` compile SDK 2 projects with the Vite and `@solidjs/vite-plugin` this CLI ships, so a project installs neither. A project on `@glasshome/widget-sdk` 1 is refused with `sdk_major_unsupported`; run `bunx @glasshome/widget-cli@1 upgrade` to move it to SDK 2.
+`build`, `connect` and `preview` compile SDK 2 projects with the Vite and `@solidjs/vite-plugin` this CLI ships, so a project installs neither. A project on `@glasshome/widget-sdk` 1 is refused with `sdk_major_unsupported`; `bunx @glasshome/widget-cli@1 upgrade` moves it to SDK 2.
 
 Running `glasshome-widget` with no command inside a widget project shows help. Outside a widget project, it starts the create wizard.
 

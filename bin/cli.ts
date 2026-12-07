@@ -40,7 +40,7 @@ Commands:
                          --lower-floor publishes at a derived sdkVersion floor below the manifest's
   login [hub-url]        Authenticate with GlassHome Hub
   validate, info         Run build
-  upgrade                Upgrade @glasshome/widget-sdk within its major (or --to <version>)
+  upgrade                Upgrade @glasshome/widget-sdk within its major, SDK 1 to SDK 2 (or --to <version>)
   migrate config         Rewrite widgets' raw-zod config to defineConfig + field.*
                          --name <widget> targets one; --dry previews without writing
   help                   Show this help message

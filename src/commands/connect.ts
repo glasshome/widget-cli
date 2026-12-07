@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { log, note, spinner } from "@clack/prompts";
 import color from "picocolors";
 import { buildWidgets, createIntrospectSession } from "../build/vite";
+import { finish } from "../cli/report";
 import { bundleUrlSlug, widgetDistPaths } from "../build/vite/dist-layout";
 import { trpcMutate, trpcQuery } from "../utils/api";
 import {
@@ -20,7 +21,6 @@ import { lintAndReport } from "../utils/lint-source";
 import { discoverWidgets, readRegistry } from "../utils/manifest";
 import { withQuietStdout } from "../utils/quiet";
 import { projectSdkRefusal } from "../utils/widget-build";
-import { finish } from "../cli/report";
 
 interface RegistryWidget {
   name: string;

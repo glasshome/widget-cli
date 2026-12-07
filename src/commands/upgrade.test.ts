@@ -98,3 +98,83 @@ describe("sdkDependencySection", () => {
     expect(sdkDependencySection({ dependencies: { zod: "^4" } })).toBeNull();
   });
 });
+
+describe("upgrade on a standalone SDK 1 project", () => {
+  const dir = mkdtempSync(join(tmpdir(), "glasshome-upgrade-sdk1-"));
+  const project = join(dir, "project");
+  const versions = ["1.36.2", "2.0.0"];
+  const tarballs = new Map(
+    versions.map((version) => {
+      const at = join(dir, `sdk-${version}`);
+      mkdirSync(join(at, "package"), { recursive: true });
+      writeFileSync(
+        join(at, "package", "package.json"),
+        JSON.stringify({ name: "@glasshome/widget-sdk", version }),
+      );
+      Bun.spawnSync(["tar", "czf", "sdk.tgz", "package"], { cwd: at });
+      return [`/sdk-${version}.tgz`, readFileSync(join(at, "sdk.tgz"))];
+    }),
+  );
+
+  const registry = Bun.serve({
+    port: 0,
+    fetch(req) {
+      const url = new URL(req.url);
+      const tarball = tarballs.get(url.pathname);
+      if (tarball) return new Response(tarball);
+      if (decodeURIComponent(url.pathname) !== "/@glasshome/widget-sdk") {
+        return new Response("{}", { status: 404 });
+      }
+      const entry = (version: string) => ({
+        name: "@glasshome/widget-sdk",
+        version,
+        dist: { tarball: `${url.origin}/sdk-${version}.tgz` },
+      });
+      return Response.json({
+        name: "@glasshome/widget-sdk",
+        "dist-tags": { latest: "1.36.2" },
+        versions: Object.fromEntries(versions.map((version) => [version, entry(version)])),
+      });
+    },
+  });
+
+  afterAll(async () => {
+    await registry.stop(true);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("a bare upgrade moves it to SDK 2 and never answers with the upgrade refusal", async () => {
+    mkdirSync(join(project, "node_modules/@glasshome/widget-sdk"), { recursive: true });
+    writeFileSync(
+      join(project, "package.json"),
+      JSON.stringify({ name: "p", devDependencies: { "@glasshome/widget-sdk": "1.36.1" } }),
+    );
+    writeFileSync(
+      join(project, "node_modules/@glasshome/widget-sdk/package.json"),
+      JSON.stringify({ name: "@glasshome/widget-sdk", version: "1.36.1" }),
+    );
+
+    const run = Bun.spawn(["bun", join(import.meta.dir, "../../bin/cli.ts"), "upgrade"], {
+      cwd: project,
+      env: {
+        ...process.env,
+        HOME: dir,
+        CI: "1",
+        BUN_CONFIG_REGISTRY: registry.url.origin,
+        BUN_INSTALL_CACHE_DIR: join(dir, "cache"),
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [stdout, stderr] = await Promise.all([
+      new Response(run.stdout).text(),
+      new Response(run.stderr).text(),
+    ]);
+    await run.exited;
+    const output = `${stdout}${stderr}`;
+
+    const installed = join(project, "node_modules/@glasshome/widget-sdk/package.json");
+    expect(JSON.parse(readFileSync(installed, "utf-8")).version).toBe("2.0.0");
+    expect(output).not.toContain("sdk_major_unsupported");
+  });
+});
