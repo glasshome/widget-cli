@@ -52,6 +52,7 @@ const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const UPDATE_FETCH_TIMEOUT_MS = 2000;
 const CLI_PKG = "@glasshome/widget-cli";
 const SDK_PKG = "@glasshome/widget-sdk";
+const SDK_2_DOCS = "https://glasshome.app/docs/widgets/widget-sdk-2-0";
 
 interface UpdateCache {
   lastCheck: number;
@@ -113,6 +114,17 @@ async function getLatestVersions(): Promise<{ cli: string | null; sdk: string | 
   return merged;
 }
 
+/** The update line for a CLI at `current` when `latestCli` is out; null when there is nothing to say. */
+export function cliNudge(current: string, latestCli: string): string | null {
+  if (!semver.valid(current) || !semver.valid(latestCli) || !semver.gt(latestCli, current)) {
+    return null;
+  }
+  if (semver.major(latestCli) > semver.major(current)) {
+    return `widget-cli ${semver.major(latestCli)} builds SDK ${semver.major(latestCli) + 1} projects only; this project stays on ${semver.major(current)}.${semver.minor(current)}. To move it to SDK ${semver.major(latestCli) + 1}: bunx ${CLI_PKG}@${semver.major(latestCli)} upgrade`;
+  }
+  return `widget-cli ${latestCli} is available. Update: bun add -d ${CLI_PKG}@${latestCli}`;
+}
+
 /**
  * Best-effort nudge: warn when a newer CLI is published on npm. Runs on every
  * command but only queries the registry once per day (shared cache in
@@ -123,13 +135,9 @@ async function getLatestVersions(): Promise<{ cli: string | null; sdk: string | 
 export async function notifyCliUpdate(): Promise<void> {
   if (notifierDisabled()) return;
 
-  const current = getCliVersion();
   const { cli: latest } = await getLatestVersions();
-  if (latest && semver.valid(latest) && semver.gt(latest, current)) {
-    log.warn(
-      `A newer widget CLI is available (${current} → ${latest}). Update:  bun add -g ${CLI_PKG}@latest`,
-    );
-  }
+  const line = latest ? cliNudge(getCliVersion(), latest) : null;
+  if (line) log.warn(line);
 }
 
 /** The @glasshome/widget-sdk version this project declares in its package.json. */
@@ -152,6 +160,25 @@ function getProjectSdkVersion(cwd: string): string | null {
   }
 }
 
+/** The update line for a project declaring SDK `declared`; null when it is current or the latest is not a version. */
+export function sdkNudge(
+  declared: string,
+  latest: { cli: string | null; sdk: string | null },
+): string | null {
+  const have = semver.minVersion(declared)?.version;
+  if (!have || !latest.sdk || !semver.valid(latest.sdk) || !semver.gt(latest.sdk, have)) {
+    return null;
+  }
+  if (semver.major(latest.sdk) > semver.major(have)) {
+    const head = `Widget SDK ${semver.major(latest.sdk)} is out (${latest.sdk}).`;
+    if (latest.cli && semver.valid(latest.cli) && semver.major(latest.cli) >= 1) {
+      return `${head} Move this project to it: bunx ${CLI_PKG}@${semver.major(latest.cli)} upgrade`;
+    }
+    return `${head} Moving to it changes your widget code: ${SDK_2_DOCS}`;
+  }
+  return `A newer widget SDK is available (${have} → ${latest.sdk}). Update:  bun widget upgrade`;
+}
+
 /**
  * Best-effort nudge: warn when the project's @glasshome/widget-sdk is behind the
  * latest published SDK. Same throttled cache as the CLI check; opt out the same
@@ -163,10 +190,6 @@ export async function notifySdkUpdate(cwd: string): Promise<void> {
   const declared = getProjectSdkVersion(cwd);
   if (!declared) return;
 
-  const { sdk: latest } = await getLatestVersions();
-  if (latest && semver.valid(latest) && semver.gt(latest, declared)) {
-    log.warn(
-      `A newer widget SDK is available (${declared} → ${latest}). Update:  bun widget upgrade`,
-    );
-  }
+  const line = sdkNudge(declared, await getLatestVersions());
+  if (line) log.warn(line);
 }
