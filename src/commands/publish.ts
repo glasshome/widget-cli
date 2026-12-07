@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { cancel, confirm, log, select, spinner } from "@clack/prompts";
 import semver from "semver";
+import { runBuild } from "../build/run-build";
+import { exitCode, printResult } from "../cli/report";
 import { getHubUrl, getToken, renewHubToken, renewingCaller } from "../utils/auth";
 import { confirmPublish, fetchScopes, requestPublish, uploadToR2 } from "../utils/hub-api";
 import { lintAndReport } from "../utils/lint-source";
@@ -23,7 +25,6 @@ import {
   walkSidecars,
 } from "../utils/sidecars";
 import { settleSdkFloor } from "../utils/sdk-floor";
-import { typecheckAndReport } from "../utils/typecheck";
 import { enforceCliVersion } from "../utils/version";
 import { runLogin } from "./login";
 
@@ -64,8 +65,6 @@ export async function runPublish(
   options?: PublishOptions,
 ): Promise<void> {
   const s = spinner();
-
-  const { runValidate } = await import("./validate");
 
   // Step 2: Authenticate
   const hubUrl = hubUrlOverride ?? getHubUrl();
@@ -193,27 +192,12 @@ export async function runPublish(
     writeManifest(cwd, widgetName, manifest);
   }
 
-  // Step 6: Typecheck, then build (async so spinner animates).
-  //
-  // Checked here rather than left to the project's own build script: a project
-  // scaffolded before the template ran tsc builds with a bare `vite build`, and
-  // publishing is the irreversible step. A project whose build already
-  // typechecks just pays it twice, which is cheap next to a bad publish.
-  s.start("Checking types...");
-  const typesOk = typecheckAndReport(cwd);
-  s.stop(typesOk ? "Types checked" : "Typecheck failed");
-  if (!typesOk) process.exit(1);
-
   const build = async (label: string) => {
     s.start(label);
-    const buildProc = Bun.spawn(["bun", "run", "build"], { cwd, stdout: "pipe", stderr: "pipe" });
-    if ((await buildProc.exited) !== 0) {
-      const stderr = await new Response(buildProc.stderr).text();
-      s.stop("Build failed");
-      log.error(stderr);
-      process.exit(1);
-    }
-    s.stop("Build complete");
+    const result = await runBuild(cwd, { only: [widgetName] });
+    s.stop(exitCode(result) === 1 ? "Build failed" : "Build complete");
+    printResult(result);
+    if (exitCode(result) === 1) process.exit(1);
   };
   await build("Building widget...");
   lintAndReport(cwd, [widgetName]);
@@ -236,15 +220,6 @@ export async function runPublish(
   // The SDK picks the widget's CSS from the manifest floor, so a moved floor needs the sheet built again.
   if (readManifest(cwd, widgetName).sdkVersion !== builtFloor) {
     await build("Rebuilding for the new floor...");
-  }
-
-  // Validate AFTER the build, not before: the build is what produces the
-  // manifest and bundle that get published, so validating beforehand checks a
-  // different document than the one that ships.
-  const valid = await runValidate(cwd, undefined, { quiet: true });
-  if (!valid) {
-    log.error("Fix validation errors before publishing.");
-    process.exit(1);
   }
 
   // Re-read after the build: it rewrites the bundle-owned manifest keys, and

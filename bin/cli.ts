@@ -5,11 +5,12 @@ import { intro, log, outro } from "@clack/prompts";
 import { CLI_BIN } from "../src/cli/names";
 import { findProject } from "../src/cli/project";
 import { finish } from "../src/cli/report";
+import { lintAndReport } from "../src/utils/lint-source";
 import { notifyCliUpdate, notifySdkUpdate } from "../src/utils/version";
 
 function resolveWidgetDir(): string {
   const found = findProject(resolve(process.cwd(), explicitDir ?? "."));
-  if (!found.ok) finish({ refusal: found.refusal, items: [] }, { json: flags.json === true });
+  if (!found.ok) finish({ refusal: found.refusal, items: [] }, { json });
   return found.root;
 }
 
@@ -19,7 +20,8 @@ glasshome-widget [--dir <path>] [--json] <command> [options]
 Commands:
   create                 Create a new widget project (default when no project found)
   add                    Add a new widget to the project (prompts, or --name <widget> [--description <text>])
-  build                  Build all widgets (per-widget, self-contained bundles)
+  build [name...]        Typecheck, build and check widgets into dist/<widget>/
+                         --json prints the result as JSON
   connect <url>          Connect to a running dashboard for live testing
                          --re-auth discards stored credentials and re-runs device approval
   preview [name...]      Screenshot widgets' examples (light + dark) into preview/
@@ -33,12 +35,11 @@ Commands:
                          --at <iso time> sets the clock, --click <selector> taps before the shot
                          --eval <expr> prints an expression per render (root = widget shadow root)
                          --sheet <tab> opens the widget's dialog on that tab (controls, settings) first
-  validate [name]        Validate all widgets or a specific one
   publish [hub-url]      Build and publish a widget to Hub
                          --allow-prerelease-dash publishes when only a beta or rc Dash runs it
                          --lower-floor publishes at a derived sdkVersion floor below the manifest's
   login [hub-url]        Authenticate with GlassHome Hub
-  info [name]            Show widget metadata and bundle info
+  validate, info         Run build
   upgrade                Upgrade @glasshome/widget-sdk within its major (or --to <version>)
   migrate config         Rewrite widgets' raw-zod config to defineConfig + field.*
                          --name <widget> targets one; --dry previews without writing
@@ -55,10 +56,7 @@ Examples:
   glasshome-widget preview clock
   glasshome-widget preview light --sizes 150x156,340x242 --theme dark
   glasshome-widget preview clock --at 2026-06-15T21:00:00 --config '{"style":"analog"}'
-  glasshome-widget validate
-  glasshome-widget validate clock
-  glasshome-widget info
-  glasshome-widget info clock
+  glasshome-widget build clock --json
   glasshome-widget publish
   glasshome-widget publish --name light --bump patch
   glasshome-widget publish --name light --bump minor --scope glasshome
@@ -123,10 +121,13 @@ if (effectiveCommand === "help") {
   process.exit(0);
 }
 
-intro(`${CLI_BIN} ${effectiveCommand}`);
+const json = flags.json === true;
 
-// Best-effort, throttled nudge when a newer CLI is on npm. Never blocks.
-await notifyCliUpdate();
+if (!json) {
+  intro(`${CLI_BIN} ${effectiveCommand}`);
+  // Best-effort, throttled nudge when a newer CLI is on npm. Never blocks.
+  await notifyCliUpdate();
+}
 
 switch (effectiveCommand) {
   case "create": {
@@ -146,12 +147,18 @@ switch (effectiveCommand) {
     break;
   }
 
-  case "build": {
+  case "build":
+  case "validate":
+  case "info": {
     const widgetDir = resolveWidgetDir();
-    await notifySdkUpdate(widgetDir);
-    const { runBuild } = await import("../src/commands/build");
-    await runBuild(widgetDir);
-    outro("Done");
+    if (!json) await notifySdkUpdate(widgetDir);
+    const { builtLine, runBuild } = await import("../src/build/run-build");
+    const result = await runBuild(widgetDir, { only: args.length > 0 ? args : undefined });
+    if (!json) {
+      for (const widget of result.widgets) console.log(builtLine(widget));
+      if (!result.refusal) lintAndReport(widgetDir, args.length > 0 ? args : undefined);
+    }
+    finish(result, { json });
     break;
   }
 
@@ -188,17 +195,6 @@ switch (effectiveCommand) {
     break;
   }
 
-  case "validate": {
-    const widgetName = args[0];
-    const widgetDir = resolveWidgetDir();
-    await notifySdkUpdate(widgetDir);
-    const { runValidate } = await import("../src/commands/validate");
-    const passed = await runValidate(widgetDir, widgetName);
-    outro(passed ? "All checks passed" : "Validation failed");
-    process.exit(passed ? 0 : 1);
-    break;
-  }
-
   case "login": {
     const loginHubUrl = args[0];
     const { runLogin } = await import("../src/commands/login");
@@ -223,14 +219,6 @@ switch (effectiveCommand) {
       lowerFloor: flags["lower-floor"] === true,
     });
     outro("Done");
-    break;
-  }
-
-  case "info": {
-    const widgetName = args[0];
-    const { runInfo } = await import("../src/commands/info");
-    await runInfo(resolveWidgetDir(), widgetName);
-    outro();
     break;
   }
 

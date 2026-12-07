@@ -1,6 +1,6 @@
 import type { CliRefusal } from "./codes";
 
-type ItemStatus = "error" | "warn" | "check" | "fix";
+export type ItemStatus = "error" | "warn" | "check" | "fix";
 
 export interface ReportItem {
   status: ItemStatus;
@@ -41,11 +41,13 @@ export function exitCode(result: CommandResult): 0 | 1 | 2 {
   return result.items.length > 0 ? 2 : 0;
 }
 
+export function printResult(result: CommandResult): void {
+  if (result.refusal) console.error(formatRefusal(result.refusal));
+  for (const item of result.items) console.log(formatItem(item));
+}
+
 export function finish(result: CommandResult, options: { json?: boolean }): never {
   if (options.json) console.log(JSON.stringify(result));
-  else {
-    if (result.refusal) console.error(formatRefusal(result.refusal));
-    for (const item of result.items) console.log(formatItem(item));
-  }
+  else printResult(result);
   process.exit(exitCode(result));
 }

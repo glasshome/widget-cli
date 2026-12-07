@@ -6,7 +6,8 @@ import { installedGuide, writeAgentStubs } from "../utils/agent-guide";
 import { buildSdkVersion } from "@glasshome/widget-contract/sdk-version";
 import { discoverWidgets, readManifest, writeManifest } from "../utils/manifest";
 import { getInstalledSdkVersion } from "../utils/sdk-version";
-import { runValidate } from "./validate";
+import { runBuild } from "../build/run-build";
+import { exitCode, printResult } from "../cli/report";
 
 /** Walk up from cwd looking for a package.json with a `workspaces` field. */
 function findMonorepoRoot(from: string): string | null {
@@ -114,6 +115,12 @@ export interface UpgradeOptions {
   to?: string;
 }
 
+async function buildsClean(cwd: string): Promise<boolean> {
+  const result = await runBuild(cwd);
+  printResult(result);
+  return exitCode(result) !== 1;
+}
+
 export async function runUpgrade(cwd: string, options: UpgradeOptions = {}): Promise<void> {
   const pkgPath = resolve(cwd, "package.json");
   if (!existsSync(pkgPath)) {
@@ -167,9 +174,8 @@ export async function runUpgrade(cwd: string, options: UpgradeOptions = {}): Pro
     refreshAgentStubs(cwd);
     moveManifestsToMajor(cwd, getInstalledSdkVersion(cwd) ?? sdkVersion);
 
-    // Run validate to check compatibility
     log.info("Checking compatibility...");
-    const valid = await runValidate(cwd);
+    const valid = await buildsClean(cwd);
     if (valid) {
       log.success(`Synced with workspace @glasshome/widget-sdk@${sdkVersion}`);
     } else {
@@ -189,7 +195,7 @@ export async function runUpgrade(cwd: string, options: UpgradeOptions = {}): Pro
   }
   refreshAgentStubs(cwd);
   moveManifestsToMajor(cwd, installed);
-  const valid = await runValidate(cwd);
+  const valid = await buildsClean(cwd);
   if (valid) {
     log.success(`Upgraded to @glasshome/widget-sdk@${installed}`);
   } else {

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { emitCatalogs } from "./catalogs";
+import type { WidgetManifest } from "./manifest";
 
 let root: string | undefined;
 
@@ -11,21 +12,27 @@ afterEach(() => {
   root = undefined;
 });
 
-function fixture(schema: unknown = { type: "object", properties: {} }): string {
+const DEFAULT_SCHEMA = { type: "object", properties: {} };
+
+function fixture(): string {
   root = mkdtempSync(join(tmpdir(), "catalogs-"));
   mkdirSync(join(root, "src", "climate", "locales"), { recursive: true });
   mkdirSync(join(root, "dist"), { recursive: true });
   writeFileSync(join(root, "src", "climate", "locales", "en.json"), '{"hi":"Hello"}');
   writeFileSync(join(root, "src", "climate", "locales", "fr.json"), '{"hi":"Bonjour"}');
   writeFileSync(join(root, "src", "climate", "locales", "en-XA.json"), '{"hi":"Hello"}');
-  writeFileSync(
-    join(root, "dist", "registry.json"),
-    JSON.stringify({
-      version: 1,
-      widgets: [{ name: "Climate", version: "1.0.0", bundleUrl: "./climate/index.js", schema }],
-    }),
-  );
   return root;
+}
+
+function climate(schema: Record<string, unknown> = DEFAULT_SCHEMA) {
+  const manifest = {
+    name: "Climate",
+    minSize: { w: 1, h: 1 },
+    maxSize: { w: 2, h: 2 },
+    sdkVersion: "^2.0.0",
+    schema,
+  } as WidgetManifest;
+  return { name: "climate", manifest };
 }
 
 const read = (cwd: string, file: string) =>
@@ -34,13 +41,13 @@ const read = (cwd: string, file: string) =>
 describe("emitCatalogs", () => {
   test("en.json holds the author keys and the reserved manifest keys", () => {
     const cwd = fixture();
-    emitCatalogs(cwd);
+    emitCatalogs(cwd, climate());
     expect(read(cwd, "en.json")).toEqual({ hi: "Hello", "manifest.name": "Climate" });
   });
 
   test("other sidecar locales are copied; en-XA is not", () => {
     const cwd = fixture();
-    emitCatalogs(cwd);
+    emitCatalogs(cwd, climate());
     expect(read(cwd, "fr.json")).toEqual({ hi: "Bonjour" });
     expect(existsSync(join(cwd, "dist", "climate", "locales", "en-XA.json"))).toBe(false);
   });
@@ -48,7 +55,7 @@ describe("emitCatalogs", () => {
   test("a widget with no locales folder still ships its reserved keys", () => {
     const cwd = fixture();
     rmSync(join(cwd, "src", "climate", "locales"), { recursive: true });
-    emitCatalogs(cwd);
+    emitCatalogs(cwd, climate());
     expect(read(cwd, "en.json")).toEqual({ "manifest.name": "Climate" });
   });
 
@@ -61,8 +68,8 @@ describe("emitCatalogs", () => {
         area: { type: "string", title: "Area", formType: "area-picker" },
       },
     };
-    const cwd = fixture(schema);
-    emitCatalogs(cwd);
+    const cwd = fixture();
+    emitCatalogs(cwd, climate(schema));
     const en = read(cwd, "en.json");
     expect(en["manifest.config.title.title"]).toBe("Title");
     expect(en["manifest.config.entities.title"]).toBe("Entities");
@@ -73,9 +80,13 @@ describe("emitCatalogs", () => {
   test("an author file that does not parse fails the build, naming the file", () => {
     const cwd = fixture();
     writeFileSync(join(cwd, "src", "climate", "locales", "en.json"), "{oops");
-    expect(() => emitCatalogs(cwd)).toThrow("src/climate/locales/en.json does not parse");
+    expect(() => emitCatalogs(cwd, climate())).toThrow(
+      "src/climate/locales/en.json does not parse",
+    );
     writeFileSync(join(cwd, "src", "climate", "locales", "en.json"), "{}");
     writeFileSync(join(cwd, "src", "climate", "locales", "fr.json"), "[]");
-    expect(() => emitCatalogs(cwd)).toThrow("src/climate/locales/fr.json does not parse");
+    expect(() => emitCatalogs(cwd, climate())).toThrow(
+      "src/climate/locales/fr.json does not parse",
+    );
   });
 });

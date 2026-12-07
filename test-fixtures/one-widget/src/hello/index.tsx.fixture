@@ -1,12 +1,11 @@
 import { defineWidget, useTranslation, Widget } from "@glasshome/widget-sdk";
 
 export default defineWidget({
+  manifest: { name: "Hello", minSize: { w: 1, h: 1 }, maxSize: { w: 2, h: 2 }, capabilities: [] },
   component: () => {
     const { t } = useTranslation();
     return (
-      <Widget>
-        <Widget.Head name={t("title")} />
-      </Widget>
+      <Widget><Widget.Head name={t("title")} /></Widget>
     );
   },
 });

@@ -17,7 +17,7 @@ import {
 } from "../utils/auth";
 import { builtLocaleFiles, emitCatalogs } from "../utils/catalogs";
 import { lintAndReport } from "../utils/lint-source";
-import { discoverWidgets } from "../utils/manifest";
+import { discoverWidgets, readRegistry } from "../utils/manifest";
 import { withQuietStdout } from "../utils/quiet";
 import { widgetBuildOptions } from "../utils/widget-build";
 
@@ -137,7 +137,9 @@ export async function emitAndUpload(
   token: string,
   only?: string[],
 ): Promise<string[]> {
-  emitCatalogs(cwd);
+  for (const widget of readRegistry(cwd)?.widgets ?? []) {
+    emitCatalogs(cwd, { name: bundleUrlSlug(widget.bundleUrl), manifest: widget });
+  }
   const distDir = resolve(cwd, "dist");
   const registry: RegistryJson = JSON.parse(
     readFileSync(resolve(distDir, "registry.json"), "utf-8"),
