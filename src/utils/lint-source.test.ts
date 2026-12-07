@@ -22,6 +22,17 @@ describe("lintAndReport", () => {
     );
   });
 
+  test("a zod import is reported with field.* and the accept guard", () => {
+    root = mkdtempSync(join(tmpdir(), "lint-source-"));
+    mkdirSync(join(root, "src", "neon"), { recursive: true });
+    writeFileSync(join(root, "src", "neon", "index.tsx"), 'import { z } from "zod";');
+    const message = lintAndReport(root, ["neon"])
+      .map((f) => f.message)
+      .join("\n");
+    expect(message).toContain("field.*");
+    expect(message).toContain("accept guard");
+  });
+
   test("the old icon import is reported with its replacement", () => {
     root = mkdtempSync(join(tmpdir(), "lint-source-"));
     mkdirSync(join(root, "src", "neon"), { recursive: true });

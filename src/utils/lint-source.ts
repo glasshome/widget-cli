@@ -21,7 +21,7 @@ export interface SourceLintFinding {
 const SOURCE_EXTS = [".ts", ".tsx", ".css"];
 const ZOD_IMPORT = /\bfrom\s+["']zod["']/;
 const ZOD_IMPORT_MESSAGE =
-  'importing from "zod" directly couples your widget to the SDK\'s zod version. Prefer field.*/defineConfig; for advanced schemas import { z } from "@glasshome/widget-sdk".';
+  'importing from "zod" couples your widget to the SDK\'s zod version, and SDK 2 has no zod. Describe settings with field.*, and pass widget.state an accept guard that returns the value or undefined.';
 const RAW_STORAGE = /\b(?:localStorage|sessionStorage)\b/;
 const RAW_STORAGE_MESSAGE =
   "localStorage and sessionStorage are in memory and empty after every reload; keep what must last with useWidgetState (widget-sdk 1.28.0 and later).";
