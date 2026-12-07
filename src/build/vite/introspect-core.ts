@@ -39,13 +39,23 @@ export interface WidgetIntrospection {
 
 type ConditionChecker = (schema: object) => string[];
 
-async function conditionProblemsOf(schema: object | null): Promise<string[]> {
+type ConditionModule = { conditionProblems?: ConditionChecker };
+
+export async function conditionProblemsOf(
+  schema: object | null,
+  load: () => Promise<ConditionModule> = () => import("@glasshome/widget-sdk/testing"),
+): Promise<string[]> {
   if (!schema) return [];
-  // SDK 1 projects carry no checker.
-  const sdk = (await import("@glasshome/widget-sdk/testing").catch(() => null)) as {
-    conditionProblems?: ConditionChecker;
-  } | null;
-  return sdk?.conditionProblems?.(schema) ?? [];
+  let sdk: ConditionModule;
+  try {
+    sdk = await load();
+  } catch (error) {
+    // An SDK that predates the checker has no such entry; any other load failure is the build's.
+    const code = (error as { code?: string }).code;
+    if (code === "ERR_MODULE_NOT_FOUND" || code === "ERR_PACKAGE_PATH_NOT_EXPORTED") return [];
+    throw error;
+  }
+  return sdk.conditionProblems?.(schema) ?? [];
 }
 
 type Validate = (config: unknown) => {
