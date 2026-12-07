@@ -54,6 +54,33 @@ describe("runUpgrade", () => {
   });
 });
 
+describe("runUpgrade on an SDK 1 project with a shared folder", () => {
+  test("a shared folder with index.tsx and no manifest.json is left alone", async () => {
+    const root = join(tmpDir, "shared");
+    mkdirSync(join(root, "widget-sdk"), { recursive: true });
+    writeFileSync(join(root, "package.json"), JSON.stringify({ workspaces: ["widgets"] }));
+    writeFileSync(
+      join(root, "widget-sdk", "package.json"),
+      JSON.stringify({ version: "1.34.1", glasshome: { sdkMajor: 2 } }),
+    );
+    const project = join(root, "widgets");
+    mkdirSync(join(project, "src", "demo"), { recursive: true });
+    mkdirSync(join(project, "src", "shared"), { recursive: true });
+    writeFileSync(
+      join(project, "package.json"),
+      JSON.stringify({ peerDependencies: { "@glasshome/widget-sdk": "^1.9.0" } }),
+    );
+    writeFileSync(join(project, "src", "demo", "index.tsx"), "export default {};\n");
+    writeFileSync(join(project, "src", "shared", "index.tsx"), "export {};\n");
+    const manifestPath = join(project, "src", "demo", "manifest.json");
+    writeFileSync(manifestPath, JSON.stringify({ name: "Demo", sdkVersion: "^1.5.0" }));
+
+    await runUpgrade(project);
+
+    expect(JSON.parse(readFileSync(manifestPath, "utf-8")).sdkVersion).toBe("^2.0.0");
+  });
+});
+
 describe("sdkDependencySection", () => {
   test("finds the SDK in whichever section declares it", () => {
     expect(sdkDependencySection({ peerDependencies: { "@glasshome/widget-sdk": "^1.10.2" } })).toBe(

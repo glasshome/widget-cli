@@ -63,6 +63,7 @@ const SDK_PKG = "@glasshome/widget-sdk";
 function moveManifestsToMajor(cwd: string, installed: string): void {
   const major = semver.major(installed);
   for (const name of discoverWidgets(cwd)) {
+    if (!existsSync(join(cwd, "src", name, "manifest.json"))) continue;
     const manifest = readManifest(cwd, name);
     const range = manifest.sdkVersion;
     const floor = range && semver.validRange(range) ? semver.minVersion(range) : null;

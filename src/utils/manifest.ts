@@ -2,6 +2,8 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import type { WidgetManifest as PublishedManifest } from "@glasshome/widget-contract";
+import semver from "semver";
+import { getInstalledSdkVersion } from "./sdk-version";
 
 export type WidgetManifest = PublishedManifest & { version?: string };
 
@@ -28,17 +30,23 @@ export function formatBytes(bytes: number): string {
 // Multi-widget helpers
 // ---------------------------------------------------------------------------
 
-/** A widget is `src/<w>/index.tsx`; `common` and any `_`-prefixed folder hold shared code. */
+/**
+ * A widget is `src/<w>/index.tsx`, as the SDK 2 build discovers it; `common` and any
+ * `_`-prefixed folder hold shared code. Without SDK 2 installed, it also needs its `manifest.json`.
+ */
 export function discoverWidgets(cwd: string): string[] {
   const srcDir = resolve(cwd, "src");
   if (!existsSync(srcDir)) return [];
+  const version = getInstalledSdkVersion(cwd);
+  const keys =
+    version && semver.major(version) >= 2 ? ["index.tsx"] : ["index.tsx", "manifest.json"];
 
   return readdirSync(srcDir)
     .sort()
     .filter((entry) => {
       if (entry === "common" || entry.startsWith("_")) return false;
       const dir = join(srcDir, entry);
-      return statSync(dir).isDirectory() && existsSync(join(dir, "index.tsx"));
+      return statSync(dir).isDirectory() && keys.every((key) => existsSync(join(dir, key)));
     });
 }
 
