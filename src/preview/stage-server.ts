@@ -1,9 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import lucideJson from "@iconify-json/lucide/icons.json";
 import mdiJson from "@iconify-json/mdi/icons.json";
 import type { IconifyJSON } from "@iconify/types";
 import { getIcons } from "@iconify/utils";
+import { widgetDistPaths } from "../build/vite/dist-layout";
 
 export const STAGE_CSP =
   "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; media-src 'self' data: blob:; frame-src 'none'; object-src 'none'; base-uri 'none'";
@@ -14,7 +14,7 @@ const ICON_SETS: Record<string, IconifyJSON> = {
 };
 const ICON_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_ICONS = 256;
-const BUNDLE = /^\/dist\/([A-Za-z0-9._-]+)\.(js|css)$/;
+const BUNDLE = /^\/dist\/([A-Za-z0-9._-]+)\/index\.(js|css)$/;
 const MANIFEST = /^\/manifest\/([A-Za-z0-9._-]+)\.json$/;
 const ICONS = /^\/iconify\/([a-z0-9-]+)\.json$/;
 
@@ -72,7 +72,7 @@ export function startStageServer(opts: StageServerOptions): {
 
       const bundle = BUNDLE.exec(path);
       if (bundle?.[1] && bundle[2] && opts.widgets.includes(bundle[1])) {
-        const file = resolve(opts.distDir, `${bundle[1]}.${bundle[2]}`);
+        const file = widgetDistPaths(opts.distDir, bundle[1])[bundle[2] === "js" ? "js" : "css"];
         return existsSync(file) ? text(readFileSync(file, "utf8")) : text("Not Found", 404);
       }
       const manifest = MANIFEST.exec(path);

@@ -16,8 +16,10 @@ import {
   reservedRefusals,
 } from "@glasshome/widget-contract/catalog-reserved";
 import semver from "semver";
+import { registryBundleUrl } from "../build/vite/dist-layout";
 import {
   discoverWidgets,
+  distPaths,
   formatBytes,
   getWidgetBundleInfo,
   readManifest,
@@ -284,7 +286,7 @@ export async function runValidate(
     }
 
     const result = validateManifest(manifest, installedSdk);
-    const built = readRegistry(cwd)?.widgets.find((w) => w.bundleUrl === `./${name}.js`);
+    const built = readRegistry(cwd)?.widgets.find((w) => w.bundleUrl === registryBundleUrl(name));
     const catalogs = validateCatalogs(cwd, name, { ...manifest, ...built });
     result.errors.push(...catalogs.errors);
     result.warnings.push(...catalogs.warnings);
@@ -303,9 +305,8 @@ export async function runValidate(
     }
 
     // Check bundle exists
-    const bundlePath = resolve(cwd, "dist", `${name}.js`);
-    if (!existsSync(bundlePath)) {
-      if (!quiet) log.error(`  - dist/${name}.js not found`);
+    if (!existsSync(distPaths(cwd, name).js)) {
+      if (!quiet) log.error(`  - dist/${name}/index.js not found`);
       allPassed = false;
       failed.push(name);
     } else if (!quiet) {
@@ -334,7 +335,7 @@ export async function runValidate(
   } else {
     const registryTags = new Set(registry.widgets.map((w) => w.bundleUrl));
     for (const name of toValidate) {
-      if (!registryTags.has(`./${name}.js`)) {
+      if (!registryTags.has(registryBundleUrl(name))) {
         if (!quiet) log.error(`  Widget "${name}" not listed in registry.json`);
         allPassed = false;
       }

@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { buildWidgets } from "../build/vite";
+import { widgetDistPaths } from "../build/vite/dist-layout";
 import semver from "semver";
 import { widgetBuildOptions } from "../utils/widget-build";
 import { startStageServer } from "./stage-server";
@@ -32,8 +33,8 @@ export function stageUrl(
   server: Pick<HarnessServer, "base" | "withManifest" | "withCss">,
   req: StageRequest,
 ): string {
-  const q = new URLSearchParams({ src: `/dist/${req.widget}.js` });
-  if (server.withCss.has(req.widget)) q.set("css", `/dist/${req.widget}.css`);
+  const q = new URLSearchParams({ src: `/dist/${req.widget}/index.js` });
+  if (server.withCss.has(req.widget)) q.set("css", `/dist/${req.widget}/index.css`);
   if (server.withManifest.has(req.widget)) q.set("man", `/manifest/${req.widget}.json`);
   q.set("ex", String(req.ex));
   q.set("theme", req.theme);
@@ -73,14 +74,13 @@ export async function serveHarness(
   });
 
   const widgets = readdirSync(distDir)
-    .filter((f) => f.endsWith(".js"))
-    .map((f) => f.slice(0, -3))
+    .filter((n) => existsSync(widgetDistPaths(distDir, n).js))
     .filter((n) => (only.length ? only.includes(n) : true))
     .sort();
 
   const manifestPath = (name: string) => resolve(projectDir, "src", name, "manifest.json");
   const withManifest = new Set(widgets.filter((name) => existsSync(manifestPath(name))));
-  const withCss = new Set(widgets.filter((name) => existsSync(resolve(distDir, `${name}.css`))));
+  const withCss = new Set(widgets.filter((name) => existsSync(widgetDistPaths(distDir, name).css)));
 
   progress(`Fetching the stage from ${dashUrl}...`);
   const stage = await fetchStage(dashUrl, cacheRoot, "*", note);

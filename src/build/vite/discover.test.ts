@@ -37,7 +37,7 @@ describe("generateRegistry", () => {
         maxSize: { w: 2, h: 2 },
         sdkVersion: "^2.0.0",
         capabilities: [],
-        bundleUrl: "./clock.js",
+        bundleUrl: "./clock/index.js",
       },
     ]);
   });

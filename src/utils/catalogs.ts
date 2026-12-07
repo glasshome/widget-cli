@@ -11,7 +11,8 @@ import { join, relative, resolve } from "node:path";
 import { isSidecarLocale } from "@glasshome/widget-contract";
 import { reservedKeys } from "@glasshome/widget-contract/catalog-reserved";
 import { parseCatalog } from "@glasshome/widget-contract/i18n";
-import { readRegistry } from "./manifest";
+import { bundleUrlSlug } from "../build/vite/dist-layout";
+import { distPaths, readRegistry } from "./manifest";
 
 export interface LocaleFile {
   tag: string;
@@ -51,8 +52,8 @@ export function emitCatalogs(cwd: string): void {
   const registry = readRegistry(cwd);
   if (!registry) return;
   for (const widget of registry.widgets) {
-    const slug = widget.bundleUrl.replace(/^\.\//, "").replace(/\.js$/, "");
-    const out = resolve(cwd, "dist", slug, "locales");
+    const slug = bundleUrlSlug(widget.bundleUrl);
+    const out = join(distPaths(cwd, slug).dir, "locales");
     rmSync(out, { recursive: true, force: true });
     mkdirSync(out, { recursive: true });
     const english = { ...readAuthorEnglish(cwd, slug), ...reservedKeys(widget) };

@@ -22,7 +22,7 @@ function fixture(schema: unknown = { type: "object", properties: {} }): string {
     join(root, "dist", "registry.json"),
     JSON.stringify({
       version: 1,
-      widgets: [{ name: "Climate", version: "1.0.0", bundleUrl: "./climate.js", schema }],
+      widgets: [{ name: "Climate", version: "1.0.0", bundleUrl: "./climate/index.js", schema }],
     }),
   );
   return root;

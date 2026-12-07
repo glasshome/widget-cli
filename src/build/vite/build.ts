@@ -91,13 +91,14 @@ export async function buildWidgets(options?: BuildWidgetsOptions): Promise<void>
         lib: {
           entry: createWidgetBuildEntry(root, widget.name, widget.entry, srcDir, sdk.version),
           formats: ["es"],
-          fileName: widget.name,
+          fileName: () => `${widget.name}/index.js`,
           // Widget CSS ships as a separate asset (adopted by the host's
           // shadow root), never inlined into the JS bundle.
-          cssFileName: widget.name,
+          cssFileName: `${widget.name}/index`,
         },
         rollupOptions: {
           external: isWidgetExternal,
+          output: { chunkFileNames: `${widget.name}/chunks/[name]-[hash].js` },
         },
         outDir,
         emptyOutDir: false,

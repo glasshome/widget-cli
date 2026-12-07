@@ -135,7 +135,7 @@ describe("settleSdkFloor", () => {
       release("1.4.0", "stable", "1.9.0"),
     ];
     const dir = project({
-      files: { "demo.js": ENTRY_WITH_LAZY_CHUNK, "assets/panel-abc123.js": LAZY_CHUNK },
+      files: { "demo/index.js": ENTRY_WITH_LAZY_CHUNK, "demo/assets/panel-abc123.js": LAZY_CHUNK },
     });
     const out = recorder();
     const result = await settleSdkFloor(dir, "demo", hubUrl, out.deps);
@@ -149,7 +149,7 @@ describe("settleSdkFloor", () => {
     releases = [release("1.4.0", "stable", "1.9.0")];
     const dir = project({
       files: {
-        "demo.js":
+        "demo/index.js":
           'import{Widget as e}from"@glasshome/widget-sdk";const c="./copy.js";export default e(c);',
       },
     });
@@ -162,7 +162,9 @@ describe("settleSdkFloor", () => {
   test("a name no released SDK exports aborts before anything is written", async () => {
     releases = [release("1.4.0", "stable", "1.9.0")];
     const dir = project({
-      files: { "demo.js": 'import{brandNew as b}from"@glasshome/widget-sdk";export default b;' },
+      files: {
+        "demo/index.js": 'import{brandNew as b}from"@glasshome/widget-sdk";export default b;',
+      },
     });
     const result = await settleSdkFloor(dir, "demo", hubUrl, recorder().deps);
     expect(result).toEqual({
@@ -175,7 +177,9 @@ describe("settleSdkFloor", () => {
   test("a namespace import keeps the floor at the build SDK and says why", async () => {
     releases = [release("1.4.0", "stable", "1.9.0")];
     const dir = project({
-      files: { "demo.js": 'import*as s from"@glasshome/widget-sdk";export default s.Widget;' },
+      files: {
+        "demo/index.js": 'import*as s from"@glasshome/widget-sdk";export default s.Widget;',
+      },
     });
     const out = recorder();
     expect(await settleSdkFloor(dir, "demo", hubUrl, out.deps)).toEqual({ ok: true });
@@ -188,7 +192,7 @@ describe("settleSdkFloor", () => {
     releases = [release("1.4.0", "stable", "1.9.0")];
     const dir = project({
       files: {
-        "demo.js":
+        "demo/index.js":
           'import{Widget as e}from"@glasshome/widget-sdk";import{Card as c}from"@glasshome/ui/solid";export default e(c);',
       },
     });
@@ -200,7 +204,7 @@ describe("settleSdkFloor", () => {
 
   test("an SDK without export history keeps the floor at the build SDK", async () => {
     releases = [release("1.4.0", "stable", "1.9.0")];
-    const dir = project({ history: null, files: { "demo.js": PLAIN } });
+    const dir = project({ history: null, files: { "demo/index.js": PLAIN } });
     const out = recorder();
     expect(await settleSdkFloor(dir, "demo", hubUrl, out.deps)).toEqual({ ok: true });
     expect(writtenFloor(dir)).toBe("^1.9.0");
@@ -212,7 +216,9 @@ describe("settleSdkFloor", () => {
     const dir = project({
       history: { "1.4.0": ["Widget"], "1.9.0": ["Widget", "useEntity"] },
       changelog: "## [1.9.0](x)\n\n## [1.5.0](x)\n\n## [1.4.0](x)\n",
-      files: { "demo.js": 'import{useEntity as u}from"@glasshome/widget-sdk";export default u;' },
+      files: {
+        "demo/index.js": 'import{useEntity as u}from"@glasshome/widget-sdk";export default u;',
+      },
     });
     const result = await settleSdkFloor(dir, "demo", hubUrl, recorder().deps);
     expect(result).toEqual({
@@ -232,7 +238,9 @@ describe("settleSdkFloor", () => {
         "1.9.0": ["Widget", "useEntity"],
       },
       changelog: "## [1.9.0](x)\n\n## [1.5.0](x)\n\n## [1.4.0](x)\n",
-      files: { "demo.js": 'import{useEntity as u}from"@glasshome/widget-sdk";export default u;' },
+      files: {
+        "demo/index.js": 'import{useEntity as u}from"@glasshome/widget-sdk";export default u;',
+      },
     });
     expect(await settleSdkFloor(dir, "demo", hubUrl, recorder().deps)).toEqual({ ok: true });
     expect(writtenFloor(dir)).toBe("^1.5.0");
@@ -240,7 +248,7 @@ describe("settleSdkFloor", () => {
 
   test("a chunk the entry imports but the build did not write keeps the floor at the build SDK", async () => {
     releases = [release("1.4.0", "stable", "1.9.0")];
-    const dir = project({ files: { "demo.js": ENTRY_WITH_LAZY_CHUNK } });
+    const dir = project({ files: { "demo/index.js": ENTRY_WITH_LAZY_CHUNK } });
     const out = recorder();
     expect(await settleSdkFloor(dir, "demo", hubUrl, out.deps)).toEqual({ ok: true });
     expect(writtenFloor(dir)).toBe("^1.9.0");
@@ -249,7 +257,7 @@ describe("settleSdkFloor", () => {
 
   test("no stable Dash carrying the floor asks before publishing", async () => {
     releases = ONLY_PRERELEASE;
-    const dir = project({ files: { "demo.js": NEEDS_1_9 } });
+    const dir = project({ files: { "demo/index.js": NEEDS_1_9 } });
     const yes = recorder({ answer: true });
     expect(await settleSdkFloor(dir, "demo", hubUrl, yes.deps)).toEqual({ ok: true });
     expect(yes.asked).toEqual(["No stable Dash runs this yet. Publish anyway?"]);
@@ -258,7 +266,7 @@ describe("settleSdkFloor", () => {
 
   test("declining leaves the manifest unchanged", async () => {
     releases = ONLY_PRERELEASE;
-    const dir = project({ files: { "demo.js": NEEDS_1_9 } });
+    const dir = project({ files: { "demo/index.js": NEEDS_1_9 } });
     expect(await settleSdkFloor(dir, "demo", hubUrl, recorder({ answer: false }).deps)).toEqual({
       ok: false,
       message: "Publish cancelled.",
@@ -268,7 +276,7 @@ describe("settleSdkFloor", () => {
 
   test("without a terminal and without the flag, no stable Dash fails closed naming the flag", async () => {
     releases = ONLY_PRERELEASE;
-    const dir = project({ files: { "demo.js": NEEDS_1_9 } });
+    const dir = project({ files: { "demo/index.js": NEEDS_1_9 } });
     const out = recorder({ interactive: false });
     expect(await settleSdkFloor(dir, "demo", hubUrl, out.deps)).toEqual({
       ok: false,
@@ -280,7 +288,7 @@ describe("settleSdkFloor", () => {
 
   test("--allow-prerelease-dash publishes without asking", async () => {
     releases = ONLY_PRERELEASE;
-    const dir = project({ files: { "demo.js": NEEDS_1_9 } });
+    const dir = project({ files: { "demo/index.js": NEEDS_1_9 } });
     const out = recorder({ interactive: false, allowPrereleaseDash: true });
     expect(await settleSdkFloor(dir, "demo", hubUrl, out.deps)).toEqual({ ok: true });
     expect(out.asked).toEqual([]);
@@ -288,7 +296,7 @@ describe("settleSdkFloor", () => {
   });
 
   test("an unreachable hub fails closed and leaves the manifest unchanged", async () => {
-    const dir = project({ files: { "demo.js": PLAIN } });
+    const dir = project({ files: { "demo/index.js": PLAIN } });
     const result = await settleSdkFloor(dir, "demo", "http://127.0.0.1:1", recorder().deps);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.message).toStartWith("Could not read Dash releases from");
@@ -296,7 +304,7 @@ describe("settleSdkFloor", () => {
   });
 
   test("a hub that never answers is cut off by the signal and fails closed", async () => {
-    const dir = project({ files: { "demo.js": PLAIN } });
+    const dir = project({ files: { "demo/index.js": PLAIN } });
     const timedOut = new AbortController();
     const settling = settleSdkFloor(
       dir,
@@ -314,14 +322,14 @@ describe("settleSdkFloor", () => {
   });
 
   test("a hub that does not serve the table fails closed", async () => {
-    const dir = project({ files: { "demo.js": PLAIN } });
+    const dir = project({ files: { "demo/index.js": PLAIN } });
     const result = await settleSdkFloor(dir, "demo", `${hubUrl}/elsewhere`, recorder().deps);
     expect(result.ok).toBe(false);
     expect(writtenFloor(dir)).toBe(UNTOUCHED);
   });
 
   test("a hub answering a table of the wrong shape fails closed", async () => {
-    const dir = project({ files: { "demo.js": PLAIN } });
+    const dir = project({ files: { "demo/index.js": PLAIN } });
     const result = await settleSdkFloor(dir, "demo", `${hubUrl}/garbled`, recorder().deps);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.message).toStartWith("Could not read Dash releases from");
@@ -335,7 +343,7 @@ describe("settleSdkFloor against the manifest's floor", () => {
 
   test("a derived floor below the manifest's stops publish naming both, and writes nothing", async () => {
     releases = stableDash;
-    const dir = project({ manifestFloor: "^1.9.0", files: { "demo.js": needs15 } });
+    const dir = project({ manifestFloor: "^1.9.0", files: { "demo/index.js": needs15 } });
     const result = await settleSdkFloor(dir, "demo", hubUrl, recorder().deps);
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -347,7 +355,7 @@ describe("settleSdkFloor against the manifest's floor", () => {
 
   test("--lower-floor writes the derived floor and prints both", async () => {
     releases = stableDash;
-    const dir = project({ manifestFloor: "^1.9.0", files: { "demo.js": needs15 } });
+    const dir = project({ manifestFloor: "^1.9.0", files: { "demo/index.js": needs15 } });
     const out = recorder({ lowerFloor: true });
     expect(await settleSdkFloor(dir, "demo", hubUrl, out.deps)).toEqual({ ok: true });
     expect(writtenFloor(dir)).toBe("^1.5.0");
@@ -356,13 +364,13 @@ describe("settleSdkFloor against the manifest's floor", () => {
 
   test("a derived floor at or above the manifest's is written without the flag", async () => {
     releases = stableDash;
-    const above = project({ manifestFloor: "^1.4.0", files: { "demo.js": needs15 } });
+    const above = project({ manifestFloor: "^1.4.0", files: { "demo/index.js": needs15 } });
     const aboveOut = recorder();
     expect(await settleSdkFloor(above, "demo", hubUrl, aboveOut.deps)).toEqual({ ok: true });
     expect(writtenFloor(above)).toBe("^1.5.0");
     expect(aboveOut.lines.some((line) => line.startsWith("Lowering"))).toBe(false);
 
-    const equal = project({ manifestFloor: "^1.5.0", files: { "demo.js": needs15 } });
+    const equal = project({ manifestFloor: "^1.5.0", files: { "demo/index.js": needs15 } });
     expect(await settleSdkFloor(equal, "demo", hubUrl, recorder().deps)).toEqual({ ok: true });
     expect(writtenFloor(equal)).toBe("^1.5.0");
   });

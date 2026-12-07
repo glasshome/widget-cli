@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { widgetDistPaths } from "./dist-layout";
 
 // :host definitions of document theme variables freeze them in the shadow root and stop widgets following the theme.
 const FORBIDDEN_HOST_THEME_VARS = [
@@ -19,7 +19,7 @@ export function dropSelfReferencingVars(css: string): string {
 }
 
 export function assertNoHostThemeVars(outDir: string, name: string): void {
-  const cssFile = join(outDir, `${name}.css`);
+  const cssFile = widgetDistPaths(outDir, name).css;
   if (!existsSync(cssFile)) return;
   const emitted = readFileSync(cssFile, "utf-8");
   const css = dropSelfReferencingVars(emitted);
@@ -31,7 +31,7 @@ export function assertNoHostThemeVars(outDir: string, name: string): void {
     const offender = FORBIDDEN_HOST_THEME_VARS.find((v) => body.includes(`${v}:`));
     if (offender) {
       throw new Error(
-        `[glasshome-widget] "${name}.css" defines theme variable "${offender}" on :host. ` +
+        `[glasshome-widget] "${name}/index.css" defines theme variable "${offender}" on :host. ` +
           `Theme variables must inherit from the document so widgets follow the household ` +
           `theme, never re-scope them into the widget's shadow root.`,
       );

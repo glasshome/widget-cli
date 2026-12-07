@@ -1,5 +1,6 @@
 import { log, spinner } from "@clack/prompts";
 import { buildWidgets } from "../build/vite";
+import { bundleUrlSlug } from "../build/vite/dist-layout";
 import { emitCatalogs } from "../utils/catalogs";
 import { readRegistry } from "../utils/manifest";
 import { lintAndReport } from "../utils/lint-source";
@@ -24,7 +25,7 @@ export async function runBuild(cwd: string): Promise<void> {
     await withQuietStdout(() => buildWidgets({ srcDir: "src", outDir: "dist", ...options }));
     emitCatalogs(cwd);
     for (const widget of readRegistry(cwd)?.widgets ?? []) {
-      emitFiles(cwd, widget.bundleUrl.replace(/^\.\//, "").replace(/\.js$/, ""));
+      emitFiles(cwd, bundleUrlSlug(widget.bundleUrl));
     }
     s.stop("Build complete");
     lintAndReport(cwd);

@@ -21,13 +21,19 @@ describe("emitAndUpload", () => {
     mkdirSync(join(root, "dist"), { recursive: true });
     writeFileSync(join(root, "src", "climate", "locales", "en.json"), '{"hi":"Hello"}');
     writeFileSync(join(root, "src", "climate", "locales", "fr.json"), '{"hi":"Bonjour"}');
-    writeFileSync(join(root, "dist", "climate.js"), "export default 1;");
+    mkdirSync(join(root, "dist", "climate"), { recursive: true });
+    writeFileSync(join(root, "dist", "climate", "index.js"), "export default 1;");
     writeFileSync(
       join(root, "dist", "registry.json"),
       JSON.stringify({
         version: 1,
         widgets: [
-          { name: "Climate", version: "1.0.0", bundleUrl: "./climate.js", sdkVersion: "^1.34.0" },
+          {
+            name: "Climate",
+            version: "1.0.0",
+            bundleUrl: "./climate/index.js",
+            sdkVersion: "^1.34.0",
+          },
         ],
       }),
     );

@@ -6,7 +6,7 @@ import { deriveFloor, releasesInChangelog } from "@glasshome/widget-contract/sdk
 import { initSync, parse } from "es-module-lexer";
 import { lt, minVersion, validRange } from "semver";
 import { fetchDashReleases } from "./hub-api";
-import { readManifest, writeManifest } from "./manifest";
+import { distPaths, readManifest, writeManifest } from "./manifest";
 import { isBunGlobalCache } from "./resolution";
 import { getInstalledSdkVersion } from "./sdk-version";
 
@@ -23,15 +23,15 @@ function relativeImports(code: string): string[] | null {
 
 /** The widget's entry plus every chunk it imports by relative path; null when one cannot be read. */
 function readBuiltChunks(cwd: string, widgetName: string): string | null {
-  const distDir = resolve(cwd, "dist");
-  const pending = [join(distDir, `${widgetName}.js`)];
+  const { dir, js } = distPaths(cwd, widgetName);
+  const pending = [js];
   const seen = new Set<string>();
   const parts: string[] = [];
   while (pending.length > 0) {
     const file = pending.pop();
     if (file === undefined || seen.has(file)) continue;
     seen.add(file);
-    const inside = relative(distDir, file);
+    const inside = relative(dir, file);
     if (inside.startsWith("..") || inside.startsWith(sep) || !existsSync(file)) return null;
     let code: string;
     try {

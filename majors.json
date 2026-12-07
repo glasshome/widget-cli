@@ -63,11 +63,6 @@
       "what": "Version and floor at publish"
     },
     {
-      "id": "D-81",
-      "targets": ["widget-cli@1.0.0"],
-      "what": "Output only under dist/<w>/"
-    },
-    {
       "id": "D-82",
       "targets": ["widget-cli@1.0.0"],
       "what": "Scaffold owns less"
@@ -106,11 +101,6 @@
       "id": "L-W-072",
       "targets": ["widget-cli@1.0.0"],
       "what": "CLI never auto-selects a scope: without --scope it prompts; non-interactive run without --scope fails"
-    },
-    {
-      "id": "L-W-143",
-      "targets": ["widget-cli@1.0.0"],
-      "what": "CLI build output: `dist/<name>.js`, .css, `dist/<name>/locales/<lang>.json`, `dist/<name>/files/`"
     },
     {
       "id": "L-W-188",

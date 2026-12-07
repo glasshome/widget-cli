@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { formatSchemaError, widgetManifestSchema } from "@glasshome/widget-contract";
 import { deriveFloor, releasesInChangelog } from "@glasshome/widget-contract/sdk-floor";
 import { buildSdkVersion } from "@glasshome/widget-contract/sdk-version";
+import { widgetDistPaths } from "./dist-layout";
 import type { WidgetIntrospection } from "./introspect-core";
 
 const SDK_PKG = "@glasshome/widget-sdk";
@@ -82,7 +83,8 @@ export function writePublishedManifest(args: {
   definition: WidgetIntrospection;
 }): void {
   const { definition: def, name } = args;
-  const floor = sdkFloor(args.root, args.sdk, join(args.outDir, `${name}.js`), name);
+  const paths = widgetDistPaths(args.outDir, name);
+  const floor = sdkFloor(args.root, args.sdk, paths.js, name);
   const parsed = widgetManifestSchema.safeParse({
     ...def.manifest,
     sdkVersion: `^${floor}`,
@@ -95,7 +97,6 @@ export function writePublishedManifest(args: {
       `[widget-sdk] "${name}" has no publishable manifest: ${formatSchemaError(parsed.error)}`,
     );
   }
-  const dir = join(args.outDir, name);
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "manifest.json"), `${JSON.stringify(parsed.data, null, 2)}\n`);
+  mkdirSync(paths.dir, { recursive: true });
+  writeFileSync(paths.manifest, `${JSON.stringify(parsed.data, null, 2)}\n`);
 }

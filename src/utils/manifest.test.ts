@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { discoverWidgets } from "./manifest";
+import { discoverWidgets, distPaths } from "./manifest";
 
 const tmpDir = mkdtempSync(join(tmpdir(), "glasshome-discover-"));
 
@@ -48,5 +48,16 @@ describe("discoverWidgets", () => {
       "notes/manifest.json",
     ]);
     expect(discoverWidgets(dir)).toEqual(["clock"]);
+  });
+});
+
+describe("distPaths", () => {
+  test("a widget's build lives in its own dist folder", () => {
+    expect(distPaths("/p", "hello")).toEqual({
+      dir: "/p/dist/hello",
+      js: "/p/dist/hello/index.js",
+      css: "/p/dist/hello/index.css",
+      manifest: "/p/dist/hello/manifest.json",
+    });
   });
 });

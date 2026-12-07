@@ -18,7 +18,7 @@ bun install
 bun run build
 ```
 
-This typechecks the project, produces `dist/{widget}.js` for each widget and
+This typechecks the project, produces `dist/{widget}/index.js` for each widget and
 generates `dist/registry.json`. To check types on their own:
 
 ```bash
@@ -54,7 +54,7 @@ PROJECT_NAME/
       index.tsx          # defineWidget() + component
       manifest.json      # metadata for registry generation
   dist/                  # after build
-    {widget-name}.js
+    {widget-name}/index.js
     registry.json        # auto-generated, lists all widgets
 ```
 

@@ -11,6 +11,7 @@ import {
 import { join, resolve } from "node:path";
 import { sidecarPathRefusal } from "@glasshome/widget-contract/sidecars";
 import { uploadToR2 } from "./hub-api";
+import { distPaths } from "./manifest";
 
 export interface Sidecar {
   path: string;
@@ -32,7 +33,7 @@ const CONTENT_TYPES: Record<string, string> = {
 
 export function emitFiles(cwd: string, slug: string): void {
   const from = resolve(cwd, "src", slug, "files");
-  const to = resolve(cwd, "dist", slug, "files");
+  const to = join(distPaths(cwd, slug).dir, "files");
   rmSync(to, { recursive: true, force: true });
   if (!existsSync(from)) return;
   mkdirSync(to, { recursive: true });

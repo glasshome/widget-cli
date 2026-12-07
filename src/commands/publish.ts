@@ -9,6 +9,7 @@ import { lintAndReport } from "../utils/lint-source";
 import { cancelled } from "../utils/prompt";
 import {
   discoverWidgets,
+  distPaths,
   formatBytes,
   getWidgetBundleInfo,
   readManifest,
@@ -251,13 +252,13 @@ export async function runPublish(
   const builtManifest = readManifest(cwd, widgetName);
 
   // Step 7: Publish
-  const distPath = resolve(cwd, "dist", `${widgetName}.js`);
+  const built = distPaths(cwd, widgetName);
 
   let bundleBuffer: Buffer;
   try {
-    bundleBuffer = Buffer.from(readFileSync(distPath));
+    bundleBuffer = Buffer.from(readFileSync(built.js));
   } catch {
-    log.error(`Bundle not found: dist/${widgetName}.js`);
+    log.error(`Bundle not found: dist/${widgetName}/index.js`);
     process.exit(1);
   }
 
@@ -265,10 +266,9 @@ export async function runPublish(
 
   // Optional stylesheet emitted next to the bundle; published alongside it
   // so the Hub can serve and integrity-check both.
-  const cssPath = resolve(cwd, "dist", `${widgetName}.css`);
   let cssBuffer: Buffer | null = null;
-  if (existsSync(cssPath)) {
-    cssBuffer = Buffer.from(readFileSync(cssPath));
+  if (existsSync(built.css)) {
+    cssBuffer = Buffer.from(readFileSync(built.css));
   }
   const cssSha256Hash = cssBuffer
     ? createHash("sha256").update(cssBuffer).digest("hex")
@@ -329,7 +329,7 @@ export async function runPublish(
   if (cssBuffer) {
     if (!publishData.cssUploadUrl) {
       s.stop(
-        `dist/${widgetName}.css exists but the Hub did not return a css upload URL, update the Hub or remove the stylesheet`,
+        `dist/${widgetName}/index.css exists but the Hub did not return a css upload URL, update the Hub or remove the stylesheet`,
       );
       process.exit(1);
     }

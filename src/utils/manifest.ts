@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import type { WidgetManifest as PublishedManifest } from "@glasshome/widget-contract";
 import semver from "semver";
+import { type WidgetDistPaths, widgetDistPaths } from "../build/vite/dist-layout";
 import { getInstalledSdkVersion } from "./sdk-version";
 
 export type WidgetManifest = PublishedManifest & { version?: string };
@@ -72,13 +73,17 @@ export function readRegistry(cwd: string): Registry | null {
   return JSON.parse(readFileSync(registryPath, "utf-8"));
 }
 
+export function distPaths(cwd: string, name: string): WidgetDistPaths {
+  return widgetDistPaths(resolve(cwd, "dist"), name);
+}
+
 /** Get bundle info for a specific widget from the dist/ directory. */
 export function getWidgetBundleInfo(cwd: string, widgetName: string): BundleInfo {
-  const distPath = resolve(cwd, "dist", `${widgetName}.js`);
-  if (!existsSync(distPath)) {
-    throw new Error(`dist/${widgetName}.js not found. Run \`bun run build\` first.`);
+  const { js } = distPaths(cwd, widgetName);
+  if (!existsSync(js)) {
+    throw new Error(`dist/${widgetName}/index.js not found. Run \`bun run build\` first.`);
   }
-  const text = readFileSync(distPath, "utf-8");
+  const text = readFileSync(js, "utf-8");
   const raw = Buffer.byteLength(text, "utf-8");
   const gzip = gzipSync(text).byteLength;
   return { raw, gzip, text };

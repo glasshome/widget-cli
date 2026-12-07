@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { widgetDistPaths } from "./dist-layout";
 import { type CapabilityGrant, matchesRead } from "@glasshome/widget-contract";
 import { sdkImportsOf } from "@glasshome/widget-contract/sdk-floor";
 import { assertNoHostThemeVars } from "./css-guard";
@@ -176,7 +176,7 @@ export async function checkBuiltWidget(args: {
 }): Promise<WidgetIntrospection | null> {
   assertNoHostThemeVars(args.outDir, args.name);
   return checkedDefinition({
-    outFile: join(args.outDir, `${args.name}.js`),
+    outFile: widgetDistPaths(args.outDir, args.name).js,
     widgetName: args.name,
     session: args.session,
   });

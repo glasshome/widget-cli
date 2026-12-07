@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { log, note, spinner } from "@clack/prompts";
 import color from "picocolors";
 import { buildWidgets, createIntrospectSession } from "../build/vite";
+import { bundleUrlSlug, widgetDistPaths } from "../build/vite/dist-layout";
 import { trpcMutate, trpcQuery } from "../utils/api";
 import {
   clearHostToken,
@@ -46,10 +47,8 @@ async function uploadAndRegister(
   token: string,
 ): Promise<void> {
   const api = apiUrl.replace(/\/$/, "");
-  // Derive slug from bundleUrl (e.g. "./area.js" → "area")
-  const slug = widget.bundleUrl.replace(/^\.\//, "").replace(/\.js$/, "");
-
-  const bundlePath = resolve(distDir, `${slug}.js`);
+  const slug = bundleUrlSlug(widget.bundleUrl);
+  const { js: bundlePath, css: cssPath } = widgetDistPaths(distDir, slug);
   if (!existsSync(bundlePath)) {
     log.warn(`Bundle not found: ${bundlePath}, skipping ${slug}`);
     return;
@@ -72,7 +71,6 @@ async function uploadAndRegister(
 
   // Widgets render in shadow roots and need their own stylesheet uploaded
   // alongside the bundle.
-  const cssPath = resolve(distDir, `${slug}.css`);
   let cssUrl: string | undefined;
   if (existsSync(cssPath)) {
     const cssRes = await fetch(`${api}/bundles/local/local/${slug}`, {
@@ -147,7 +145,7 @@ export async function emitAndUpload(
   const slugs: string[] = [];
 
   for (const widget of registry.widgets) {
-    const slug = widget.bundleUrl.replace(/^\.\//, "").replace(/\.js$/, "");
+    const slug = bundleUrlSlug(widget.bundleUrl);
     if (only && !only.includes(slug)) continue;
     await uploadAndRegister(apiUrl, distDir, widget, token);
     slugs.push(slug);
