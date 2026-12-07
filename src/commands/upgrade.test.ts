@@ -21,6 +21,7 @@ describe("runUpgrade", () => {
       join(project, "package.json"),
       JSON.stringify({ peerDependencies: { "@glasshome/widget-sdk": "^1.9.0" } }),
     );
+    writeFileSync(join(project, "src", "demo", "index.tsx"), "export default {};\n");
     const manifestPath = join(project, "src", "demo", "manifest.json");
     writeFileSync(manifestPath, JSON.stringify({ name: "Demo", sdkVersion: "^1.5.0" }));
 
@@ -43,6 +44,7 @@ describe("runUpgrade", () => {
       join(project, "package.json"),
       JSON.stringify({ peerDependencies: { "@glasshome/widget-sdk": "^1.9.0" } }),
     );
+    writeFileSync(join(project, "src", "demo", "index.tsx"), "export default {};\n");
     const manifestPath = join(project, "src", "demo", "manifest.json");
     writeFileSync(manifestPath, JSON.stringify({ name: "Demo", sdkVersion: "^1.5.0" }));
 

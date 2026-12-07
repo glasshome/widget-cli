@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync, watch } from "node:fs";
+import { existsSync, readFileSync, watch } from "node:fs";
 import { resolve } from "node:path";
 import { log, note, spinner } from "@clack/prompts";
 import color from "picocolors";
@@ -16,12 +16,14 @@ import {
 } from "../utils/auth";
 import { builtLocaleFiles, emitCatalogs } from "../utils/catalogs";
 import { lintAndReport } from "../utils/lint-source";
+import { discoverWidgets } from "../utils/manifest";
 import { withQuietStdout } from "../utils/quiet";
 import { widgetBuildOptions } from "../utils/widget-build";
 
 interface RegistryWidget {
   name: string;
-  version: string;
+  /** SDK 2 builds publish no version; the Hub assigns one at publish. */
+  version?: string;
   bundleUrl: string;
   sdkVersion: string;
   [key: string]: unknown;
@@ -98,7 +100,7 @@ async function uploadAndRegister(
     input: {
       scope: "local",
       name: slug,
-      version: widget.version,
+      version: widget.version ?? "0.0.0",
       bundleUrl: `/bundles/local/local/${slug}/bundle.js`,
       ...(cssUrl ? { cssUrl } : {}),
       manifestJson: JSON.stringify(manifest),
@@ -351,17 +353,8 @@ function watchAndReupload(opts: {
   };
 }
 
-function countWidgets(cwd: string): number {
-  const srcDir = resolve(cwd, "src");
-  if (!existsSync(srcDir)) return 0;
-  return readdirSync(srcDir).filter(
-    (d) =>
-      statSync(resolve(srcDir, d)).isDirectory() && existsSync(resolve(srcDir, d, "manifest.json")),
-  ).length;
-}
-
 function announceConnected(cwd: string): void {
-  log.success(color.green(`Connected: ${countWidgets(cwd)} widget(s) live`));
+  log.success(color.green(`Connected: ${discoverWidgets(cwd).length} widget(s) live`));
   note(
     [
       `${color.cyan("watching")}  src/ (edits auto-rebuild & re-upload)`,

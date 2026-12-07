@@ -28,7 +28,7 @@ export function formatBytes(bytes: number): string {
 // Multi-widget helpers
 // ---------------------------------------------------------------------------
 
-/** Discover all widget directories in src/ that contain a manifest.json. */
+/** A widget is `src/<w>/index.tsx`; `common` and any `_`-prefixed folder hold shared code. */
 export function discoverWidgets(cwd: string): string[] {
   const srcDir = resolve(cwd, "src");
   if (!existsSync(srcDir)) return [];
@@ -36,8 +36,9 @@ export function discoverWidgets(cwd: string): string[] {
   return readdirSync(srcDir)
     .sort()
     .filter((entry) => {
+      if (entry === "common" || entry.startsWith("_")) return false;
       const dir = join(srcDir, entry);
-      return statSync(dir).isDirectory() && existsSync(join(dir, "manifest.json"));
+      return statSync(dir).isDirectory() && existsSync(join(dir, "index.tsx"));
     });
 }
 

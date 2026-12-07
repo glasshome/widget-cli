@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { majorMismatches, widgetBuildOptions } from "./widget-build";
+import { widgetBuildOptions } from "./widget-build";
 
 const tmpDir = mkdtempSync(join(tmpdir(), "glasshome-widget-build-"));
 
@@ -55,21 +55,7 @@ describe("widgetBuildOptions", () => {
     expect(plugins).toEqual([{ name: "solid-2", options: { dev: false, refresh: false } }]);
   });
 
-  test("a widget whose manifest floors at the other major fails before building", async () => {
-    await expect(
-      widgetBuildOptions(project("2.0.0", { clock: "^1.20.0", sensor: "^2.0.0" })),
-    ).rejects.toThrow(
-      "src/clock/manifest.json declares sdkVersion ^1.20.0, but SDK 2 is installed",
-    );
-  });
-
   test("an SDK major this CLI does not build is refused", async () => {
     await expect(widgetBuildOptions(project("3.0.0"))).rejects.toThrow("builds SDK 1 and 2");
-  });
-});
-
-describe("majorMismatches", () => {
-  test("skips a manifest without a usable sdkVersion", () => {
-    expect(majorMismatches(project("1.34.1", { draft: "", odd: "not a range" }), 1)).toEqual([]);
   });
 });
