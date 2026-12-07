@@ -1,6 +1,6 @@
 export { createIntrospectSession, introspectOnce } from "./introspect-session";
 
-export { type BuildWidgetsOptions, buildWidgets } from "./build";
+export { buildWidgets } from "./build";
 export { catalogImportPlugin } from "./catalog-import";
 export {
   createUiImportTracker,

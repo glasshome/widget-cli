@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
+import solid from "@solidjs/vite-plugin";
 import type { InlineConfig, Plugin } from "vite";
 import { catalogImportPlugin } from "./catalog-import";
 import { discoverWidgets, generateRegistry } from "./discover";
@@ -23,7 +24,7 @@ export interface BuildWidgetsOptions {
   srcDir?: string;
   /** Output directory for built bundles and registry (default: "dist") */
   outDir?: string;
-  /** Additional Vite plugins to apply to each widget build (e.g. solid()) */
+  /** Additional Vite plugins to apply to each widget build */
   plugins?: Plugin[];
   /** Extra Vite config merged into each widget build */
   viteConfig?: InlineConfig;
@@ -78,6 +79,7 @@ export async function buildWidgets(options?: BuildWidgetsOptions): Promise<void>
       root,
       plugins: [
         ...buildOnlyTailwind(),
+        ...solid({ dev: false, refresh: false }),
         ...(options?.plugins ?? []),
         catalogImportPlugin(),
         syncLayerImportGuard(),

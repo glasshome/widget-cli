@@ -8,7 +8,7 @@ import { discoverWidgets, distPaths, formatBytes } from "../utils/manifest";
 import { withQuietStdout } from "../utils/quiet";
 import { emitFiles } from "../utils/sidecars";
 import { resolveTypescript, runTypecheck } from "../utils/typecheck";
-import { widgetBuildOptions } from "../utils/widget-build";
+import { projectSdkRefusal } from "../utils/widget-build";
 import { checkManifest, checkWidget } from "./checks";
 import { buildWidgets } from "./vite";
 import type { IntrospectSession } from "./vite/introspect-session";
@@ -93,10 +93,9 @@ function typecheck(cwd: string, deps: BuildDeps): BuildResult | null {
 async function bundle(cwd: string, options: BuildOptions): Promise<CliRefusal | null> {
   const before = process.cwd();
   try {
-    const plugins = await widgetBuildOptions(cwd);
     process.chdir(cwd);
     await withQuietStdout(() =>
-      buildWidgets({ root: cwd, srcDir: "src", outDir: "dist", ...plugins, ...options }),
+      buildWidgets({ root: cwd, srcDir: "src", outDir: "dist", ...options }),
     );
     return null;
   } catch (err) {
@@ -141,6 +140,9 @@ export async function runBuild(
   options: BuildOptions = {},
   deps: BuildDeps = { resolveTypescript },
 ): Promise<BuildResult> {
+  const refusedSdk = projectSdkRefusal(cwd);
+  if (refusedSdk) return { refusal: refusedSdk, items: [], widgets: [] };
+
   const available = discoverWidgets(cwd);
   const unknown = options.only?.filter((name) => !available.includes(name)) ?? [];
   if (unknown.length > 0) {

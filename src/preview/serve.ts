@@ -3,7 +3,8 @@ import { resolve } from "node:path";
 import { buildWidgets } from "../build/vite";
 import { widgetDistPaths } from "../build/vite/dist-layout";
 import semver from "semver";
-import { widgetBuildOptions } from "../utils/widget-build";
+import { formatRefusal } from "../cli/report";
+import { projectSdkRefusal } from "../utils/widget-build";
 import { startStageServer } from "./stage-server";
 import { assertWidgetSdk, fetchStage, readStage, stageCacheRoot } from "./stage";
 
@@ -64,14 +65,11 @@ export async function serveHarness(
   const cacheRoot = stageCacheRoot(dashUrl);
   const distDir = resolve(projectDir, "dist");
 
+  const refusal = projectSdkRefusal(projectDir);
+  if (refusal) throw new Error(formatRefusal(refusal));
   progress(only.length ? `Building ${only.join(", ")}...` : "Building widgets...");
   process.chdir(projectDir);
-  await buildWidgets({
-    srcDir: "src",
-    outDir: "dist",
-    ...(only.length ? { only } : {}),
-    ...(await widgetBuildOptions(projectDir)),
-  });
+  await buildWidgets({ srcDir: "src", outDir: "dist", ...(only.length ? { only } : {}) });
 
   const widgets = readdirSync(distDir)
     .filter((n) => existsSync(widgetDistPaths(distDir, n).js))

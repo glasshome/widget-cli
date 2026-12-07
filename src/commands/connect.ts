@@ -19,7 +19,8 @@ import { builtLocaleFiles, emitCatalogs } from "../utils/catalogs";
 import { lintAndReport } from "../utils/lint-source";
 import { discoverWidgets, readRegistry } from "../utils/manifest";
 import { withQuietStdout } from "../utils/quiet";
-import { widgetBuildOptions } from "../utils/widget-build";
+import { projectSdkRefusal } from "../utils/widget-build";
+import { finish } from "../cli/report";
 
 interface RegistryWidget {
   name: string;
@@ -403,13 +404,9 @@ export async function runConnect(
 ): Promise<void> {
   const distDir = resolve(cwd, "dist");
   const s = spinner();
-  let buildOpts: BuildOpts;
-  try {
-    buildOpts = { srcDir: "src", outDir: "dist", ...(await widgetBuildOptions(cwd)) };
-  } catch (err) {
-    log.error(err instanceof Error ? err.message : String(err));
-    process.exit(1);
-  }
+  const refusal = projectSdkRefusal(cwd);
+  if (refusal) finish({ refusal, items: [] }, {});
+  const buildOpts: BuildOpts = { srcDir: "src", outDir: "dist" };
   await buildOrExit(cwd, buildOpts, s);
   lintAndReport(cwd);
 

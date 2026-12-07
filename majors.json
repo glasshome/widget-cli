@@ -43,11 +43,6 @@
       "what": "One build path"
     },
     {
-      "id": "D-77",
-      "targets": ["widget-cli@1.0.0"],
-      "what": "CLI 1 builds SDK 2 only"
-    },
-    {
       "id": "D-78",
       "targets": ["widget-cli@1.0.0"],
       "what": "No silent picks, no blind prompts"
