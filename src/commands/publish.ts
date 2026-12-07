@@ -192,7 +192,7 @@ export async function runPublish(
   }
 
   // Step 6: Typecheck, build, catalogs, files and lint, as `build` runs them.
-  await runBuild(cwd);
+  if (!(await runBuild(cwd, [widgetName]))) process.exit(1);
 
   const builtFloor = readManifest(cwd, widgetName).sdkVersion;
   const floor = await settleSdkFloor(cwd, widgetName, hubUrl, {
@@ -211,7 +211,7 @@ export async function runPublish(
   }
   // The SDK picks the widget's CSS from the manifest floor, so a moved floor needs the sheet built again.
   if (readManifest(cwd, widgetName).sdkVersion !== builtFloor) {
-    await runBuild(cwd);
+    if (!(await runBuild(cwd, [widgetName]))) process.exit(1);
   }
 
   // Validate AFTER the build, not before: the build is what produces the

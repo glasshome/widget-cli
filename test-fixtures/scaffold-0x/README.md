@@ -60,8 +60,8 @@ scaffold-0x/
 
 Each widget subdirectory contains:
 
-- **`index.tsx`** — SolidJS component + `defineWidget()` registration
-- **`manifest.json`** — metadata (name, description, size, version)
+- **`index.tsx`**: SolidJS component + `defineWidget()` registration
+- **`manifest.json`**: metadata (name, description, size, version)
 
 ## CLI commands
 

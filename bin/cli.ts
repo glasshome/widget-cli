@@ -152,7 +152,7 @@ switch (effectiveCommand) {
     const widgetDir = resolveWidgetDir();
     await notifySdkUpdate(widgetDir);
     const { runBuild } = await import("../src/commands/build");
-    await runBuild(widgetDir);
+    if (!(await runBuild(widgetDir))) process.exit(1);
     outro("Done");
     break;
   }

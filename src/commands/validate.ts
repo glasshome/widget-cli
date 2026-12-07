@@ -252,7 +252,10 @@ export async function runValidate(
   // Auto-build if dist/ is missing
   const distDir = resolve(cwd, "dist");
   if (!existsSync(distDir)) {
-    await runBuild(cwd);
+    if (!(await runBuild(cwd))) {
+      log.error("Build failed, so there is nothing to validate.");
+      return false;
+    }
   }
 
   let allPassed = true;

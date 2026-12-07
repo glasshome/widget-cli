@@ -1,5 +1,13 @@
 import { afterAll, afterEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { removeRuns, runCopy } from "../../test-fixtures/run-copy";
@@ -74,9 +82,11 @@ test("validate with no dist builds the catalogs", async () => {
   const result = await cli(dir, ["validate"]);
   expect(result.output).toContain("Build complete");
   expect(result.exitCode).toBe(0);
-  expect(JSON.parse(readFileSync(join(dir, "dist/hello/locales/en.json"), "utf-8"))).toMatchObject({
-    "hello.title": "Hello",
-  });
+  const catalog: Record<string, string> = JSON.parse(
+    readFileSync(join(dir, "dist/hello/locales/en.json"), "utf-8"),
+  );
+  const authored = Object.entries(catalog).filter(([key]) => !key.startsWith("manifest."));
+  expect(Object.fromEntries(authored)).toEqual({ "hello.title": "Hello" });
 }, 120_000);
 
 test("publish sends the catalog a vite-only build skipped", async () => {
@@ -98,4 +108,39 @@ test("publish sends the catalog a vite-only build skipped", async () => {
     server.url,
   );
   expect(server.requests[0]?.files?.map((f) => f.path)).toEqual(["locales/en.json"]);
+}, 120_000);
+
+test("validate with no dist and a failing build exits 1 with its own message", async () => {
+  const dir = runCopy("scaffold-0x");
+  appendFileSync(join(dir, "src/hello/index.tsx"), "\nconst broken: number = 'a';\n");
+  const result = await cli(dir, ["validate"]);
+  expect(result.exitCode).toBe(1);
+  expect(result.output).toContain("Build failed, so there is nothing to validate.");
+}, 120_000);
+
+test("publish lints only the widget it publishes", async () => {
+  const dir = runCopy("scaffold-0x");
+  cpSync(join(dir, "src/hello"), join(dir, "src/other"), { recursive: true });
+  appendFileSync(
+    join(dir, "src/other/index.tsx"),
+    "\nexport const stored = () => localStorage.length;\n",
+  );
+  const server = fixtureHub();
+  const result = await cli(
+    dir,
+    [
+      "publish",
+      server.url,
+      "--name",
+      "hello",
+      "--bump",
+      "patch",
+      "--scope",
+      "glasshome",
+      "--allow-prerelease-dash",
+    ],
+    server.url,
+  );
+  expect(server.requests).toHaveLength(1);
+  expect(result.output).not.toContain("src/other");
 }, 120_000);
