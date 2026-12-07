@@ -2,7 +2,7 @@ import { existsSync, readFileSync, watch } from "node:fs";
 import { resolve } from "node:path";
 import { log, note, spinner } from "@clack/prompts";
 import color from "picocolors";
-import { buildWidgets, createIntrospectSession } from "@glasshome/widget-sdk/vite";
+import { buildWidgets, createIntrospectSession } from "../build/vite";
 import { trpcMutate, trpcQuery } from "../utils/api";
 import {
   clearHostToken,

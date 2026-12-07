@@ -1,6 +1,6 @@
 import { pathToFileURL } from "node:url";
 import type { SdkMajor } from "@glasshome/widget-contract/sdk-version";
-import type { BuildWidgetsOptions } from "@glasshome/widget-sdk/vite";
+import type { BuildWidgetsOptions } from "../build/vite";
 import semver from "semver";
 import type { Plugin } from "vite";
 import { isBunGlobalCache } from "./resolution";

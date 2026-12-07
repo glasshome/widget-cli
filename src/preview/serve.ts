@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { buildWidgets } from "@glasshome/widget-sdk/vite";
+import { buildWidgets } from "../build/vite";
 import semver from "semver";
 import { widgetBuildOptions } from "../utils/widget-build";
 import { startStageServer } from "./stage-server";

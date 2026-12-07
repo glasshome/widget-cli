@@ -1,5 +1,5 @@
 import { log, spinner } from "@clack/prompts";
-import { buildWidgets } from "@glasshome/widget-sdk/vite";
+import { buildWidgets } from "../build/vite";
 import { emitCatalogs } from "../utils/catalogs";
 import { readRegistry } from "../utils/manifest";
 import { lintAndReport } from "../utils/lint-source";
