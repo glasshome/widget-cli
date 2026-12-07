@@ -5,7 +5,6 @@ import { cancel, confirm, log, select, spinner } from "@clack/prompts";
 import semver from "semver";
 import { getHubUrl, getToken, renewHubToken, renewingCaller } from "../utils/auth";
 import { confirmPublish, fetchScopes, requestPublish, uploadToR2 } from "../utils/hub-api";
-import { lintAndReport } from "../utils/lint-source";
 import { cancelled } from "../utils/prompt";
 import {
   discoverWidgets,
@@ -22,8 +21,8 @@ import {
   walkSidecars,
 } from "../utils/sidecars";
 import { settleSdkFloor } from "../utils/sdk-floor";
-import { typecheckAndReport } from "../utils/typecheck";
 import { enforceCliVersion } from "../utils/version";
+import { runBuild } from "./build";
 import { runLogin } from "./login";
 
 interface PublishOptions {
@@ -192,30 +191,8 @@ export async function runPublish(
     writeManifest(cwd, widgetName, manifest);
   }
 
-  // Step 6: Typecheck, then build (async so spinner animates).
-  //
-  // Checked here rather than left to the project's own build script: a project
-  // scaffolded before the template ran tsc builds with a bare `vite build`, and
-  // publishing is the irreversible step. A project whose build already
-  // typechecks just pays it twice, which is cheap next to a bad publish.
-  s.start("Checking types...");
-  const typesOk = typecheckAndReport(cwd);
-  s.stop(typesOk ? "Types checked" : "Typecheck failed");
-  if (!typesOk) process.exit(1);
-
-  const build = async (label: string) => {
-    s.start(label);
-    const buildProc = Bun.spawn(["bun", "run", "build"], { cwd, stdout: "pipe", stderr: "pipe" });
-    if ((await buildProc.exited) !== 0) {
-      const stderr = await new Response(buildProc.stderr).text();
-      s.stop("Build failed");
-      log.error(stderr);
-      process.exit(1);
-    }
-    s.stop("Build complete");
-  };
-  await build("Building widget...");
-  lintAndReport(cwd, [widgetName]);
+  // Step 6: Typecheck, build, catalogs, files and lint, as `build` runs them.
+  await runBuild(cwd);
 
   const builtFloor = readManifest(cwd, widgetName).sdkVersion;
   const floor = await settleSdkFloor(cwd, widgetName, hubUrl, {
@@ -234,7 +211,7 @@ export async function runPublish(
   }
   // The SDK picks the widget's CSS from the manifest floor, so a moved floor needs the sheet built again.
   if (readManifest(cwd, widgetName).sdkVersion !== builtFloor) {
-    await build("Rebuilding for the new floor...");
+    await runBuild(cwd);
   }
 
   // Validate AFTER the build, not before: the build is what produces the
