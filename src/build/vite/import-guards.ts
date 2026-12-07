@@ -8,6 +8,7 @@ import { intersects, validRange } from "semver";
 import type { Plugin } from "vite";
 import { deprecations, formatDeprecation } from "@glasshome/widget-sdk/deprecations";
 import { normalizePath } from "./normalize-path";
+import { UPGRADE_HINT } from "./upgrade-command";
 
 const GUEST_MODULES: ReadonlySet<string> = new Set(Object.keys(WIDGET_SURFACE_V2.modules));
 
@@ -34,7 +35,7 @@ export function guestSurfaceGuard(): Plugin {
       );
       if (problems.length > 0) {
         throw new Error(
-          `The SDK 2 widget engine does not serve these imports:\n  ${problems.join("\n  ")}`,
+          `The SDK 2 widget engine does not serve these imports:\n  ${problems.join("\n  ")}\n${UPGRADE_HINT}`,
         );
       }
     },
@@ -110,7 +111,7 @@ export function syncLayerImportGuard(): Plugin {
           `Widgets must not import "@glasshome/sync-layer" directly ` +
             `(imported by ${normalizePath(relative(process.cwd(), id.split("?")[0] ?? id))}). ` +
             `Import the equivalent hook from "@glasshome/widget-sdk" instead ` +
-            `(e.g. useEntity, useEntities, useEntityCommand).`,
+            `(e.g. useEntity, useEntities, useEntityCommand). ${UPGRADE_HINT}`,
         );
       }
       return null;
@@ -178,7 +179,7 @@ export function uiImportGuard(warned?: Set<string>, sdkRange?: string): Plugin {
         throw new Error(
           `Widgets on SDK 2 must not import "@glasshome/ui" directly ` +
             `(imported by ${normalizePath(relative(process.cwd(), id.split("?")[0] ?? id))}). ` +
-            `Import the same export from "@glasshome/widget-sdk" instead.`,
+            `Import the same export from "@glasshome/widget-sdk" instead. ${UPGRADE_HINT}`,
         );
       }
       tracker.scan(id, code);
