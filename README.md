@@ -1,6 +1,6 @@
 # @glasshome/widget-cli
 
-CLI for creating and managing widgets for [GlassHome](https://glasshome.app), the local-first dashboard for Home Assistant. Scaffold, preview, and publish widgets to the GlassHome Hub; see the [widget development guide](https://glasshome.app/docs/widget-development) for the full flow.
+CLI for building and publishing widgets for [GlassHome](https://glasshome.app), the local-first dashboard for Home Assistant. The [widget development guide](https://glasshome.app/docs/widget-development) covers the full flow.
 
 ## Install
 

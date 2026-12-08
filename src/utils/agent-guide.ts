@@ -10,7 +10,7 @@ const SKILL_FILE = ".claude/skills/glasshome-widget/SKILL.md";
 const SOLID_PRIMER = "node_modules/solid-js/skills/solid-2.0/SKILL.md";
 
 const pointer = `Read \`${GUIDE_PATH}\` (or an ancestor's \`node_modules\`) before working on a widget. It matches the installed SDK; \`bun widget upgrade\` updates both.
-On SDK 1? Run \`${UPGRADE_LINE}\`, fix each \`fix\` line, run it again until it lists nothing.
+On SDK 1? Run \`${UPGRADE_LINE}\`, fix each \`fix\` line, rerun until it lists nothing.
 Solid 2 changed from Solid 1; read \`${SOLID_PRIMER}\` before writing reactive code.`;
 
 const skill = `---
