@@ -8,5 +8,6 @@ export function change(v: number) {
   if (level() > 3) warn();
   setLevel(v + 1);
   flush();
+  setLevel(level() + 1);
   return level();
 }

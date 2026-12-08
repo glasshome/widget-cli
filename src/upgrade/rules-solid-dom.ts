@@ -51,7 +51,7 @@ export const SOLID_DOM_RULES = [
   },
   {
     id: "S2-directive",
-    kind: "check",
+    kind: "fix",
     family: "S2",
     title: "`use:` directives become refs",
     before: "use:fn={arg}",
@@ -66,12 +66,12 @@ export const SOLID_DOM_RULES = [
   },
   {
     id: "S2-classlist",
-    kind: "mech",
+    kind: "fix",
     family: "S2",
     title: "`classList` folds into `class`",
     before: "classList={{ b: c }}",
     after: "class={[..., { b: c }]}",
-    why: "",
+    why: "classList beside spread props or without a value is left as written. Merge it into class by hand.",
     example: {
       lang: "tsx",
       before: '<div class="a" classList={{ b: on() }}>',
@@ -81,12 +81,12 @@ export const SOLID_DOM_RULES = [
   },
   {
     id: "S2-bool-attr",
-    kind: "mech",
+    kind: "fix",
     family: "S2",
     title: "Boolean data attributes become strings",
     before: "data-x={boolean}",
     after: 'data-x={x ? "true" : "false"}',
-    why: "",
+    why: 'data-x may hold a boolean. Solid 2 writes true as an empty value and removes false. Write x ? "true" : "false" (or String(x)) if the page reads the word.',
     example: {
       lang: "tsx",
       before: "<div data-on={on()}>",
@@ -96,12 +96,12 @@ export const SOLID_DOM_RULES = [
   },
   {
     id: "S2-aria-bool",
-    kind: "mech",
+    kind: "fix",
     family: "S2",
     title: "Boolean ARIA values become strings",
     before: "aria-x={boolean}",
     after: 'aria-x={x ? "true" : "false"}',
-    why: "",
+    why: 'aria-x may hold a boolean. Solid 2 writes true as an empty value and removes false. Write x ? "true" : "false" (or String(x)) if the page reads the word.',
     example: {
       lang: "tsx",
       before: "<button aria-pressed={on()}>",
@@ -111,12 +111,12 @@ export const SOLID_DOM_RULES = [
   },
   {
     id: "S2-enum-attr",
-    kind: "mech",
+    kind: "fix",
     family: "S2",
     title: "Word attributes take their words",
     before: "spellcheck={false}",
     after: 'spellcheck="false"',
-    why: "",
+    why: 'The attribute may hold a boolean. Solid 2 writes true as an empty value and removes false. Write x ? "true" : "false" if the page reads the word.',
     example: {
       lang: "tsx",
       before: "<p spellcheck={false} draggable={true} translate={false}>",
@@ -126,12 +126,12 @@ export const SOLID_DOM_RULES = [
   },
   {
     id: "S2-effect-on",
-    kind: "mech",
+    kind: "fix",
     family: "S2",
     title: "`on` folds into `createEffect`",
     before: "createEffect(on(dep, fn))",
     after: "createEffect(dep, fn)",
-    why: "",
+    why: "on is gone. Pass the dependency as the compute step of createEffect, or read it in a createMemo.",
     example: {
       lang: "tsx",
       before: "createEffect(on(id, (v, prev) => load(v), { defer: true }));",
@@ -141,7 +141,7 @@ export const SOLID_DOM_RULES = [
   },
   {
     id: "S2-effect-split",
-    kind: "check",
+    kind: "fix",
     family: "S2",
     title: "Effects split in two",
     before: "createEffect(fn)",
@@ -156,7 +156,7 @@ export const SOLID_DOM_RULES = [
   },
   {
     id: "S2-effect-render",
-    kind: "check",
+    kind: "fix",
     family: "S2",
     title: "Render effects split in two",
     before: "createRenderEffect(fn)",
@@ -232,7 +232,7 @@ export const SOLID_DOM_RULES = [
   },
   {
     id: "S2-create-root",
-    kind: "check",
+    kind: "fix",
     family: "S2",
     title: "Roots inside components keep alive",
     before: "createRoot inside a component",

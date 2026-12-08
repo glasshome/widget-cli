@@ -2,6 +2,16 @@
   {
     "status": "fix",
     "file": "src/w/index.tsx",
-    "line": 6
+    "line": 7
+  },
+  {
+    "status": "fix",
+    "file": "src/w/index.tsx",
+    "line": 9
+  },
+  {
+    "status": "fix",
+    "file": "src/w/index.tsx",
+    "line": 10
   }
 ]

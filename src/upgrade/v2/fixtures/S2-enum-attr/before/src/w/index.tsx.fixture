@@ -1,8 +1,10 @@
 declare const flag: () => boolean;
+declare const maybe: () => boolean | undefined;
 
 export default function W(props) {
   return (
     <p spellcheck={false} draggable={true} contenteditable translate={false} autocorrect={false}>
+      <span draggable={maybe()} translate={props.t} />
       <span spellcheck={flag()} contenteditable="plaintext-only" />
     </p>
   );

@@ -247,11 +247,26 @@ export const mergePropsRule: RuleImpl = {
           plan.held.push({ start: call.getStart(), status: "fix", message: COLLISION("merge") });
           continue;
         }
+        const plain = call.getArguments().every(
+          (arg) =>
+            Node.isObjectLiteralExpression(arg) &&
+            arg.getProperties().every((p) => {
+              const init = Node.isPropertyAssignment(p) ? p.getInitializer() : undefined;
+              return (
+                init !== undefined &&
+                (Node.isStringLiteral(init) ||
+                  Node.isNumericLiteral(init) ||
+                  Node.isTrueLiteral(init) ||
+                  Node.isFalseLiteral(init))
+              );
+            }),
+        );
         plan.edits.push({
           start: callee.getStart(),
           end: callee.getEnd(),
           text: local,
-          status: "done",
+          status: plain ? "done" : "check",
+          ...(plain ? {} : { message: ruleWhy("S2-merge-props") }),
         });
         imports.prune([CORE], "mergeProps");
       }
@@ -259,6 +274,17 @@ export const mergePropsRule: RuleImpl = {
     });
   },
 };
+
+function importedElsewhere(receiver: Node): boolean {
+  const root = Node.isIdentifier(receiver) ? receiver : undefined;
+  return (root?.getSymbol()?.getDeclarations() ?? []).some((decl) => {
+    if (Node.isNamespaceImport(decl)) return true;
+    const module = Node.isImportSpecifier(decl)
+      ? decl.getImportDeclaration().getModuleSpecifierValue()
+      : undefined;
+    return module !== undefined && !module.startsWith(".");
+  });
+}
 
 export const providerRule: RuleImpl = {
   source(file, ctx) {
@@ -271,6 +297,7 @@ export const providerRule: RuleImpl = {
       for (const element of elements) {
         const tag = openingOf(element).getTagNameNode();
         if (!Node.isPropertyAccessExpression(tag) || tag.getName() !== "Provider") continue;
+        if (importedElsewhere(tag.getExpression())) continue;
         plan.edits.push(...renameTags(element, tag.getExpression().getText(), "done"));
       }
       return plan;
@@ -415,7 +442,8 @@ export const showKeyedRule: RuleImpl = {
             start: keyed.getFullStart(),
             end: keyed.getEnd(),
             text: "",
-            status: "done",
+            status: "check",
+            message: ruleWhy("S2-show-keyed"),
           },
           ...reads,
         );

@@ -8,7 +8,7 @@ import {
 } from "ts-morph";
 import type { RuleImpl } from "./engine";
 import { type Edit, type Plan, rewriteFile } from "./solid-edit";
-import { asCondition, ruleWhy } from "./solid-kit";
+import { asCondition, asOperand, ruleWhy } from "./solid-kit";
 
 const EVENT_NAMES = [
   "Abort",
@@ -111,6 +111,31 @@ const EVENT_CASE: ReadonlyMap<string, string> = new Map(
   EVENT_NAMES.map((name) => [name.toLowerCase(), name]),
 );
 
+const DELEGATED: ReadonlySet<string> = new Set([
+  "beforeinput",
+  "click",
+  "dblclick",
+  "contextmenu",
+  "focusin",
+  "focusout",
+  "input",
+  "keydown",
+  "keyup",
+  "mousedown",
+  "mousemove",
+  "mouseout",
+  "mouseover",
+  "mouseup",
+  "pointerdown",
+  "pointermove",
+  "pointerout",
+  "pointerover",
+  "pointerup",
+  "touchend",
+  "touchmove",
+  "touchstart",
+]);
+
 type Opening = JsxOpeningElement | JsxSelfClosingElement;
 
 function openingOfAttribute(attr: JsxAttribute): Opening | undefined {
@@ -155,7 +180,16 @@ export const eventsNs: RuleImpl = {
         const [, kind, event = ""] = match;
         const camel = EVENT_CASE.get(event);
         if (kind === "on" && camel) {
-          plan.edits.push(renameAttr(attr, `on${camel}`));
+          const delegated = DELEGATED.has(event);
+          plan.edits.push({
+            ...renameAttr(attr, `on${camel}`),
+            ...(delegated
+              ? {
+                  status: "check" as const,
+                  message: `on:${event} was a native listener; on${camel} is delegated, so handler timing and stopPropagation order can differ. Check it still behaves.`,
+                }
+              : {}),
+          });
           continue;
         }
         const handler = valueExpression(attr)?.getText() ?? "handler";
@@ -213,7 +247,28 @@ export const attrNs: RuleImpl = {
             message: `${name} is already set on this element. Merge the two by hand.`,
           });
         } else if (kind === "attr") {
-          plan.edits.push(renameAttr(attr, name));
+          if (!expr) plan.edits.push(renameAttr(attr, name));
+          else if (Node.isTrueLiteral(expr) || Node.isFalseLiteral(expr)) {
+            plan.edits.push({
+              start,
+              end: attr.getEnd(),
+              text: `${name}="${expr.getText()}"`,
+              status: "done",
+            });
+          } else {
+            const words = wordsFor(expr, "true", "false");
+            if (words) {
+              plan.edits.push({
+                start,
+                end: attr.getEnd(),
+                text: `${name}={${words.text}}`,
+                status: words.status,
+                ...(words.status === "check" ? { message: NULLABLE_NOTE } : {}),
+              });
+            } else if (shapeOf(expr) === "unsure") {
+              plan.held.push({ start, status: "fix", message: maybeBoolean(name) });
+            } else plan.edits.push(renameAttr(attr, name));
+          }
         } else if (!init) {
           plan.edits.push(renameAttr(attr, name));
         } else if (expr) {
@@ -357,43 +412,91 @@ export const classListRule: RuleImpl = {
   },
 };
 
-function isBooleanTyped(node: Node): boolean {
-  const type = node.getType();
-  return type.isBoolean() || type.isBooleanLiteral();
+type Shape = "none" | "boolean" | "nullable" | "unsure";
+
+function shapeOf(expr: Node): Shape {
+  const type = expr.getType();
+  if (type.isAny() || type.isUnknown() || type.isTypeParameter()) return "unsure";
+  const parts = type.isUnion() ? type.getUnionTypes() : [type];
+  const nullish = parts.some((p) => p.isUndefined() || p.isNull());
+  const rest = parts.filter((p) => !p.isUndefined() && !p.isNull());
+  if (rest.some((p) => p.isAny() || p.isUnknown() || p.isTypeParameter())) return "unsure";
+  const bools = rest.filter((p) => p.isBooleanLiteral() || p.isBoolean());
+  if (!bools.length) return "none";
+  if (bools.length < rest.length) return "unsure";
+  return nullish ? "nullable" : "boolean";
 }
 
-function stringify(attr: JsxAttribute, prefix: string): Edit | undefined {
-  const name = attrName(attr);
-  const expr = valueExpression(attr);
-  if (!name.startsWith(prefix) || !expr) return undefined;
-  const init = attr.getInitializer();
-  if (!init) return undefined;
-  const range = { start: init.getStart(), end: init.getEnd() };
-  if (Node.isTrueLiteral(expr) || Node.isFalseLiteral(expr)) {
-    return { ...range, text: `"${expr.getText()}"`, status: "done" };
-  }
-  if (
-    Node.isBinaryExpression(expr) &&
-    expr.getOperatorToken().getText() === "||" &&
-    expr.getRight().getText() === "undefined" &&
-    isBooleanTyped(expr.getLeft())
-  ) {
+const maybeBoolean = (name: string) =>
+  `${name} may hold a boolean. Solid 2 writes true as an empty value and removes false. Write x ? "true" : "false" (or String(x)) if the page reads the word.`;
+
+function wordsFor(
+  expr: Node,
+  yes: string,
+  no: string,
+): { text: string; status: "done" | "check" } | undefined {
+  const shape = shapeOf(expr);
+  const operand = asOperand(expr);
+  if (shape === "boolean") return { text: `${operand} ? "${yes}" : "${no}"`, status: "done" };
+  if (shape === "nullable") {
     return {
-      ...range,
-      text: `{${asCondition(expr.getLeft())} ? "true" : undefined}`,
-      status: "done",
+      text: `${operand} == null ? undefined : ${operand} ? "${yes}" : "${no}"`,
+      status: "check",
     };
   }
-  if (!isBooleanTyped(expr)) return undefined;
-  return { ...range, text: `{${asCondition(expr)} ? "true" : "false"}`, status: "done" };
+  return undefined;
+}
+
+const NULLABLE_NOTE =
+  "Rewritten so an undefined value still removes the attribute; check the page reads the word.";
+
+function stringify(attr: JsxAttribute, prefix: string, plan: Plan): void {
+  const name = attrName(attr);
+  const expr = valueExpression(attr);
+  const init = attr.getInitializer();
+  if (!name.startsWith(prefix) || !expr || !init) return;
+  const range = { start: init.getStart(), end: init.getEnd() };
+  const unsure = () =>
+    plan.held.push({ start: attr.getStart(), status: "fix", message: maybeBoolean(name) });
+  if (Node.isTrueLiteral(expr) || Node.isFalseLiteral(expr)) {
+    plan.edits.push({ ...range, text: `"${expr.getText()}"`, status: "done" });
+    return;
+  }
+  const flag =
+    Node.isBinaryExpression(expr) &&
+    expr.getOperatorToken().getText() === "||" &&
+    expr.getRight().getText() === "undefined"
+      ? expr.getLeft()
+      : undefined;
+  if (flag) {
+    const shape = shapeOf(flag);
+    if (shape === "boolean") {
+      plan.edits.push({
+        ...range,
+        text: `{${asOperand(flag)} ? "true" : undefined}`,
+        status: "done",
+      });
+    } else if (shape !== "none") unsure();
+    return;
+  }
+  const words = wordsFor(expr, "true", "false");
+  if (words) {
+    plan.edits.push({
+      ...range,
+      text: `{${words.text}}`,
+      status: words.status,
+      ...(words.status === "check" ? { message: NULLABLE_NOTE } : {}),
+    });
+  } else if (shapeOf(expr) === "unsure") unsure();
 }
 
 function stringRule(rule: "S2-bool-attr" | "S2-aria-bool", prefix: string): RuleImpl {
   return {
     source(file, ctx) {
       return rewriteFile(ctx, file, rule, () => {
-        const edits = intrinsicAttributes(file).flatMap((attr) => stringify(attr, prefix) ?? []);
-        return { edits, held: [] };
+        const plan: Plan = { edits: [], held: [] };
+        for (const attr of intrinsicAttributes(file)) stringify(attr, prefix, plan);
+        return plan;
       });
     },
   };
@@ -427,11 +530,22 @@ export const enumAttr: RuleImpl = {
           plan.edits.push({ ...range, text: `${name}="${yes}"` });
         else if (expr && Node.isFalseLiteral(expr))
           plan.edits.push({ ...range, text: `${name}="${no}"` });
-        else if (expr && isBooleanTyped(expr)) {
-          plan.edits.push({
-            ...range,
-            text: `${name}={${asCondition(expr)} ? "${yes}" : "${no}"}`,
-          });
+        else if (expr) {
+          const words = wordsFor(expr, yes, no);
+          if (words) {
+            plan.edits.push({
+              ...range,
+              status: words.status,
+              text: `${name}={${words.text}}`,
+              ...(words.status === "check" ? { message: NULLABLE_NOTE } : {}),
+            });
+          } else if (shapeOf(expr) === "unsure") {
+            plan.held.push({
+              start: attr.getStart(),
+              status: "fix",
+              message: `${name} may hold a boolean. Solid 2 writes true as an empty value and removes false. Write x ? "${yes}" : "${no}" if the page reads the word.`,
+            });
+          }
         }
       }
       return plan;

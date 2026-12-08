@@ -84,8 +84,17 @@ export const signalFn: RuleImpl = {
       const held: Held[] = [];
       for (const call of callsOf(file, localNames(file, [CORE], "createSignal"))) {
         const initial = call.getArguments()[0];
-        if (!initial || isFunctionNode(initial)) continue;
-        if (initial.getType().getCallSignatures().length) {
+        if (!initial) continue;
+        if (isFunctionNode(initial)) {
+          const returned = initial.getReturnType();
+          if (returned.getNonNullableType().getCallSignatures().length) continue;
+          held.push({
+            start: call.getStart(),
+            status: "fix",
+            message:
+              "Solid 2 reads a function argument as a derived signal. If this stores a function, write createSignal(() => fn).",
+          });
+        } else if (initial.getType().getNonNullableType().getCallSignatures().length) {
           held.push({ start: call.getStart(), status: "fix", message: ruleWhy("S2-signal-fn") });
         }
       }
@@ -142,13 +151,17 @@ export const readAfterWrite: RuleImpl = {
         );
       for (const fn of fns) {
         const dirty = new Map<string, string>();
+        const writing: [number, number][] = [];
         const calls = fn
           .getDescendantsOfKind(SyntaxKind.CallExpression)
           .filter((call) => enclosingFunction(call) === fn);
         for (const call of calls) {
           const callee = call.getExpression().getText();
           const getter = pairs.get(callee);
+          if (writing.some(([from, to]) => call.getStart() >= from && call.getEnd() <= to))
+            continue;
           if (getter !== undefined) {
+            writing.push([call.getStart(), call.getEnd()]);
             dirty.set(getter, plainValue(call.getArguments()[0]) ?? "the value you wrote");
           } else if (flushes.includes(callee)) {
             dirty.clear();

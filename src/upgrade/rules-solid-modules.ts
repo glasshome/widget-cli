@@ -38,12 +38,12 @@ export const SOLID_MODULE_RULES = [
   },
   {
     id: "S2-store-unwrap",
-    kind: "mech",
+    kind: "fix",
     family: "S2",
     title: "`unwrap` becomes `snapshot`",
     before: "unwrap(x)",
     after: "snapshot(x)",
-    why: "",
+    why: "snapshot is already a name here. Replace unwrap(x) with snapshot(x) by hand.",
     example: {
       lang: "tsx",
       before: "const plain = unwrap(rows);",
@@ -98,12 +98,12 @@ export const SOLID_MODULE_RULES = [
   },
   {
     id: "S2-batch",
-    kind: "mech",
+    kind: "fix",
     family: "S2",
     title: "`batch` wrappers go",
     before: "batch(fn)",
     after: "fn inline",
-    why: "",
+    why: "batch is gone. Inline the callback by hand where it declares names, returns early or returns a value.",
     example: {
       lang: "tsx",
       before: "batch(() => { setA(1); setB(2); });",
@@ -113,12 +113,12 @@ export const SOLID_MODULE_RULES = [
   },
   {
     id: "S2-index",
-    kind: "mech",
+    kind: "fix",
     family: "S2",
     title: "`Index` becomes unkeyed `For`",
     before: "<Index each>",
     after: "<For each keyed={false}>",
-    why: "",
+    why: "Index with spread props or a keyed prop of its own is left as written. Write <For keyed={false}> by hand.",
     example: {
       lang: "tsx",
       before: "<Index each={rows()}>{(row, i) => <b>{row().name}{i}</b>}</Index>",
@@ -128,7 +128,7 @@ export const SOLID_MODULE_RULES = [
   },
   {
     id: "S2-index-array",
-    kind: "check",
+    kind: "fix",
     family: "S2",
     title: "`indexArray` becomes `mapArray`",
     before: "indexArray(list, fn)",
@@ -143,7 +143,7 @@ export const SOLID_MODULE_RULES = [
   },
   {
     id: "S2-split-props",
-    kind: "check",
+    kind: "fix",
     family: "S2",
     title: "`splitProps` becomes `omit`",
     before: "splitProps(props, keys)",
@@ -159,12 +159,12 @@ export const SOLID_MODULE_RULES = [
   },
   {
     id: "S2-merge-props",
-    kind: "mech",
+    kind: "fix",
     family: "S2",
     title: "`mergeProps` becomes `merge`",
     before: "mergeProps(a, b)",
     after: "merge(a, b)",
-    why: "",
+    why: "merge lets an explicit undefined replace an earlier value; mergeProps skipped it. A prop the caller leaves out can now erase a default: give it a default after merge, or drop the key when undefined.",
     example: {
       lang: "tsx",
       before: "const p = mergeProps({ size: 1 }, props);",
@@ -204,12 +204,12 @@ export const SOLID_MODULE_RULES = [
   },
   {
     id: "S2-error-boundary",
-    kind: "mech",
+    kind: "fix",
     family: "S2",
     title: "`ErrorBoundary` becomes `Errored`",
     before: "<ErrorBoundary>, err",
     after: "<Errored>, err()",
-    why: "",
+    why: "The fallback is not an inline function, so err is left as written. Read it as err() yourself.",
     example: {
       lang: "tsx",
       before: "<ErrorBoundary fallback={(err, reset) => <p onClick={reset}>{err.message}</p>}>",
@@ -219,7 +219,7 @@ export const SOLID_MODULE_RULES = [
   },
   {
     id: "S2-suspense",
-    kind: "check",
+    kind: "fix",
     family: "S2",
     title: "`Suspense` becomes `Loading`",
     before: "<Suspense>, <SuspenseList>",
@@ -235,12 +235,12 @@ export const SOLID_MODULE_RULES = [
   },
   {
     id: "S2-show-keyed",
-    kind: "mech",
+    kind: "check",
     family: "S2",
     title: "`Show` passes an accessor",
     before: "<Show keyed>{(r) => r.x}",
     after: "<Show>{(r) => r().x}",
-    why: "",
+    why: "Show no longer remounts when the value changes to another object, and r is now an accessor. The callback runs once: read r() inside JSX or an effect, not in the body. Wrap the content in a keyed Show or key it by id if it needs a remount.",
     example: {
       lang: "tsx",
       before: "<Show keyed when={room()}>{(r) => r.name}</Show>",

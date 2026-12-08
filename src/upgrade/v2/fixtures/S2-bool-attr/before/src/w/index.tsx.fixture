@@ -1,10 +1,12 @@
 declare const on: () => boolean;
 declare const busy: () => boolean;
 declare const label: () => string;
+declare const maybe: () => boolean | undefined;
 
 export default function W(props) {
   return (
     <div data-on={on()} data-busy={busy() || undefined} data-label={label()} data-fixed={true}>
+      <i data-maybe={maybe()} data-open={props.open} />
       x
     </div>
   );

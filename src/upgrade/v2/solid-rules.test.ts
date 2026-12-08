@@ -3,7 +3,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RuleId } from "../rules";
+import { fixtureRun } from "../../../test-fixtures/run-copy";
+import { UPGRADE_RULES } from "../rules";
 import { runRules } from "./engine";
+
+const FIXTURES = join(import.meta.dir, "fixtures");
 
 const dirs: string[] = [];
 
@@ -113,7 +117,8 @@ test("S2-events-ns lists a custom event it cannot name and keeps the handler", a
   expect(hits).toEqual(["fix:2"]);
 });
 
-test("S2-bool-attr leaves a nullable boolean and a string alone", async () => {
+// test-change-ok: review decision, a boolean | undefined value is rewritten and listed check
+test("S2-bool-attr rewrites a nullable boolean as check and leaves a string alone", async () => {
   const source = [
     "declare const maybe: () => boolean | undefined;",
     "declare const word: () => string;",
@@ -123,8 +128,10 @@ test("S2-bool-attr leaves a nullable boolean and a string alone", async () => {
     "",
   ].join("\n");
   const { text, hits } = await rewrite("S2-bool-attr", source);
-  expect(text).toBe(source);
-  expect(hits).toEqual([]);
+  expect(text).toContain(
+    'data-a={maybe() == null ? undefined : maybe() ? "true" : "false"} data-b={word()}',
+  );
+  expect(hits).toEqual(["check:4"]);
 });
 
 test("S2-on-mount keeps a callback that returns a value", async () => {
@@ -205,3 +212,53 @@ test("S2-read-after-write lists each stale read once and skips reads after flush
   const { hits } = await rewrite("S2-read-after-write", source);
   expect(hits).toEqual(["fix:5", "fix:6"]);
 });
+
+test("S2-provider leaves a namespace import's Provider", async () => {
+  const source = [
+    'import * as Lib from "lib";',
+    "export function W(props) {",
+    "  return <Lib.Provider value={1}>{props.children}</Lib.Provider>;",
+    "}",
+    "",
+  ].join("\n");
+  const { text, hits } = await rewrite("S2-provider", source);
+  expect(text).toBe(source);
+  expect(hits).toEqual([]);
+});
+
+test("S2-apply-block leaves an apply step whose body is a function", async () => {
+  const source = [
+    'import { createEffect } from "solid-js";',
+    "declare const n: () => number;",
+    "declare function stop(): void;",
+    "createEffect(n, (v) => () => stop());",
+    "",
+  ].join("\n");
+  const { text } = await rewrite("S2-apply-block", source);
+  expect(text).toBe(source);
+});
+
+test("S2-effect-on lists a callback that returns a value", async () => {
+  const source = [
+    'import { createEffect, on } from "solid-js";',
+    "declare const n: () => number;",
+    "createEffect(on(n, (v) => {",
+    "  return () => v;",
+    "}));",
+    "",
+  ].join("\n");
+  const { text, hits } = await rewrite("S2-effect-on", source);
+  expect(text).toBe(source);
+  expect(hits).toEqual(["fix:3"]);
+});
+
+const RANK = { done: 0, check: 1, fix: 2 } as const;
+const KIND_RANK = { mech: 0, check: 1, fix: 2 } as const;
+
+for (const rule of UPGRADE_RULES.filter((r) => r.family === "S2")) {
+  test(`${rule.id} emits no status stronger than its kind ${rule.kind}`, async () => {
+    const run = await runRules(fixtureRun(join(FIXTURES, rule.id, "before")), { only: [rule.id] });
+    const top = Math.max(-1, ...run.hits.map((h) => RANK[h.status]));
+    expect(top).toBeLessThanOrEqual(KIND_RANK[rule.kind]);
+  });
+}

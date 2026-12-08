@@ -60,7 +60,12 @@ export const effectOn: RuleImpl = {
         const [deps, fn, opts, ...extra] = only.getArguments();
         const compute = computeOf(deps);
         const arity = isFunctionNode(fn) ? fn.getParameters().length : 0;
-        if (compute === undefined || !fn || extra.length || arity > 2) continue;
+        const returns =
+          isFunctionNode(fn) &&
+          fn
+            .getDescendantsOfKind(SyntaxKind.ReturnStatement)
+            .some((ret) => ret.getExpression() && enclosingFunction(ret) === fn);
+        if (compute === undefined || !fn || extra.length || arity > 2 || returns) continue;
         handled.add(only);
         plan.edits.push({
           start: only.getStart(),
@@ -340,7 +345,7 @@ export const applyBlock: RuleImpl = {
         const apply = call.getArguments()[1];
         if (!apply || !Node.isArrowFunction(apply)) continue;
         const body = apply.getBody();
-        if (Node.isBlock(body)) continue;
+        if (Node.isBlock(body) || isFunctionNode(body)) continue;
         edits.push({
           start: body.getStart(),
           end: body.getEnd(),

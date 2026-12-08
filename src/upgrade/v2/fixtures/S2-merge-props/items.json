@@ -1,1 +1,7 @@
-[]
+[
+  {
+    "status": "check",
+    "file": "src/w/index.tsx",
+    "line": 4
+  }
+]

@@ -1,9 +1,11 @@
 declare const on: () => boolean;
 declare const label: () => string;
+declare const maybe: () => boolean | undefined;
 
 export default function W(props) {
   return (
     <button aria-pressed={on() ? "true" : "false"} aria-label={label()} aria-hidden="false">
+      <i aria-expanded={maybe() == null ? undefined : maybe() ? "true" : "false"} aria-busy={props.busy} />
       x
     </button>
   );

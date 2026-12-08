@@ -1,3 +1,6 @@
+declare const flag: () => boolean;
+declare const maybe: () => boolean | undefined;
+
 export default function W(props) {
   const t = "tip";
   const h = () => true;
@@ -6,6 +9,7 @@ export default function W(props) {
     <div>
       <i title={t} hidden={h() ? "" : undefined} prop:value={v()} />
       <i attr:title={t} title="own" />
+      <i data-a="false" data-b={flag() ? "true" : "false"} data-c={maybe() == null ? undefined : maybe() ? "true" : "false"} attr:data-d={props.x} />
     </div>
   );
 }

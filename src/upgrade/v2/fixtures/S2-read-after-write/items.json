@@ -3,5 +3,10 @@
     "status": "fix",
     "file": "src/w/index.tsx",
     "line": 8
+  },
+  {
+    "status": "fix",
+    "file": "src/w/index.tsx",
+    "line": 12
   }
 ]
