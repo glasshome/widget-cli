@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { log } from "@clack/prompts";
 import { type Clock, systemClock, withDeadline } from "@glasshome/widget-contract/clock";
 import semver from "semver";
+import { UPGRADE_LINE } from "../cli/names";
 import { hubFetch } from "./hub-fetch";
 
 /** This CLI's own version, read from the package.json it ships with. */
@@ -169,6 +170,23 @@ function getProjectSdkVersion(cwd: string): string | null {
   }
 }
 
+interface LatestVersions {
+  cli: string | null;
+  sdk: string | null;
+}
+
+/** The warning for a project whose SDK range is behind the latest SDK, or null when it is not. */
+export function sdkNudge(range: string, latest: LatestVersions): string | null {
+  const declared = semver.validRange(range) ? semver.minVersion(range) : null;
+  if (!declared || !latest.sdk || !semver.valid(latest.sdk) || !semver.gt(latest.sdk, declared)) {
+    return null;
+  }
+  if (semver.major(latest.sdk) > declared.major) {
+    return `Widget SDK ${semver.major(latest.sdk)} is out (${latest.sdk}). Move this project to it: ${UPGRADE_LINE}`;
+  }
+  return `A newer widget SDK is available (${declared.version} → ${latest.sdk}). Update:  bun widget upgrade`;
+}
+
 /**
  * Best-effort nudge: warn when the project's @glasshome/widget-sdk is behind the
  * latest published SDK. Same throttled cache as the CLI check; opt out the same
@@ -180,15 +198,6 @@ export async function notifySdkUpdate(cwd: string): Promise<void> {
   const declared = getProjectSdkVersion(cwd);
   if (!declared) return;
 
-  const { sdk: latest } = await getLatestVersions();
-  if (!latest || !semver.valid(latest) || !semver.gt(latest, declared)) return;
-  if (semver.major(latest) > semver.major(declared)) {
-    log.warn(
-      `Widget SDK ${semver.major(latest)} is out (${latest}). Moving to it changes your widget code: https://glasshome.app/docs/widgets/widget-sdk-2-0`,
-    );
-    return;
-  }
-  log.warn(
-    `A newer widget SDK is available (${declared} → ${latest}). Update:  bun widget upgrade`,
-  );
+  const message = sdkNudge(declared, await getLatestVersions());
+  if (message) log.warn(message);
 }

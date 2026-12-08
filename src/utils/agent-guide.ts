@@ -1,12 +1,17 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { UPGRADE_LINE } from "../cli/names";
 
 const GUIDE_PATH = "node_modules/@glasshome/widget-sdk/guide/widgets.md";
 const START = "<!-- glasshome-widget:start -->";
 const END = "<!-- glasshome-widget:end -->";
 const SKILL_FILE = ".claude/skills/glasshome-widget/SKILL.md";
 
-const pointer = `Read \`${GUIDE_PATH}\` (or an ancestor's \`node_modules\`) before working on a widget. It matches the installed SDK; \`bun widget upgrade\` updates both.`;
+const SOLID_PRIMER = "node_modules/solid-js/skills/solid-2.0/SKILL.md";
+
+const pointer = `Read \`${GUIDE_PATH}\` (or an ancestor's \`node_modules\`) before working on a widget. It matches the installed SDK; \`bun widget upgrade\` updates both.
+On SDK 1? Run \`${UPGRADE_LINE}\`, fix each \`fix\` line, run it again until it lists nothing.
+Solid 2 changed from Solid 1; read \`${SOLID_PRIMER}\` before writing reactive code.`;
 
 const skill = `---
 name: glasshome-widget
