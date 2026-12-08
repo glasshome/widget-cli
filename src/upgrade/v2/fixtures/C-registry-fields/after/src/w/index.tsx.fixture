@@ -9,7 +9,7 @@ const configured = (e: EntityView<"light">) => e.entityCategory === "config";
 function W(props: { config: Config }) {
   const hass = useHass();
   const lamp = useEntity(() => props.config.lamp);
-  const id = () => hass.raw(lamp())?.uniqueId;
+  const id = () => lamp()?.uniqueId;
   const hidden = () => hass.raw(lamp())?.entityCategory === "config";
   return <b>{[id(), hidden()]}</b>;
 }

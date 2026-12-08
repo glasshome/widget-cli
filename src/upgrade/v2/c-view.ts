@@ -24,6 +24,7 @@ const ALL_ATTRIBUTES =
 const WHOLE_PERCENT = (field: string) =>
   `${field} is a whole percent where the attribute scaled by hand kept its fraction. Check the number shown.`;
 const REGISTRY = new Set(["uniqueId", "entityCategory", "translationKey", "iconSource", "context"]);
+const UNIQUE_ID_GONE = "uniqueId is not available to widgets in SDK 2.";
 const REGISTRY_HELD =
   "Registry fields are Home Assistant's own data in SDK 2. Call useHass() in the component and read hass.raw(e)?.<field>.";
 const DOMAIN_ALIAS = (word: string) =>
@@ -138,6 +139,10 @@ export const registryFields: RuleImpl = {
       for (const access of file.getDescendantsOfKind(SyntaxKind.PropertyAccessExpression)) {
         if (!REGISTRY.has(access.getName()) || isWriteTarget(access)) continue;
         if (!viewOf(access.getExpression())) continue;
+        if (access.getName() === "uniqueId") {
+          plan.held.push({ start: access.getStart(), status: "fix", message: UNIQUE_ID_GONE });
+          continue;
+        }
         const bound = hoister.bind(access, HASS_DOOR);
         if (bound === undefined) {
           plan.held.push({ start: access.getStart(), status: "fix", message: REGISTRY_HELD });

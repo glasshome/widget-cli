@@ -54,9 +54,9 @@ export const C_HASS_RULES = [
     kind: "fix",
     family: "C",
     title: "Registry facts move behind `hass.raw`",
-    before: "e.uniqueId, e.entityCategory",
+    before: "e.entityCategory, e.translationKey",
     after: "hass.raw(e)?.<field>",
-    why: "",
+    why: "uniqueId is not available to widgets in SDK 2.",
     example: {
       lang: "tsx",
       before: 'const hidden = () => e()?.entityCategory === "config";',
