@@ -1,0 +1,17 @@
+import { defineWidget, field, useEntity, type EntityView, type Infer } from "@glasshome/widget-sdk";
+import { useHass } from "@glasshome/widget-sdk/hass";
+
+const settings = { lamp: field.entity("light") };
+type Config = Infer<typeof settings>;
+
+const configured = (e: EntityView<"light">) => e.entityCategory === "config";
+
+function W(props: { config: Config }) {
+  const hass = useHass();
+  const lamp = useEntity(() => props.config.lamp);
+  const id = () => hass.raw(lamp())?.uniqueId;
+  const hidden = () => hass.raw(lamp())?.entityCategory === "config";
+  return <b>{[id(), hidden()]}</b>;
+}
+
+export default defineWidget({ settings, component: W });

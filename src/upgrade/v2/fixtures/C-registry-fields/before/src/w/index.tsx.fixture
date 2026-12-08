@@ -1,0 +1,15 @@
+import { defineWidget, field, useEntity, type EntityView, type Infer } from "@glasshome/widget-sdk";
+
+const settings = { lamp: field.entity("light") };
+type Config = Infer<typeof settings>;
+
+const configured = (e: EntityView<"light">) => e.entityCategory === "config";
+
+function W(props: { config: Config }) {
+  const lamp = useEntity(() => props.config.lamp);
+  const id = () => lamp()?.uniqueId;
+  const hidden = () => lamp()?.entityCategory === "config";
+  return <b>{[id(), hidden()]}</b>;
+}
+
+export default defineWidget({ settings, component: W });

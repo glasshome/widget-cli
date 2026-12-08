@@ -1,0 +1,19 @@
+import { defineWidget, field, useEntity, type Infer } from "@glasshome/widget-sdk";
+import { useHass } from "@glasshome/widget-sdk/hass";
+
+const settings = { heat: field.entity("climate"), lock: field.entity("lock") };
+type Config = Infer<typeof settings>;
+
+function W(props: { config: Config }) {
+  const hass = useHass();
+  const heat = useEntity(() => props.config.heat);
+  const lock = useEntity(() => props.config.lock);
+  const now = () => heat()?.current ?? 0;
+  const doing = () => heat()?.activity ?? "idle";
+  const code = () => hass.raw(lock())?.attributes.code_format ?? "";
+  const plain = () => heat()?.humidity;
+  const dynamic = (key: string) => (hass.raw(lock())?.attributes[key] ?? 0) + 1;
+  return <b>{[now(), doing(), code(), plain(), dynamic("x")]}</b>;
+}
+
+export default defineWidget({ settings, component: W });

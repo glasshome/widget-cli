@@ -1,0 +1,18 @@
+import { defineWidget, field, useEntities, useEntity, type Infer } from "@glasshome/widget-sdk";
+
+const settings = { lamp: field.entity("light"), lamps: field.entities("light"), heat: field.entity("climate"), heats: field.entities("climate") };
+type Config = Infer<typeof settings>;
+
+function W(props: { config: Config }) {
+  const light = useEntity(() => props.config.lamp);
+  const lights = useEntities(() => props.config.lamps);
+  const heat = useEntity(() => props.config.heat);
+  const heats = useEntities(() => props.config.heats);
+  return (
+    <b>
+      {[(light()?.on ?? false), lights().filter((e) => e.on).length, (heat()?.on ?? false), heats().filter((e) => e.on).length]}
+    </b>
+  );
+}
+
+export default defineWidget({ settings, component: W });

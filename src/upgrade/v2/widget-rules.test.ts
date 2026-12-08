@@ -28,6 +28,20 @@ const WIDGET_RULES = new Set<string>([
   "C-entity-command-options",
   "C-command",
   "C-service-shortcuts",
+  "C-picture",
+  "C-attribute-read",
+  "C-view-fields",
+  "C-registry-fields",
+  "C-supported-features",
+  "C-entity-field-live",
+  "C-entity-field-reach",
+  "C-view-kind",
+  "C-entity-field-on",
+  "C-entity-one",
+  "C-translate-field",
+  "C-hass-field",
+  "C-opaque-ids",
+  "C-hass-raw",
 ]);
 
 for (const rule of UPGRADE_RULES.filter((r) => WIDGET_RULES.has(r.id))) {

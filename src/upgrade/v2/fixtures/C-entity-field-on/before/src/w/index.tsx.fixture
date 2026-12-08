@@ -1,0 +1,18 @@
+import { countActiveEntities, defineWidget, field, isEntityActive, useEntities, useEntity, type Infer } from "@glasshome/widget-sdk";
+
+const settings = { lamp: field.entity("light"), lamps: field.entities("light"), heat: field.entity("climate"), heats: field.entities("climate") };
+type Config = Infer<typeof settings>;
+
+function W(props: { config: Config }) {
+  const light = useEntity(() => props.config.lamp);
+  const lights = useEntities(() => props.config.lamps);
+  const heat = useEntity(() => props.config.heat);
+  const heats = useEntities(() => props.config.heats);
+  return (
+    <b>
+      {[isEntityActive(light()), countActiveEntities(lights()), isEntityActive(heat()), countActiveEntities(heats())]}
+    </b>
+  );
+}
+
+export default defineWidget({ settings, component: W });

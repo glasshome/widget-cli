@@ -88,6 +88,16 @@ import {
   stepperRule,
 } from "./c-controls";
 import { cssVars } from "./c-css";
+import {
+  entityOne,
+  hassField,
+  hassRaw,
+  opaqueIds,
+  supportedFeatures,
+  translateField,
+} from "./c-hass";
+import { fieldLive, fieldOn, fieldReach } from "./c-state";
+import { attributeReadRule, pictureRule, registryFields, viewFields, viewKind } from "./c-view";
 import { sdkConfig } from "./sdk-config";
 import {
   sdkCamera,
@@ -249,6 +259,20 @@ export const RULE_IMPLS = {
   "C-command": commandRule,
   "C-service-shortcuts": serviceShortcuts,
   "C-call-service": callServiceRule,
+  "C-picture": pictureRule,
+  "C-attribute-read": attributeReadRule,
+  "C-view-fields": viewFields,
+  "C-registry-fields": registryFields,
+  "C-supported-features": supportedFeatures,
+  "C-entity-field-live": fieldLive,
+  "C-entity-field-reach": fieldReach,
+  "C-view-kind": viewKind,
+  "C-entity-field-on": fieldOn,
+  "C-entity-one": entityOne,
+  "C-translate-field": translateField,
+  "C-hass-field": hassField,
+  "C-opaque-ids": opaqueIds,
+  "C-hass-raw": hassRaw,
   "C-use-widget-context": useWidgetContext,
   "C-use-widget-dimensions": useWidgetDimensions,
   "C-use-widget-intersection": useIntersection,
