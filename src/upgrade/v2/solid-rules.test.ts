@@ -1,0 +1,105 @@
+import { afterAll, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { RuleId } from "../rules";
+import { runRules } from "./engine";
+
+const dirs: string[] = [];
+
+afterAll(() => {
+  for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+});
+
+async function rewrite(id: RuleId, source: string) {
+  const dir = mkdtempSync(join(tmpdir(), "solid-rules-"));
+  dirs.push(dir);
+  mkdirSync(join(dir, "src/w"), { recursive: true });
+  writeFileSync(join(dir, "src/w/index.tsx"), source);
+  const run = await runRules(dir, { only: [id] });
+  return {
+    text: readFileSync(join(dir, "src/w/index.tsx"), "utf8"),
+    hits: run.hits.map(({ status, line }) => `${status}:${line}`),
+  };
+}
+
+test("S2-batch keeps the comments inside the callback and leaves an early return alone", async () => {
+  const source = [
+    'import { batch } from "solid-js";',
+    "export function a(setA, setB) {",
+    "  batch(() => {",
+    "    // first",
+    "    setA(1);",
+    "    setB(2); // second",
+    "  });",
+    "}",
+    "export function b(setA) {",
+    "  batch(() => {",
+    "    if (!setA) return;",
+    "    setA(1);",
+    "  });",
+    "}",
+    "",
+  ].join("\n");
+  const { text, hits } = await rewrite("S2-batch", source);
+  expect(text).toContain("  // first\n  setA(1);\n  setB(2); // second\n}");
+  expect(text).toContain("batch(() => {\n    if (!setA) return;");
+  expect(hits).toEqual(["done:3", "fix:8"]);
+});
+
+test("S2-split-props leaves a statement with a comment in it", async () => {
+  const source = [
+    'import { splitProps } from "solid-js";',
+    "export function W(props) {",
+    '  const [local, rest] = splitProps(props, ["a"] /* keep */);',
+    "  return <div {...rest}>{local.a}</div>;",
+    "}",
+    "",
+  ].join("\n");
+  const { text, hits } = await rewrite("S2-split-props", source);
+  expect(text).toBe(source);
+  expect(hits).toEqual(["fix:3"]);
+});
+
+test("S2-error-boundary leaves a destructured error parameter", async () => {
+  const source = [
+    'import { ErrorBoundary } from "solid-js";',
+    "export function W() {",
+    "  return <ErrorBoundary fallback={({ message }) => <p>{message}</p>}>x</ErrorBoundary>;",
+    "}",
+    "",
+  ].join("\n");
+  const { text, hits } = await rewrite("S2-error-boundary", source);
+  expect(text).toBe(source);
+  expect(hits).toEqual(["fix:3"]);
+});
+
+test("S2-show-keyed leaves a keyed child that is not a function", async () => {
+  const source = [
+    'import { Show } from "solid-js";',
+    "export function W(props) {",
+    "  return <Show keyed when={props.room}><b>room</b></Show>;",
+    "}",
+    "",
+  ].join("\n");
+  const { text, hits } = await rewrite("S2-show-keyed", source);
+  expect(text).toBe(source);
+  expect(hits).toEqual([]);
+});
+
+test("S2-index rewrites nested lists in one run", async () => {
+  const source = [
+    'import { Index } from "solid-js";',
+    "export function W(props) {",
+    "  return (",
+    "    <Index each={props.a}>{(row) => <Index each={row().b}>{(cell) => cell()}</Index>}</Index>",
+    "  );",
+    "}",
+    "",
+  ].join("\n");
+  const { text } = await rewrite("S2-index", source);
+  expect(text).toContain(
+    "<For each={props.a} keyed={false}>{(row) => <For each={row().b} keyed={false}>{(cell) => cell()}</For>}</For>",
+  );
+  expect(text).not.toContain("<Index");
+});

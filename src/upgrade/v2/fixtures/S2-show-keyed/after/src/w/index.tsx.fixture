@@ -1,0 +1,10 @@
+import { createSignal, Show } from "solid-js";
+
+export default function W(props) {
+  const [room] = createSignal<{ name: string } | undefined>({ name: "a" });
+  return (
+    <Show when={room()}>
+      {(r) => r().name}
+    </Show>
+  );
+}

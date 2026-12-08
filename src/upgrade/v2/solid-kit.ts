@@ -3,6 +3,8 @@ import {
   type ArrowFunction,
   type CallExpression,
   type FunctionExpression,
+  type JsxElement,
+  type JsxSelfClosingElement,
   type ImportSpecifier,
   Node,
   type SourceFile,
@@ -176,4 +178,23 @@ export function indentOf(node: Node): string {
   const start = node.getStart();
   const lineStart = text.lastIndexOf("\n", start - 1) + 1;
   return /^[ \t]*/.exec(text.slice(lineStart, start))?.[0] ?? "";
+}
+
+export function hasComment(node: Node): boolean {
+  return /\/\/|\/\*/.test(node.getText());
+}
+
+export function jsxElementsOf(
+  file: SourceFile,
+  locals: readonly string[],
+): (JsxElement | JsxSelfClosingElement)[] {
+  if (!locals.length) return [];
+  const named = (el: JsxElement | JsxSelfClosingElement) =>
+    locals.includes(
+      (Node.isJsxElement(el) ? el.getOpeningElement() : el).getTagNameNode().getText(),
+    );
+  return [
+    ...file.getDescendantsOfKind(SyntaxKind.JsxElement),
+    ...file.getDescendantsOfKind(SyntaxKind.JsxSelfClosingElement),
+  ].filter(named);
 }

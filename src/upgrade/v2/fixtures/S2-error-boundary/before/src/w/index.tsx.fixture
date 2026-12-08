@@ -1,0 +1,15 @@
+import { ErrorBoundary } from "solid-js";
+
+declare function Fallback(err: Error): unknown;
+
+export default function W(props) {
+  return (
+    <div>
+      <ErrorBoundary fallback={(err, reset) => <p onClick={reset}>{err.message}</p>}>
+        {props.children}
+      </ErrorBoundary>
+      <ErrorBoundary fallback={Fallback}>{props.children}</ErrorBoundary>
+      <ErrorBoundary fallback={<b>failed</b>}>{props.children}</ErrorBoundary>
+    </div>
+  );
+}

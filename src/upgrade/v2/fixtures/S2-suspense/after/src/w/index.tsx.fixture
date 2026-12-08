@@ -1,0 +1,14 @@
+import { Loading, Reveal } from "solid-js";
+
+declare function Spin(): unknown;
+declare function Rows(): unknown;
+
+export default function W(props) {
+  return (
+    <Reveal revealOrder="forwards">
+      <Loading fallback={<Spin />}>
+        <Rows />
+      </Loading>
+    </Reveal>
+  );
+}

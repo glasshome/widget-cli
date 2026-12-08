@@ -1,10 +1,11 @@
 import { relative, sep } from "node:path";
-import type { SourceFile } from "ts-morph";
+import { Node, type SourceFile } from "ts-morph";
+import type { JsxElement, JsxSelfClosingElement } from "ts-morph";
 import type { RuleId } from "../rules";
 import type { RuleContext, RuleHit } from "./engine";
 import { addNamed, localNames, pruneImport } from "./solid-kit";
 
-interface Edit {
+export interface Edit {
   start: number;
   end: number;
   text: string;
@@ -135,4 +136,22 @@ export function rewriteFile(
       status: site.status,
       ...(site.message === undefined ? {} : { message: site.message }),
     }));
+}
+
+export function renameTags(
+  element: JsxElement | JsxSelfClosingElement,
+  text: string,
+  status?: RuleHit["status"],
+  message?: string,
+): Edit[] {
+  const names = Node.isJsxElement(element)
+    ? [element.getOpeningElement().getTagNameNode(), element.getClosingElement().getTagNameNode()]
+    : [element.getTagNameNode()];
+  return names.map((name, index) => ({
+    start: name.getStart(),
+    end: name.getEnd(),
+    text,
+    ...(index === 0 && status ? { status } : {}),
+    ...(index === 0 && message !== undefined ? { message } : {}),
+  }));
 }

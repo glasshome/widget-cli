@@ -19,6 +19,17 @@ import {
   storeRaw,
   storeUnwrap,
 } from "./solid-imports";
+import {
+  contextDefaultRule,
+  errorBoundaryRule,
+  indexArrayRule,
+  indexRule,
+  mergePropsRule,
+  providerRule,
+  showKeyedRule,
+  splitPropsRule,
+  suspenseRule,
+} from "./solid-flow";
 
 export const RULE_IMPLS = {
   "P-tsconfig": tsconfigRule,
@@ -38,5 +49,14 @@ export const RULE_IMPLS = {
   "S2-store-raw": storeRaw,
   "S2-jsx-type": jsxType,
   "S2-batch": batchRule,
+  "S2-index": indexRule,
+  "S2-index-array": indexArrayRule,
+  "S2-split-props": splitPropsRule,
+  "S2-merge-props": mergePropsRule,
+  "S2-provider": providerRule,
+  "S2-context-default": contextDefaultRule,
+  "S2-error-boundary": errorBoundaryRule,
+  "S2-suspense": suspenseRule,
+  "S2-show-keyed": showKeyedRule,
   "SDK-config": sdkConfig,
 } satisfies Record<RuleId, RuleImpl>;
