@@ -1,0 +1,13 @@
+import { CameraStream, Widget, useCamera } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const id = props.config.id;
+  const stream = useCamera(id);
+  return (
+    <Widget>
+      <CameraStream entityId={props.config.camera} muted />
+      <CameraStream entityId={id} kind="hls" muted={false} />
+      {String(stream)}
+    </Widget>
+  );
+}

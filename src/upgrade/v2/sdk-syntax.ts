@@ -1,5 +1,6 @@
 import {
   type Identifier,
+  type ImportSpecifier,
   Node,
   type ObjectLiteralExpression,
   type SourceFile,
@@ -90,7 +91,11 @@ export function renameImported(
     for (const spec of specs) {
       const alias = spec.getAliasNode();
       const taken = file.getLocal(move.to);
-      if (!alias && taken && taken !== file.getLocal(move.from)) {
+      const merged = spec
+        .getImportDeclaration()
+        .getNamedImports()
+        .some((other) => other !== spec && other.getName() === move.to && !other.getAliasNode());
+      if (!alias && taken && taken !== file.getLocal(move.from) && !merged) {
         plan.held.push({
           start: spec.getStart(),
           status: "fix",
@@ -99,12 +104,17 @@ export function renameImported(
         continue;
       }
       const nameNode = spec.getNameNode();
-      plan.edits.push({
-        start: nameNode.getStart(),
-        end: nameNode.getEnd(),
-        text: move.to,
-        status: "done",
-      });
+      if (merged && !alias) {
+        const { start, end } = removeSpecifier(spec);
+        plan.edits.push({ start, end, text: "", status: "done" });
+      } else {
+        plan.edits.push({
+          start: nameNode.getStart(),
+          end: nameNode.getEnd(),
+          text: move.to,
+          status: "done",
+        });
+      }
       if (alias) continue;
       for (const id of file.getDescendantsOfKind(SyntaxKind.Identifier)) {
         if (id.getText() !== move.from || id.getFirstAncestorByKind(SyntaxKind.ImportDeclaration)) {
@@ -116,4 +126,56 @@ export function renameImported(
     }
     return plan;
   });
+}
+function needsParens(node: Node): boolean {
+  const parent = node.getParent();
+  if (!parent) return false;
+  if (Node.isVariableDeclaration(parent) || Node.isPropertyAssignment(parent)) return false;
+  if (Node.isParenthesizedExpression(parent) || Node.isReturnStatement(parent)) return false;
+  if (Node.isJsxExpression(parent) || Node.isExpressionStatement(parent)) return false;
+  if (Node.isCallExpression(parent) && parent.getExpression() !== node) return false;
+  if (Node.isArrowFunction(parent) && parent.getBody() === node) return false;
+  if (Node.isTemplateSpan(parent) || Node.isArrayLiteralExpression(parent)) return false;
+  if (Node.isConditionalExpression(parent)) return parent.getCondition() !== node;
+  if (Node.isBinaryExpression(parent)) {
+    return ![
+      SyntaxKind.AmpersandAmpersandToken,
+      SyntaxKind.BarBarToken,
+      SyntaxKind.QuestionQuestionToken,
+      SyntaxKind.EqualsToken,
+    ].includes(parent.getOperatorToken().getKind());
+  }
+  return true;
+}
+
+export const wrapped = (node: Node, text: string): string =>
+  needsParens(node) ? `(${text})` : text;
+
+export function lineRange(node: Node): { start: number; end: number } {
+  const text = node.getSourceFile().getFullText();
+  const start = node.getStart();
+  const end = node.getEnd();
+  const lineStart = text.lastIndexOf("\n", start - 1) + 1;
+  const lineEnd = text.indexOf("\n", end);
+  const before = text.slice(lineStart, start);
+  const after = lineEnd === -1 ? text.slice(end) : text.slice(end, lineEnd);
+  if (/^[ \t]*$/.test(before) && /^[ \t]*$/.test(after)) {
+    return { start: lineStart, end: lineEnd === -1 ? text.length : lineEnd + 1 };
+  }
+  return { start, end };
+}
+
+export function removeSpecifier(spec: ImportSpecifier): { start: number; end: number } {
+  const decl = spec.getImportDeclaration();
+  const specs = decl.getNamedImports();
+  if (specs.length === 1 && !decl.getDefaultImport() && !decl.getNamespaceImport()) {
+    return lineRange(decl);
+  }
+  const at = specs.indexOf(spec);
+  const next = specs[at + 1];
+  if (next) return { start: spec.getStart(), end: next.getStart() };
+  const prev = specs[at - 1];
+  return prev
+    ? { start: prev.getEnd(), end: spec.getEnd() }
+    : { start: spec.getStart(), end: spec.getEnd() };
 }

@@ -20,6 +20,29 @@ import {
   readonlyIds,
   zodRule,
 } from "./c-settings";
+import {
+  cameraRule,
+  cameraStreamPath,
+  contextRule,
+  contextType,
+  copyRule,
+  developerRule,
+  hostExports,
+  languageRule,
+  materialTerms,
+  sheetDormant,
+  stateVerdict,
+} from "./c-context";
+import {
+  assetRule,
+  isDarkRule,
+  useIntersection,
+  useReducedMotion,
+  useWidgetContext,
+  useWidgetDialog,
+  useWidgetDimensions,
+  useWidgetState,
+} from "./c-widget";
 import { sdkConfig } from "./sdk-config";
 import {
   sdkCamera,
@@ -149,4 +172,23 @@ export const RULE_IMPLS = {
   "SDK-iconify": sdkIconify,
   "SDK-withheld": sdkWithheld,
   "SDK-spline": sdkSpline,
+  "C-host-exports": hostExports,
+  "C-material-terms": materialTerms,
+  "C-context": contextRule,
+  "C-context-type": contextType,
+  "C-language": languageRule,
+  "C-state-verdict": stateVerdict,
+  "C-copy": copyRule,
+  "C-sheet-dormant": sheetDormant,
+  "C-camera-stream-path": cameraStreamPath,
+  "C-camera": cameraRule,
+  "C-developer": developerRule,
+  "C-use-widget-context": useWidgetContext,
+  "C-use-widget-dimensions": useWidgetDimensions,
+  "C-use-widget-intersection": useIntersection,
+  "C-use-widget-reduced-motion": useReducedMotion,
+  "C-use-widget-state": useWidgetState,
+  "C-use-widget-dialog": useWidgetDialog,
+  "C-use-widget-is-dark": isDarkRule,
+  "C-use-widget-asset": assetRule,
 } satisfies Record<RuleId, RuleImpl>;

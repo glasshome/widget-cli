@@ -1,0 +1,8 @@
+import { WidgetCtx, injectTokens, svgColors, calculateLightGroup } from "@glasshome/widget-sdk";
+import type { ServiceCallFn, WidgetViewer, WidgetDimensions, WidgetStateStore, CameraSource, WebRtcSignal } from "@glasshome/widget-sdk";
+
+export type Hosted = [ServiceCallFn, WidgetViewer, WidgetDimensions, WidgetStateStore, CameraSource, WebRtcSignal];
+
+export default function W(props) {
+  return <WidgetCtx.Provider value={props.ctx}>{[injectTokens, svgColors, calculateLightGroup]}</WidgetCtx.Provider>;
+}

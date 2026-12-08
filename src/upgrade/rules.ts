@@ -1,4 +1,5 @@
 import type { UpgradeRule } from "./rule-type";
+import { C_CONTEXT_RULES, C_WIDGET_RULES } from "./rules-context";
 import { C_SETTINGS_RULES } from "./rules-settings";
 import { SDK_IMPORT_RULES } from "./rules-sdk";
 import { SOLID_DOM_RULES } from "./rules-solid-dom";
@@ -194,6 +195,8 @@ export const UPGRADE_RULES = [
   ...SDK_RULES,
   ...C_SETTINGS_RULES,
   ...SDK_IMPORT_RULES,
+  ...C_CONTEXT_RULES,
+  ...C_WIDGET_RULES,
 ] as const;
 
 export type RuleId = (typeof UPGRADE_RULES)[number]["id"];

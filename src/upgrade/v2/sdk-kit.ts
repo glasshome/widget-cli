@@ -53,7 +53,7 @@ function entersTree(fn: ScopeFunction): boolean {
   return name !== undefined && (/^[A-Z]/.test(name) || /^use[A-Z]/.test(name));
 }
 
-function scopeFunction(node: Node): ScopeFunction | undefined {
+export function scopeFunction(node: Node): ScopeFunction | undefined {
   let found: ScopeFunction | undefined;
   for (let cur = node.getParent(); cur; cur = cur.getParent()) {
     if (isScopeFunction(cur) && entersTree(cur)) found = cur;
@@ -96,6 +96,7 @@ export function importedCalls(
 
 interface Hoist {
   key: string;
+  beforeSite?: boolean;
   name: string;
   hook: { name: string; module: string };
   statement(name: string, hook: string): string;
@@ -116,6 +117,19 @@ function hookDeclarations(body: Node, hooks: readonly string[]) {
         hooks.includes(init.getExpression().getText())
       );
     });
+}
+
+function hookHoist(hook: { name: string; module: string }, name: string): Hoist {
+  return {
+    key: hook.name,
+    name,
+    hook,
+    statement: (bound, local) => `const ${bound} = ${local}();`,
+    find: (_file, body, hooks) => {
+      const decl = hookDeclarations(body, hooks).find((d) => Node.isIdentifier(d.getNameNode()));
+      return decl?.getName();
+    },
+  };
 }
 
 function destructureHoist(hook: { name: string; module: string }, name: string): Hoist {
@@ -139,14 +153,51 @@ function destructureHoist(hook: { name: string; module: string }, name: string):
   };
 }
 
+export const WIDGET: Hoist = hookHoist({ name: "useWidget", module: SDK }, "widget");
 export const translation = (name: string): Hoist =>
   destructureHoist({ name: "useTranslation", module: SDK }, name);
 
-function takenInScope(scope: ScopeFunction, file: SourceFile, name: string): boolean {
-  if (file.getLocal(name)) return true;
+const compact = (text: string) => text.replace(/\s+/g, "");
+
+export function entityHoist(target: string): Hoist {
+  const init = `useEntity(()=>${compact(target)})`;
+  return {
+    key: `entity.${compact(target)}`,
+    beforeSite: true,
+    name: "camera",
+    hook: { name: "useEntity", module: SDK },
+    statement: (bound, local) => `const ${bound} = ${local}(() => ${target});`,
+    find: (_file, body, hooks) => {
+      if (!Node.isBlock(body)) return undefined;
+      for (const decl of body
+        .getStatements()
+        .filter(Node.isVariableStatement)
+        .flatMap((s) => s.getDeclarations())) {
+        const text = compact(decl.getInitializer()?.getText() ?? "");
+        const hook = hooks.find((h) => text.startsWith(`${h}(`));
+        if (
+          hook &&
+          text.replace(hook, "useEntity") === init &&
+          Node.isIdentifier(decl.getNameNode())
+        ) {
+          return decl.getName();
+        }
+      }
+      return undefined;
+    },
+  };
+}
+
+function takenInScope(
+  scope: ScopeFunction,
+  file: SourceFile,
+  name: string,
+  shadow: readonly Node[] | undefined,
+): boolean {
+  if (!shadow && file.getLocal(name)) return true;
   return scope
     .getDescendantsOfKind(SyntaxKind.Identifier)
-    .some((id) => id.getText() === name && isReference(id));
+    .some((id) => id.getText() === name && isReference(id) && !shadow?.includes(id));
 }
 
 const indentIn = (node: Node): string => {
@@ -155,6 +206,12 @@ const indentIn = (node: Node): string => {
   const lineStart = text.lastIndexOf("\n", start - 1) + 1;
   return /^[ \t]*/.exec(text.slice(lineStart, start))?.[0] ?? "";
 };
+
+interface BindOptions {
+  status?: Edit["status"];
+  message?: string;
+  shadow?: readonly Node[];
+}
 
 export class Hoister {
   private readonly planned = new Map<ScopeFunction, Map<string, string>>();
@@ -169,7 +226,7 @@ export class Hoister {
     return this.inserts;
   }
 
-  bind(site: Node, hoist: Hoist): string | undefined {
+  bind(site: Node, hoist: Hoist, options: BindOptions = {}): string | undefined {
     const scope = scopeFunction(site);
     const body = scope?.getBody();
     if (!scope || !body) return undefined;
@@ -184,15 +241,38 @@ export class Hoister {
     if (hook === undefined) return undefined;
     const used = new Set(keys.values());
     let name = hoist.name;
-    for (let n = 2; takenInScope(scope, this.file, name) || used.has(name); n += 1) {
+    for (
+      let n = 2;
+      takenInScope(scope, this.file, name, options.shadow) || used.has(name);
+      n += 1
+    ) {
       name = `${hoist.name}${n}`;
     }
     const line = hoist.statement(name, hook);
-    if (Node.isBlock(body)) {
+    const marked = {
+      ...(options.status ? { status: options.status } : {}),
+      ...(options.message === undefined ? {} : { message: options.message }),
+    };
+    const holder = hoist.beforeSite
+      ? site.getAncestors().find((a) => a.getParent() === body)
+      : undefined;
+    if (Node.isBlock(body) && holder) {
+      this.inserts.push({
+        start: holder.getStart(),
+        end: holder.getStart(),
+        text: `${line}\n${indentIn(holder)}`,
+        ...marked,
+      });
+    } else if (Node.isBlock(body)) {
       const first = body.getStatements()[0];
       const open = body.getStart() + 1;
       if (first === undefined || first.getStart() === open) return undefined;
-      this.inserts.push({ start: open, end: open, text: `\n${indentIn(first)}${line}` });
+      this.inserts.push({
+        start: open,
+        end: open,
+        text: `\n${indentIn(first)}${line}`,
+        ...marked,
+      });
     } else {
       const pad = indentIn(scope);
       const inner = `${pad}  `;
@@ -200,6 +280,7 @@ export class Hoister {
         start: body.getStart(),
         end: body.getEnd(),
         text: `{\n${inner}${line}\n${inner}return (${body.getText()});\n${pad}}`,
+        ...marked,
       });
     }
     keys.set(hoist.key, name);

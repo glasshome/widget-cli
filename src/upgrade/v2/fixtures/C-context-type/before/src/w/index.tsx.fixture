@@ -1,0 +1,5 @@
+import type { ReactiveWidgetContext } from "@glasshome/widget-sdk";
+
+export function Inner(props: { ctx: ReactiveWidgetContext }) {
+  return <b>{props.ctx.name()}</b>;
+}

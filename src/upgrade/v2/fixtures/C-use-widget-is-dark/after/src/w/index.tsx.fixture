@@ -1,0 +1,10 @@
+import { isDark, useWidget } from "@glasshome/widget-sdk";
+
+const helper = () => (isDark() ? "#fff" : "#111");
+
+export default function W(props) {
+  const widget = useWidget();
+  const ink = () => (widget.colorScheme() === "dark" ? "#fff" : "#111");
+  const light = () => !(widget.colorScheme() === "dark");
+  return <b style={{ color: ink() }}>{helper()}{String(light())}</b>;
+}
