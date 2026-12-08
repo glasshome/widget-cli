@@ -27,3 +27,13 @@ test("flags that drive a browser need --png", () => {
   expect(devMode({ eval: "1" })).toMatchObject({ ok: false, refusal: { code: "needs_png" } });
   expect(devMode({ isolate: true })).toMatchObject({ ok: false, refusal: { code: "needs_png" } });
 });
+
+test("--png with --sheet, --at, --config or --service runs the sweep that passes them to the stage", () => {
+  for (const flags of [
+    { sheet: "controls" },
+    { at: "2026-06-15T21:00:00" },
+    { config: "a=1" },
+    { service: ["a.b"] },
+  ])
+    expect(devMode({ png: true, ...flags })).toEqual({ ok: true, mode: "sweep" });
+});

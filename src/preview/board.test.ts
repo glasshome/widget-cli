@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { BOARD_CSP, boardEvent, boardFrames, boardHtml } from "./board";
+import { BOARD_CSP, boardEvent, boardFrames, boardFrameUrl, boardHtml } from "./board";
 import { STAGE_CSP, startStageServer } from "./stage-server";
 
 const dist = mkdtempSync(join(tmpdir(), "board-"));
@@ -91,4 +91,19 @@ test("a rebuild reaches the open event stream and its findings are served", asyn
   server.rebuilt(["hello"]);
   expect(await (await fetch(`${server.origin}/findings.json`)).json()).toEqual({ hello: [] });
   await events?.cancel();
+});
+
+test("a board frame carries the sheet, time, config and services the page was opened with", () => {
+  const page = new URLSearchParams(
+    "sheet=controls&at=2026-06-15T21:00:00.000Z&cfg=e30&svc=a.b%7Cc",
+  );
+  const url = new URL(
+    boardFrameUrl("src=x&ex=-1&theme=light", { label: "A", theme: "dark", ex: 1 }, page),
+    "http://b",
+  );
+  expect(url.searchParams.get("sheet")).toBe("controls");
+  expect(url.searchParams.get("at")).toBe("2026-06-15T21:00:00.000Z");
+  expect(url.searchParams.get("cfg")).toBe("e30");
+  expect(url.searchParams.getAll("svc")).toEqual(["a.b|c"]);
+  expect([url.searchParams.get("ex"), url.searchParams.get("theme")]).toEqual(["1", "dark"]);
 });

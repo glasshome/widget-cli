@@ -45,6 +45,24 @@ export function boardFrames(
   );
 }
 
+const CARRIED = ["sheet", "at", "cfg", "svc"] as const;
+
+export function boardFrameUrl(
+  stageQuery: string,
+  frame: BoardFrame,
+  page: URLSearchParams,
+): string {
+  const q = new URLSearchParams(stageQuery);
+  q.set("ex", String(frame.ex));
+  q.set("theme", frame.theme);
+  if (frame.box) {
+    q.set("pw", String(frame.box.width));
+    q.set("ph", String(frame.box.height));
+  }
+  for (const key of CARRIED) for (const value of page.getAll(key)) q.append(key, value);
+  return `/index.html?${q}`;
+}
+
 export function boardEvent(names: string[]): string {
   return `event: rebuilt\ndata: ${JSON.stringify(names)}\n\n`;
 }

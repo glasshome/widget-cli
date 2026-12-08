@@ -24,6 +24,7 @@ import { builtLocaleFiles } from "../utils/catalogs";
 import {
   type DevFlags,
   devMode,
+  parseConfig,
   parseSizes,
   parseThemes,
   runPreview,
@@ -413,6 +414,15 @@ function boardQuery(flags: SweepFlags): string {
     query.set("sizes", sizes.map((b) => `${b.width}x${b.height}`).join(","));
   }
   if (flags.example) query.set("example", flags.example);
+  if (flags.sheet) query.set("sheet", flags.sheet);
+  if (flags.at) {
+    const at = new Date(flags.at);
+    if (Number.isNaN(at.getTime())) throw new Error(`--at takes an ISO time (got "${flags.at}")`);
+    query.set("at", at.toISOString());
+  }
+  const config = parseConfig(flags.config);
+  if (config) query.set("cfg", Buffer.from(JSON.stringify(config)).toString("base64url"));
+  for (const service of flags.service ?? []) query.append("svc", service);
   const text = query.toString();
   return text ? `?${text}` : "";
 }

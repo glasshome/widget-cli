@@ -1,4 +1,10 @@
-import { type BoardFrame, boardFrames, type BoardRequest, type ShotListEntry } from "./board";
+import {
+  type BoardFrame,
+  boardFrames,
+  boardFrameUrl,
+  type BoardRequest,
+  type ShotListEntry,
+} from "./board";
 
 const READY = [
   "data-harness-ready",
@@ -53,17 +59,6 @@ function crashText(root: HTMLElement): string | undefined {
   return d.harnessCrash ?? d.harnessStopped ?? d.harnessError;
 }
 
-function frameUrl(stageQuery: string, frame: BoardFrame): string {
-  const q = new URLSearchParams(stageQuery);
-  q.set("ex", String(frame.ex));
-  q.set("theme", frame.theme);
-  if (frame.box) {
-    q.set("pw", String(frame.box.width));
-    q.set("ph", String(frame.box.height));
-  }
-  return `/index.html?${q}`;
-}
-
 async function drawFrame(
   column: Element,
   stageQuery: string,
@@ -82,7 +77,7 @@ async function drawFrame(
   figure.append(iframe, caption);
   column.append(figure);
   const ready = settled(iframe);
-  iframe.src = frameUrl(stageQuery, frame);
+  iframe.src = boardFrameUrl(stageQuery, frame, params);
   const root = await ready;
   if (generation !== current()) {
     figure.remove();

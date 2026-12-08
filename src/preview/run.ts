@@ -205,7 +205,7 @@ export function parseThemes(value: string | undefined): Theme[] {
   return themes as Theme[];
 }
 
-function parseConfig(value: string | undefined): ScalarConfig | undefined {
+export function parseConfig(value: string | undefined): ScalarConfig | undefined {
   if (!value) return undefined;
   try {
     return parseScalarConfig(value);
