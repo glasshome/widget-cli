@@ -90,3 +90,39 @@ describe("emitCatalogs", () => {
     );
   });
 });
+
+describe("emitCatalogs with a shared folder", () => {
+  function shared(cwd: string) {
+    mkdirSync(join(cwd, "src", "common", "locales"), { recursive: true });
+    writeFileSync(
+      join(cwd, "src", "common", "locales", "en.json"),
+      '{"group.all-on":"All on","colour.warm":"Warm","mode.heat":"Heat"}',
+    );
+    writeFileSync(join(cwd, "src", "common", "group.ts"), 'export const ON = "group.all-on";\n');
+    writeFileSync(join(cwd, "src", "common", "colour.ts"), 'export const W = "colour.warm";\n');
+    writeFileSync(
+      join(cwd, "src", "common", "mode.ts"),
+      "export const m = (x) => t(`mode.${x}`);\n",
+    );
+    writeFileSync(join(cwd, "src", "climate", "index.tsx"), 'import "../common/group";\n');
+  }
+
+  test("a widget importing one shared file carries only that file's keys", () => {
+    const cwd = fixture();
+    shared(cwd);
+    emitCatalogs(cwd, climate(), ["common"], ["common/group.ts"]);
+    expect(read(cwd, "en.json")).toEqual({
+      hi: "Hello",
+      "group.all-on": "All on",
+      "manifest.name": "Climate",
+    });
+  });
+
+  test("a key the code builds from a head stays merged", () => {
+    const cwd = fixture();
+    shared(cwd);
+    emitCatalogs(cwd, climate(), ["common"], ["common/mode.ts"]);
+    expect(Object.keys(read(cwd, "en.json"))).toContain("mode.heat");
+    expect(Object.keys(read(cwd, "en.json"))).not.toContain("colour.warm");
+  });
+});

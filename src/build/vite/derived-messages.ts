@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { compileCatalogSource } from "@glasshome/widget-contract/catalog-build";
 import type { Plugin } from "vite";
+import { sharedKeyFilter } from "../shared-keys";
 import { isSharedFolder } from "./discover";
 
 const IMPORT_NAME = "__glasshomeDerivedMessages";
@@ -19,11 +20,40 @@ function sharedFoldersWithEnglish(srcDir: string): string[] {
     .filter((name) => isSharedFolder(name) && hasEnglish(join(srcDir, name)));
 }
 
-/** The compiled English of the shared folders the chunk imports from. */
-function sharedMessages(srcDir: string, moduleIds: readonly string[]): Record<string, unknown> {
-  const imported = new Set(
-    moduleIds.map((id) => relative(srcDir, id.split("?")[0] ?? id).split(sep)[0]),
-  );
+const SHARED_SPECIFIER = /["']\.\.\/(common|_[^/"']+)/g;
+
+/** Whether the widget's folder, or a shared folder it names, names a shared folder with English. */
+function reachesSharedEnglish(srcDir: string, widget: string): boolean {
+  const seen = new Set<string>();
+  const queue = [widget];
+  for (let folder = queue.pop(); folder !== undefined; folder = queue.pop()) {
+    const dir = join(srcDir, folder);
+    if (!existsSync(dir)) continue;
+    for (const file of readdirSync(dir, { recursive: true, encoding: "utf8" })) {
+      if (!/\.tsx?$/.test(file)) continue;
+      for (const [, next] of readFileSync(join(dir, file), "utf8").matchAll(SHARED_SPECIFIER)) {
+        if (!next || seen.has(next)) continue;
+        if (hasEnglish(join(srcDir, next))) return true;
+        seen.add(next);
+        queue.push(next);
+      }
+    }
+  }
+  return false;
+}
+
+/** The compiled English of the shared folders the chunk imports from, cut to the keys the widget's code names. */
+function sharedMessages(
+  srcDir: string,
+  widget: string,
+  moduleIds: readonly string[],
+): Record<string, unknown> {
+  const paths = moduleIds.map((id) => relative(srcDir, id.split("?")[0] ?? id).split(sep));
+  const imported = new Set(paths.map((parts) => parts[0]));
+  const sharedFiles = paths
+    .filter((parts) => parts.length > 1 && isSharedFolder(parts[0] ?? ""))
+    .map((parts) => parts.join("/"));
+  const keep = sharedKeyFilter(dirname(srcDir), widget, sharedFiles);
   const out: Record<string, unknown> = {};
   for (const folder of sharedFoldersWithEnglish(srcDir)) {
     if (!imported.has(folder)) continue;
@@ -31,7 +61,7 @@ function sharedMessages(srcDir: string, moduleIds: readonly string[]): Record<st
     for (const [key, parts] of Object.entries(
       compileCatalogSource(readFileSync(file, "utf-8"), file),
     )) {
-      if (!key.startsWith("manifest.")) out[key] ??= parts;
+      if (!key.startsWith("manifest.") && keep(key)) out[key] ??= parts;
     }
   }
   return out;
@@ -83,14 +113,16 @@ export function derivedMessagesPlugin(entry: string): Plugin {
     async transform(code, id) {
       if (id !== entry) return null;
       const own = hasEnglish(dirname(id));
-      const shared = sharedFoldersWithEnglish(srcDir).length > 0;
+      const shared = reachesSharedEnglish(srcDir, basename(dirname(id)));
       if (!own && !shared) return null;
       const next = await withDerivedMessages(code, own, shared);
       return next === null ? null : { code: next, map: null };
     },
     renderChunk(code, chunk) {
       if (!SHARED_MARK_PATTERN.test(code)) return null;
-      const messages = JSON.stringify(sharedMessages(srcDir, chunk.moduleIds));
+      const messages = JSON.stringify(
+        sharedMessages(srcDir, basename(dirname(entry)), chunk.moduleIds),
+      );
       return { code: code.replace(SHARED_MARK_PATTERN, () => messages), map: null };
     },
   };

@@ -5,6 +5,7 @@ import { reservedKeys } from "@glasshome/widget-contract/catalog-reserved";
 import { parseCatalog } from "@glasshome/widget-contract/i18n";
 import type { BuiltWidget } from "../build/run-build";
 import { mergeCatalogs } from "../build/merge-catalogs";
+import { sharedKeyFilter } from "../build/shared-keys";
 import { distPaths } from "./manifest";
 
 export interface LocaleFile {
@@ -56,7 +57,9 @@ export function emitCatalogs(
   cwd: string,
   widget: Pick<BuiltWidget, "name" | "manifest">,
   shared: readonly string[] = [],
+  sharedFiles: readonly string[] = [],
 ): void {
+  const keep = sharedKeyFilter(cwd, widget.name, sharedFiles);
   const out = join(distPaths(cwd, widget.name).dir, "locales");
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
@@ -66,6 +69,7 @@ export function emitCatalogs(
       readAuthorCatalog(cwd, widget.name, tag),
       shared.map((folder) => ({ folder, catalog: readAuthorCatalog(cwd, folder, tag) })),
       tag,
+      keep,
     );
     const body = tag === "en" ? { ...catalog, ...reservedKeys(widget.manifest) } : catalog;
     writeFileSync(join(out, `${tag}.json`), `${JSON.stringify(body, null, 2)}\n`);

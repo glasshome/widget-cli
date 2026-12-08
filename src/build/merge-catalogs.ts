@@ -16,6 +16,7 @@ export function mergeCatalogs(
   own: Catalog,
   shared: readonly SharedCatalog[],
   locale = "en",
+  keep: (key: string) => boolean = () => true,
 ): { catalog: Catalog; items: ReportItem[] } {
   const items: ReportItem[] = [];
   const owner = new Map(Object.keys(own).map((key) => [key, widget]));
@@ -34,7 +35,7 @@ export function mergeCatalogs(
         continue;
       }
       owner.set(key, folder);
-      catalog[key] = text;
+      if (keep(key)) catalog[key] = text;
     }
   }
   return { catalog, items };

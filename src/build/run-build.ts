@@ -139,9 +139,10 @@ function finishWidget(
   cwd: string,
   name: string,
   manifest: WidgetManifest,
-  shared: string[],
+  sharedFiles: string[],
 ): BuiltWidget {
-  emitCatalogs(cwd, { name, manifest }, shared);
+  const shared = sharedFolders(sharedFiles);
+  emitCatalogs(cwd, { name, manifest }, shared, sharedFiles);
   emitFiles(cwd, { name });
   const paths = distPaths(cwd, name);
   return {
@@ -226,7 +227,7 @@ export async function runBuild(
     found.push(...widgetCssItems(cwd, name, READABLE_CSS));
     items.push(...found);
     if (found.every((item) => item.status !== "error")) {
-      widgets.push(finishWidget(cwd, name, read.manifest, sharedFolders(sharedFiles)));
+      widgets.push(finishWidget(cwd, name, read.manifest, sharedFiles));
     }
   }
   return { items, widgets };
