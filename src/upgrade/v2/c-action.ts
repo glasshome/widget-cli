@@ -237,7 +237,8 @@ export const actionRule: RuleImpl = {
 };
 
 const PART = /glasshome-(?:widget|sheet)-[\w-]+/;
-const PART_CLASS = "Part class names leave the contract in SDK 2. Style a class of your own.";
+const PART_CLASS =
+  "Part class names leave the contract in SDK 2. Style a class of your own: Widget.Head, Hero, Backdrop and Layer take `class`, the Hero's value takes `valueClass`, and Widget.Controls takes `wide` and `keep` for its row.";
 
 function cssLines(text: string): number[] {
   return text.split("\n").flatMap((line, index) => (PART.test(line) ? [index + 1] : []));

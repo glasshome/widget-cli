@@ -94,7 +94,7 @@ export const C_SHEET_PARTS_RULES = [
     title: "Style your own class names",
     before: "glasshome-widget-* and glasshome-sheet-* classes",
     after: "listed",
-    why: "Part class names leave the contract in SDK 2. Style a class of your own.",
+    why: "Part class names leave the contract in SDK 2. Style a class of your own: Widget.Head, Hero, Backdrop and Layer take `class`, the Hero's value takes `valueClass`, and Widget.Controls takes `wide` and `keep` for its row.",
     example: {
       lang: "css",
       before: ".glasshome-widget-head { gap: 4px; }",
