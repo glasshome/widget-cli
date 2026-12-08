@@ -1,5 +1,4 @@
 [
   { "status": "check", "file": "src/deep/index.tsx", "line": 7 },
-  { "status": "check", "file": "src/lamp/index.tsx", "line": 7 },
-  { "status": "check", "file": "src/porch/index.tsx", "line": 7 }
+  { "status": "check", "file": "src/lamp/index.tsx", "line": 7 }
 ]

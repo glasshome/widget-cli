@@ -262,6 +262,8 @@ function importedModules(text: string): string[] {
   return [...found].flatMap((match) => (match[1] ? [match[1]] : []));
 }
 
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 function projectFiles(root: string, dir = ""): string[] {
   return readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) => {
     const path = dir ? `${dir}/${entry.name}` : entry.name;
@@ -320,12 +322,38 @@ export const packageTools: RuleImpl = {
     }
     const used = toolsInUse(root, ctx);
     const data = structuredClone(pkg.data);
-    const unused = BUILD_TOOLS.filter((name) => declared(data, name) && !used(name));
-    if (!unused.length) return hits;
+    const scripts = isRecord(data.scripts) ? Object.entries(data.scripts) : [];
+    const caller = (name: string) => {
+      const command = escapeRegExp(name.replace(/^@types\//, ""));
+      const call = new RegExp(`(^|[\\s&|;(])${command}(\\s|$)`);
+      return scripts.find(
+        ([key, value]) =>
+          typeof value === "string" && TEMPLATE_SCRIPTS[key] !== value && call.test(value),
+      )?.[0];
+    };
+    const declaredTools = BUILD_TOOLS.filter((name) => declared(data, name) && !used(name));
+    const unused = declaredTools.filter((name) => caller(name) === undefined);
     for (const name of unused) removeEverywhere(data, name);
-    const text = packageText(pkg, data);
-    ctx.write("package.json", text);
-    return [...hits, plainHit("P-pkg", "package.json", lineOf(pkg.text, `"${unused[0]}"`), "done")];
+    const text = unused.length ? packageText(pkg, data) : pkg.text;
+    if (unused.length) ctx.write("package.json", text);
+    const kept = declaredTools.flatMap((name) => {
+      const script = caller(name);
+      if (script === undefined) return [];
+      const line = lineOf(text, `"${script}"`, text.indexOf('"scripts"'));
+      return [
+        plainHit(
+          "P-pkg",
+          "package.json",
+          line,
+          "fix",
+          `${name} stays: the ${script} script still calls it`,
+        ),
+      ];
+    });
+    const removed = unused.length
+      ? [plainHit("P-pkg", "package.json", lineOf(pkg.text, `"${unused[0]}"`), "done")]
+      : [];
+    return [...hits, ...removed, ...kept];
   },
 };
 

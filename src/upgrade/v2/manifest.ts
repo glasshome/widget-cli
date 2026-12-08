@@ -69,26 +69,52 @@ function floorNote(data: Record<string, unknown>): string | undefined {
     : undefined;
 }
 
+const unmergedNote = (key: string) =>
+  `${key} in manifest.json is not merged: write it into manifest by hand.`;
+
+function hasOpaqueMember(object: ObjectLiteralExpression): boolean {
+  return object
+    .getProperties()
+    .some(
+      (prop) =>
+        Node.isSpreadAssignment(prop) ||
+        ((Node.isPropertyAssignment(prop) || Node.isMethodDeclaration(prop)) &&
+          Node.isComputedPropertyName(prop.getNameNode())),
+    );
+}
+
+interface Merge {
+  conflicts: RuleHit[];
+  unmerged: { key: string; at?: Node }[];
+}
+
 function mergeInto(
   ctx: RuleContext,
   file: SourceFile,
   object: ObjectLiteralExpression,
   entries: readonly [string, unknown][],
-): RuleHit[] {
-  const conflicts: RuleHit[] = [];
+): Merge {
+  const merge: Merge = { conflicts: [], unmerged: [] };
+  const opaque = hasOpaqueMember(object);
   for (const [key, value] of entries) {
     const existing = object.getProperty(key);
-    if (!existing) {
+    if (!existing && opaque) merge.unmerged.push({ key });
+    else if (!existing)
       object.addPropertyAssignment({ name: key, initializer: JSON.stringify(value) });
-    } else if (
-      Node.isPropertyAssignment(existing) &&
-      !sameValue(existing.getInitializer(), value)
-    ) {
+    else if (!Node.isPropertyAssignment(existing)) merge.unmerged.push({ key, at: existing });
+    else if (!sameValue(existing.getInitializer(), value)) {
       const said = `${key}: manifest.json said ${JSON.stringify(value)}; the TypeScript value stays.`;
-      conflicts.push(siteHit(ctx, file, "P-manifest", existing, "check", said));
+      merge.conflicts.push(siteHit(ctx, file, "P-manifest", existing, "check", said));
     }
   }
-  return conflicts;
+  return merge;
+}
+
+function configVersionNote(data: Record<string, unknown>): string | undefined {
+  const version = data.configVersion;
+  return typeof version === "number" && version > 1
+    ? `configVersion ${version} now comes from the migrate keys: write keyed steps up to ${version} (C-migrate-steps).`
+    : undefined;
 }
 
 export const manifestRule: RuleImpl = {
@@ -102,26 +128,28 @@ export const manifestRule: RuleImpl = {
     const entries = MANIFEST_KEYS.filter((key) => key in data && !AUTHORED_ONLY.has(key)).map(
       (key): [string, unknown] => [key, data[key]],
     );
+    const outside = Object.keys(data).filter(
+      (key) => !MANIFEST_KEYS.includes(key) && !AUTHORED_ONLY.has(key),
+    );
     const inline = args.getProperty("manifest");
     const target = Node.isPropertyAssignment(inline) ? inline.getInitializer() : undefined;
-    if (inline && !Node.isObjectLiteralExpression(target)) return [];
-    const conflicts = Node.isObjectLiteralExpression(target)
+    const merge: Merge = Node.isObjectLiteralExpression(target)
       ? mergeInto(ctx, file, target, entries)
-      : [];
+      : { conflicts: [], unmerged: inline ? entries.map(([key]) => ({ key })) : [] };
     const added = inline ?? insertManifest(args, manifestLiteral(entries));
+    const unmerged: Merge["unmerged"] = [...merge.unmerged, ...outside.map((key) => ({ key }))];
+    const unmergedHits = unmerged.map(({ key, at }) =>
+      siteHit(ctx, file, "P-manifest", at ?? added, "fix", unmergedNote(key)),
+    );
+    if (unmerged.length) return [...merge.conflicts, ...unmergedHits];
     ctx.write(`src/${widget}/manifest.json`, null);
-    const notes = [
-      floorNote(data),
-      typeof data.configVersion === "number" && data.configVersion > 1
-        ? `configVersion ${data.configVersion} now comes from the migrate keys: write keyed steps up to ${data.configVersion} (C-migrate-steps).`
-        : undefined,
-    ];
+    const floor = floorNote(data);
+    const steps = configVersionNote(data);
     return [
       siteHit(ctx, file, "P-manifest", added, "done"),
-      ...conflicts,
-      ...notes.flatMap((note) =>
-        note ? [siteHit(ctx, file, "P-manifest", added, "check", note)] : [],
-      ),
+      ...merge.conflicts,
+      ...(floor ? [siteHit(ctx, file, "P-manifest", added, "check", floor)] : []),
+      ...(steps ? [siteHit(ctx, file, "P-manifest", added, "fix", steps)] : []),
     ];
   },
 };

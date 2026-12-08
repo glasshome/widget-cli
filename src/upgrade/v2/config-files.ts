@@ -103,7 +103,11 @@ function dropWidgetsPlugin(file: SourceFile): void {
     .find((d) => d.getNamedImports().some((named) => named.getName() === "glasshomeWidgets"));
   if (!decl) return;
   if (decl.getNamedImports().length === 1 && !decl.getDefaultImport()) {
-    file.removeText(decl.getPos(), decl.getEnd());
+    const text = file.getFullText();
+    file.removeText(
+      decl.getStart(),
+      text[decl.getEnd()] === "\n" ? decl.getEnd() + 1 : decl.getEnd(),
+    );
   } else {
     decl
       .getNamedImports()

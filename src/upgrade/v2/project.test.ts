@@ -124,3 +124,59 @@ test("P-agents keeps a skill the author took the marker out of, and a dry run wr
   expect(run.edits).toBe(1);
   expect(read(dir, ".claude/skills/glasshome-widget/SKILL.md")).toBe("mine\n");
 });
+
+const MANIFEST = '{ "name": "porch", "icon": "mdi:door", "configVersion": 3 }';
+const PORCH = "export default defineWidget({ component: Porch });\n";
+
+test("P-manifest lists a configVersion above 1 as fix", async () => {
+  const dir = project({ "src/porch/index.tsx": PORCH, "src/porch/manifest.json": MANIFEST });
+  const run = await runRules(dir, only("P-manifest"));
+  expect(run.hits.filter((hit) => hit.status === "fix").map((hit) => hit.message)).toEqual([
+    "configVersion 3 now comes from the migrate keys: write keyed steps up to 3 (C-migrate-steps).",
+  ]);
+});
+
+test("P-manifest keeps manifest.json and lists each key it cannot merge", async () => {
+  const dir = project({
+    "src/porch/index.tsx":
+      'const icon = "mdi:lamp";\nexport default defineWidget({ manifest: { icon, ...base }, component: Porch });\n',
+    "src/porch/manifest.json": '{ "name": "porch", "icon": "mdi:door", "extra": 1 }',
+  });
+  const first = await runRules(dir, only("P-manifest"));
+  expect(existsSync(join(dir, "src/porch/manifest.json"))).toBe(true);
+  const fixes = first.hits.filter((hit) => hit.status === "fix");
+  expect(fixes.map((hit) => [hit.file, hit.line, hit.message?.split(" ")[0]])).toEqual([
+    ["src/porch/index.tsx", 2, "name"],
+    ["src/porch/index.tsx", 2, "icon"],
+    ["src/porch/index.tsx", 2, "extra"],
+  ]);
+  const second = await runRules(dir, only("P-manifest"));
+  expect(second.edits).toBe(0);
+  expect(second.hits.filter((hit) => hit.status === "fix")).toEqual(fixes);
+});
+
+test("P-pkg keeps a tool an author script still calls and lists it", async () => {
+  const dir = project({
+    "package.json": JSON.stringify(
+      { devDependencies: { vite: "^7.0.0" }, scripts: { serve: "vite preview" } },
+      null,
+      2,
+    ),
+  });
+  const run = await runRules(dir, only("P-pkg"));
+  expect(run.edits).toBe(0);
+  expect(run.hits.map(({ status, line }) => ({ status, line }))).toEqual([
+    { status: "fix", line: 6 },
+  ]);
+});
+
+test("P-vite keeps a comment above the removed glasshomeWidgets import", async () => {
+  const dir = project({
+    "vite.config.ts":
+      'import { defineConfig } from "vite";\n// keep me\nimport { glasshomeWidgets } from "@glasshome/widget-sdk/vite";\n\nexport default defineConfig({ plugins: [glasshomeWidgets()], server: { port: 1 } });\n',
+  });
+  await runRules(dir, only("P-vite"));
+  expect(read(dir, "vite.config.ts")).toBe(
+    'import { defineConfig } from "vite";\n// keep me\n\nexport default defineConfig({ plugins: [], server: { port: 1 } });\n',
+  );
+});
