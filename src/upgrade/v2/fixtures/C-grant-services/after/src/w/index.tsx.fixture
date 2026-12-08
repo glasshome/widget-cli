@@ -4,7 +4,9 @@ export default defineWidget({
   manifest: {
     capabilities: [
       { domain: "switch", access: "control", services: ["power"] },
+      { domain: "light", access: "control", services: ["turn_on"] },
       { domain: "light", access: "control", services: ["power", "level", "color", "colorTemp", "effect"] },
+      { domain: "lock", access: "control", services: ["locked"] },
       { domain: "media_player", access: "control", services: ["playing", "shuffle", "join"] },
       { domain: "input_boolean", access: "control", entities: ["input_boolean.guest"] },
       { domain: "input_boolean", access: "control", services: ["power"] },

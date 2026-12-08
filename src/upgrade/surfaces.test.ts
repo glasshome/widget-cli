@@ -13,7 +13,7 @@ test("the agent block names the command and Solid's primer", () => {
   writeAgentStubs(dir);
   const agents = readFileSync(join(dir, "AGENTS.md"), "utf8");
   expect(agents).toContain(
-    "On SDK 1? Run `bunx @glasshome/widget-cli@1 upgrade`, fix each `fix` line, run it again until it lists nothing.",
+    "On SDK 1? Run `bunx @glasshome/widget-cli@1 upgrade`, fix each `fix` line, rerun until it lists nothing.",
   );
   expect(agents).toContain("`node_modules/solid-js/skills/solid-2.0/SKILL.md`");
 });

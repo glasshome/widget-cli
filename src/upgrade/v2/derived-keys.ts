@@ -14,6 +14,7 @@ const TEMPLATE = "Catalog keys are bare. Drop the {w}. prefix from this key.";
 const PINNED = "Catalog keys are bare. Drop the {w}. prefix from this key here and in the catalog.";
 const SHARED =
   "A shared key lives bare in the shared folder's locales/en.json; the build merges it in.";
+const WAIVE = ".waive";
 const SHARED_PREFIXES = ["common.", "energy."];
 
 function readJson(ctx: RuleContext, path: string): Catalog | undefined {
@@ -120,9 +121,12 @@ function planFor(file: SourceFile, ctx: RuleContext, widget: string): KeyPlan | 
     if (clash) rename.delete(clash[0]);
   }
   for (const { path, catalog } of locales) {
-    const next = Object.fromEntries(
-      Object.entries(catalog).map(([k, v]) => [rename.get(k) ?? k, v]),
-    );
+    const mapKey = (k: string): string => {
+      const waived = k.endsWith(WAIVE) ? k.slice(0, -WAIVE.length) : undefined;
+      const moved = waived === undefined ? undefined : rename.get(waived);
+      return rename.get(k) ?? (moved === undefined ? k : `${moved}${WAIVE}`);
+    };
+    const next = Object.fromEntries(Object.entries(catalog).map(([k, v]) => [mapKey(k), v]));
     if (JSON.stringify(next) !== JSON.stringify(catalog)) {
       ctx.write(path, `${JSON.stringify(next, null, 2)}\n`);
     }

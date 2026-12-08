@@ -189,6 +189,9 @@ export const widgetProps: RuleImpl = {
 const STEPS =
   'migrate takes keyed steps: migrate: { 2: (config) => ({ ...config, units: "c" }) }. The highest key is the config version.';
 
+const STEPS_UNREAD =
+  "The upgrade cannot read configVersion here. Write migrate steps keyed up to its number: migrate: { 2: (config) => config }.";
+
 function migrateFunction(object: ObjectLiteralExpression): Node | undefined {
   const prop = object.getProperty("migrate");
   if (!prop) return undefined;
@@ -210,9 +213,15 @@ export const migrateSteps: RuleImpl = {
         const version = manifest?.getProperty("configVersion");
         const literal = Node.isPropertyAssignment(version) ? version.getInitializer() : undefined;
         const n = literal && Node.isNumericLiteral(literal) ? literal.getLiteralValue() : undefined;
-        if (version && manifest) {
+        if (version && manifest && n !== undefined) {
           const { start, end } = removeProperty(manifest, version);
           plan.edits.push({ start, end, text: "", status: "done" });
+        } else if (version) {
+          plan.held.push({ start: version.getStart(), status: "fix", message: STEPS_UNREAD });
+        }
+        const declared = object.getProperty("manifest");
+        if (declared && !manifest) {
+          plan.held.push({ start: declared.getStart(), status: "fix", message: STEPS_UNREAD });
         }
         if (n !== undefined && n > 1 && !object.getProperty("migrate")) {
           const props = object.getProperties();
