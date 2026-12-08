@@ -14,6 +14,8 @@ import { checkManifest, checkWidget } from "./checks";
 import { buildWidgets } from "./vite";
 import type { IntrospectSession } from "./vite/introspect-session";
 import { finding } from "./rules";
+import { widgetCssItems } from "./css-reads";
+import { READABLE_CSS } from "@glasshome/widget-contract/widget-surface";
 
 export interface BuildOptions {
   only?: string[];
@@ -174,6 +176,7 @@ export async function runBuild(
       continue;
     }
     const found = checkWidget(cwd, name, read.manifest);
+    found.push(...widgetCssItems(cwd, name, READABLE_CSS));
     items.push(...found);
     if (found.every((item) => item.status !== "error")) {
       widgets.push(finishWidget(cwd, name, read.manifest));

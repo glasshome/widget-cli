@@ -41,6 +41,21 @@ const RULES = {
     status: "error",
     message: "The widget's name is blank, holds control characters or mixes scripts.",
   },
+  "CSS-private": {
+    status: "error",
+    message: "A name starting --_ is private to @glasshome/ui.",
+    fix: "Read a public name: --material-* or --widget-*.",
+  },
+  "CSS-unreadable": {
+    status: "error",
+    message: "A CSS custom property the host does not give a widget reads empty.",
+    fix: "Read a name from the widget CSS list, or write the property yourself first.",
+  },
+  "CSS-glass": {
+    status: "warn",
+    message: "A --glass-* property belongs to the host's glass and may change.",
+    fix: "Read a --material-* name instead.",
+  },
   "LINT-zod-import": {
     status: "warn",
     message: "zod bundled into a widget adds about 290 KB to every realm it loads in.",
