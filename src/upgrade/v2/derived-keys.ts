@@ -344,7 +344,7 @@ export const pkgScope: RuleImpl = {
         "package.json",
         lineOf(text, '"name"'),
         "fix",
-        `Publishing reads the scope from the package name. Name the package @<scope>/${name}, or pass --scope <scope> at publish. Your scope is your Hub username, or an organization slug you admin.`,
+        `Publishing reads the scope from the package name. Name the package @<scope>/${name}, or pass --scope <scope> at publish. Your scope is your Hub username, or the slug of a team you admin.`,
       ),
     ];
   },
