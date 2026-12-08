@@ -1,0 +1,6 @@
+import { z } from "@glasshome/widget-sdk";
+
+export const configSchema = z.object({
+  on: z.boolean().default(false).meta({ title: "On" }),
+  url: z.string().url().refine((v) => v.startsWith("https")),
+});

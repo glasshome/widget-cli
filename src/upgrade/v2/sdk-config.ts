@@ -1,4 +1,6 @@
 import { Node, type ObjectLiteralExpression, Project, SyntaxKind } from "ts-morph";
+import type { RuleImpl } from "./engine";
+import { siteHit } from "./ast";
 
 /**
  * Codemod: rewrite a widget's raw-zod config to the SDK config API
@@ -6,7 +8,7 @@ import { Node, type ObjectLiteralExpression, Project, SyntaxKind } from "ts-morp
  * does not recognize (custom refinements, unions, factory-built schemas, local
  * identifiers) is left as raw zod inside `defineConfig` and reported as a manual TODO.
  * `defineConfig` accepts raw `ZodType` values, so a partially-migrated schema still
- * compiles and validates identically. Powered by `bun widget migrate config`.
+ * compiles and validates identically. Runs as the SDK-config upgrade rule.
  */
 
 interface MigrationWarning {
@@ -340,3 +342,46 @@ export function migrateConfigSource(code: string, filePath = "widget.tsx"): Migr
 
   return { code: sf.getFullText(), changed, warnings };
 }
+
+const NON_FIELD_REASON = "raw zod inside defineConfig; write the field.* call";
+
+function leftoverReason(propText: string): string {
+  const probe = migrateConfigSource(`export const configSchema = z.object({\n${propText}\n});`);
+  return probe.warnings[0]?.reason ?? NON_FIELD_REASON;
+}
+
+function leftovers(shape: ObjectLiteralExpression): Node[] {
+  return shape.getProperties().flatMap((prop) => {
+    const init = Node.isPropertyAssignment(prop) ? prop.getInitializer() : undefined;
+    if (!init || !Node.isCallExpression(init)) return [prop];
+    const callee = init.getExpression().getText();
+    if (!callee.startsWith("field.")) return [prop];
+    const inner = init.getArguments()[0];
+    return callee === "field.group" && inner && Node.isObjectLiteralExpression(inner)
+      ? leftovers(inner)
+      : [];
+  });
+}
+
+export const sdkConfig: RuleImpl = {
+  source(file, ctx) {
+    if (!file.getFullText().includes("configSchema")) return [];
+    const result = migrateConfigSource(file.getFullText(), file.getFilePath());
+    if (result.changed) file.replaceWithText(result.code);
+
+    const decl = file.getVariableDeclaration("configSchema");
+    const init = decl?.getInitializer();
+    const shape = init && Node.isCallExpression(init) ? init.getArguments()[0] : undefined;
+    const open =
+      init && Node.isCallExpression(init) && init.getExpression().getText() === "defineConfig";
+    const sites =
+      open && shape && Node.isObjectLiteralExpression(shape)
+        ? leftovers(shape).map((node) =>
+            siteHit(ctx, file, "SDK-config", node, "fix", leftoverReason(node.getText())),
+          )
+        : [];
+    const rewritten =
+      result.changed && decl ? [siteHit(ctx, file, "SDK-config", decl, "done")] : [];
+    return [...rewritten, ...sites];
+  },
+};

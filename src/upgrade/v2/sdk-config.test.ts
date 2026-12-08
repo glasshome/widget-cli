@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { migrateConfigSource } from "./config-codemod";
+import { migrateConfigSource } from "./sdk-config";
 
 function migrate(body: string) {
   const code = `import { defineWidget, widgetFields, z } from "@glasshome/widget-sdk";\n\n${body}\n`;

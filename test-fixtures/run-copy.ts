@@ -1,6 +1,15 @@
-import { cpSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
+import { SCAFFOLD_PINS } from "../src/scaffold/render";
 
 const FIXTURES = import.meta.dir;
 const SUFFIX = ".fixture";
@@ -53,4 +62,81 @@ export function addMessagesKey(
     path,
     source.replace("defineWidget({", `defineWidget({ messages: ${JSON.stringify(messages)},`),
   );
+}
+
+const PIN_TOKENS: Readonly<Record<string, string>> = {
+  "{{sdk}}": SCAFFOLD_PINS["@glasshome/widget-sdk"] ?? "",
+  "{{cli}}": SCAFFOLD_PINS["@glasshome/widget-cli"] ?? "",
+  "{{solid}}": SCAFFOLD_PINS["solid-js"] ?? "",
+  "{{web}}": SCAFFOLD_PINS["@solidjs/web"] ?? "",
+  "{{typescript}}": SCAFFOLD_PINS.typescript ?? "",
+};
+
+const DEFAULT_PACKAGE = JSON.stringify({
+  name: "f",
+  devDependencies: { "@glasshome/widget-sdk": "^1.36.1" },
+});
+const DEFAULT_TSCONFIG = JSON.stringify({
+  extends: "@glasshome/widget-sdk/tsconfig",
+  include: ["src"],
+});
+const DEFAULTS: Readonly<Record<string, string>> = {
+  "package.json": DEFAULT_PACKAGE,
+  "tsconfig.json": DEFAULT_TSCONFIG,
+};
+
+function withPins(text: string): string {
+  return Object.entries(PIN_TOKENS).reduce((out, [token, pin]) => out.replaceAll(token, pin), text);
+}
+
+function listFiles(dir: string, base: string = dir): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    if (entry.name === ".git" || entry.name === "node_modules") return [];
+    const path = join(dir, entry.name);
+    return entry.isDirectory() ? listFiles(path, base) : [relative(base, path)];
+  });
+}
+
+export function fixtureRun(dir: string): string {
+  const runs = join(FIXTURES, ".runs");
+  mkdirSync(runs, { recursive: true });
+  const run = join(runs, `fixture-${crypto.randomUUID().slice(0, 8)}`);
+  cpSync(dir, run, { recursive: true });
+  stripSuffix(run);
+  for (const file of listFiles(run).filter((path) => path.endsWith(".json"))) {
+    writeFileSync(join(run, file), withPins(readFileSync(join(run, file), "utf8")));
+  }
+  for (const [name, text] of Object.entries(DEFAULTS)) {
+    if (!existsSync(join(run, name))) writeFileSync(join(run, name), text);
+  }
+  return run;
+}
+
+export function treeText(dir: string): Record<string, string> {
+  const entries = listFiles(dir)
+    .map((path): [string, string] => {
+      const text = withPins(readFileSync(join(dir, path), "utf8"));
+      return [
+        path
+          .split(sep)
+          .join("/")
+          .replace(/\.fixture$/, ""),
+        text,
+      ];
+    })
+    .filter(([path, text]) => DEFAULTS[path] !== text);
+  return Object.fromEntries(entries.sort(([a], [b]) => a.localeCompare(b)));
+}
+
+export function gitCopy(name: string): string {
+  const dir = runCopy(name);
+  const git = (...args: string[]) =>
+    Bun.spawnSync(
+      ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args],
+      { cwd: dir },
+    );
+  git("init", "-q");
+  git("add", ".");
+  git("commit", "-q", "-m", "fixture");
+  return dir;
 }
