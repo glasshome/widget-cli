@@ -206,13 +206,9 @@ export const dialogContent: RuleImpl = {
             start: content.getStart(),
             end: content.getEnd(),
             text,
-            status: note ? "done" : "check",
-            ...(note
-              ? {}
-              : {
-                  message:
-                    "The sheet draws only what the widget cannot show, and stays mounted between opens: onMount and onCleanup in its content run once, not per open. Check what it holds.",
-                }),
+            status: "check",
+            message:
+              "The sheet draws only what the widget cannot show, and stays mounted between opens: onMount and onCleanup in its content run once, not per open. Check what it holds.",
           });
           if (description) plan.edits.push({ ...attrRange(description), text: "" });
         } else if (content) {

@@ -37,6 +37,8 @@ const LEFT_OVER =
 const SLIDE_PACE =
   "<Widget> paces a slide itself, once per 400 ms and once on release. Pass slide={command}, or onCommit for the final value.";
 
+const DIALOG_LEFT =
+  "This hold opens a WidgetDialog that is still on the widget. Move its sheet onto <Widget> (C-widget-sheet), then run the upgrade again.";
 const TAP_HOLD_SLIDE = new Set(["tap", "hold", "slide"]);
 
 interface Wrapper {
@@ -214,6 +216,22 @@ export const widgetGestures: RuleImpl = {
             hook.items.filter((i) => i.key === "openDialog").map((i) => i.name.getText()),
           ),
         );
+        const dialogLeft = hooks.some((hook) =>
+          hook.items.some(
+            (i) =>
+              i.key === "dialogProps" &&
+              localReferences(i.name).some(
+                (r) => r !== i.name && !r.getFirstAncestorByKind(SyntaxKind.ImportDeclaration),
+              ),
+          ),
+        );
+        const opensDialog = object
+          ? translate(object, openers)?.attrs.length !== translate(object, new Set())?.attrs.length
+          : false;
+        if (dialogLeft && opensDialog) {
+          plan.held.push({ start: call.getStart(), status: "fix", message: DIALOG_LEFT });
+          continue;
+        }
         const result = object ? translate(object, openers) : undefined;
         if (!attr || !target || !result) continue;
         if (["tap", "hold", "slide"].some((n) => attrNamed(target.tag, n))) continue;
@@ -275,12 +293,21 @@ function shellType(shell: Wrapper): Edit {
   return { start: member.getStart(), end: member.getEnd(), text: members.join(sep) };
 }
 
+const UNPAIRED =
+  "<Widget> draws the slide's fill itself from its slide prop, so this Widget.SliderFill would draw a second one. Pass the slide on the <Widget> around it, or delete the fill.";
+
 export const slideFill: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-slide-fill", () => {
       const plan = emptyPlan();
       const fills = [...partTags(file, "SliderFill"), ...flatFills(file)];
-      for (const el of widgetTags(file)) {
+      const widgets = widgetTags(file);
+      const owner = (fill: JsxTag) =>
+        fill.getFirstAncestor(
+          (a) => (Node.isJsxElement(a) || Node.isJsxSelfClosingElement(a)) && widgets.includes(a),
+        );
+      const removed = new Set<JsxTag>();
+      for (const el of widgets) {
         const slide = attrNamed(el, "slide");
         const object = slide ? unwrapParens(attrExpression(slide)) : undefined;
         if (!slide || !object || !Node.isObjectLiteralExpression(object)) continue;
@@ -289,24 +316,28 @@ export const slideFill: RuleImpl = {
           valueProp && Node.isPropertyAssignment(valueProp)
             ? valueProp.getInitializer()
             : undefined;
-        const inside = fills.filter(
-          (f) => f.getStart() >= el.getStart() && f.getEnd() <= el.getEnd(),
-        );
+        const inside = fills.filter((f) => owner(f) === el);
         const paired = inside.filter((fill) => {
           const attr = attrNamed(fill, "value");
           return !!attr && !!value && attrValue(attr)?.getText() === value.getText();
         });
         if (paired.length === 1 && paired[0]) {
           const fill = paired[0];
+          removed.add(fill);
           plan.edits.push({ ...lineRange(fill), text: "", status: "done" });
           const klass = attrNamed(el, "class");
           if (klass && durationOnly(klass)) plan.edits.push({ ...attrRange(klass), text: "" });
-        } else if (!fills.length && !attrNamed(el, "slideFill")) {
+        } else if (!inside.length && !attrNamed(el, "slideFill")) {
           plan.held.push({
             start: slide.getStart(),
             status: "fix",
             message: ruleWhy("C-slide-fill"),
           });
+        }
+      }
+      for (const fill of fills) {
+        if (!removed.has(fill)) {
+          plan.held.push({ start: fill.getStart(), status: "fix", message: UNPAIRED });
         }
       }
       return plan;

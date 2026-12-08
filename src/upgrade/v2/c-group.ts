@@ -26,6 +26,10 @@ const NO_ICON =
   "The SDK draws the empty state's icon from the manifest; the icon you passed is gone.";
 const EMPTY_PROP =
   "Widget takes empty, not emptyState. The SDK draws the empty state when every entity setting is empty; pass empty={{ title, message }} for your own words.";
+const SHOW_MSG =
+  "The Widget hides its parts while its entity settings are empty, which is not the same test as hasEntities. Check the parts show when you expect.";
+const COUNT_MSG =
+  "count() is now the number of ids in the setting, which can differ from the entities that resolve. Check the number shown.";
 const WORDS = new Set(["title", "message"]);
 
 type Member = "emptyState" | "hasEntities" | "count" | "other";
@@ -229,7 +233,8 @@ export const emptyState: RuleImpl = {
               start: show.getStart(),
               end: show.getEnd(),
               text: reindent(inner, indent),
-              status: "done",
+              status: "check",
+              message: SHOW_MSG,
             });
           } else if (read.member === "count") {
             if (config.count === undefined || !Node.isCallExpression(read.call)) {
@@ -240,7 +245,8 @@ export const emptyState: RuleImpl = {
               start: read.call.getStart(),
               end: read.call.getEnd(),
               text: config.count,
-              status: "done",
+              status: "check",
+              message: COUNT_MSG,
             });
           }
         }

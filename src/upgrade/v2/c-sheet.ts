@@ -33,6 +33,8 @@ import {
 } from "./widget-kit";
 
 const NO_WRAP = "Render your widget inside <Widget>.";
+const MOUNTED =
+  "The sheet now stays mounted between opens: onMount, onCleanup and effects in its content run once, not per open. Check what it holds.";
 const GENERIC = "Move sheet, sheetSize and debug onto <Widget>; WidgetDialog leaves the entry.";
 const HOLD_GONE =
   "<Widget> holds to open the sheet, so the hold left your own gesture config. To keep a hold of your own, pass hold={() => {}} on <Widget>.";
@@ -40,6 +42,8 @@ const HOLD_GONE =
 const isWidgetTag = (file: SourceFile, node: Node): node is JsxTag =>
   (Node.isJsxElement(node) || Node.isJsxSelfClosingElement(node)) &&
   widgetTags(file).includes(node);
+
+const movesSheet = (moved: readonly string[]): boolean => movedNames(moved).includes("sheet");
 
 const conflicts = (widget: JsxTag, moved: readonly string[]): boolean =>
   movedNames(moved).some((name) => attrNamed(widget, name));
@@ -172,7 +176,7 @@ function wrapOne(
     end: expr.getEnd(),
     text,
     status: listed ? "check" : "done",
-    ...(listed ? { message: why } : {}),
+    ...(listed ? { message: movesSheet(moved) ? `${why} ${MOUNTED}` : why } : {}),
   });
   if (dialog) prune("WidgetDialog");
   for (const hold of holds) {
@@ -235,7 +239,9 @@ export const widgetSheet: RuleImpl = {
           start: fragment.getStart(),
           end: fragment.getEnd(),
           text: withAttrs(file, fragment, pair.widget, result.moved),
-          status: "done",
+          ...(movesSheet(result.moved)
+            ? { status: "check" as const, message: MOUNTED }
+            : { status: "done" as const }),
         });
         prune("WidgetDialog");
         plan.edits.push(...retireHooks(hooks, result.dead, new Set(["dialogProps"]), prune));

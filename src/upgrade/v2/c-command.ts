@@ -30,6 +30,7 @@ import {
   type ScopeFunction,
   SDK,
 } from "./sdk-kit";
+import { SERVICE_COMMANDS } from "./service-commands";
 import { lineRange } from "./sdk-syntax";
 import { type Edit, type Plan, rewriteFile } from "./solid-edit";
 import { ruleWhy } from "./solid-kit";
@@ -291,15 +292,15 @@ export const serviceShortcuts: RuleImpl = {
           continue;
         }
         const kind = kindOfTarget(file, arg);
-        const command =
-          action === "toggle" && (kind === "cover" || kind === "valve") ? "open" : "power";
-        const row = {
-          row: {
-            command: command as "power" | "open",
-            ...(action === "toggle" ? { toggle: true as const } : { value: action === "on" }),
-          },
-          keys: new Map<string, Node>(),
-        };
+        const service = action === "on" ? "turn_on" : action === "off" ? "turn_off" : "toggle";
+        const found = kind
+          ? SERVICE_COMMANDS[`${kind}.${service}`]?.find((r) => r.data === undefined)
+          : undefined;
+        if (!found) {
+          plan.held.push({ start: call.getStart(), status: "fix", message: why });
+          continue;
+        }
+        const row = { row: found, keys: new Map<string, Node>() };
         const made = bound.bind(call, { match: row, target: arg, scope });
         if (!made) {
           plan.held.push({ start: call.getStart(), status: "fix", message: why });
