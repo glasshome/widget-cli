@@ -56,7 +56,7 @@ async function cli(dir: string, args: string[], hubUrl = "http://localhost:1") {
       hub: {
         accessToken: "t",
         refreshToken: "r",
-        expiresAt: Date.now() + 3_600_000,
+        expiresAt: 4_102_444_800_000,
         hubUrl,
         scope: "publish",
       },
@@ -87,7 +87,7 @@ test("validate with no dist builds the catalogs", async () => {
   );
   const authored = Object.entries(catalog).filter(([key]) => !key.startsWith("manifest."));
   expect(Object.fromEntries(authored)).toEqual({ "hello.title": "Hello" });
-}, 120_000);
+});
 
 test("publish sends the catalog a vite-only build skipped", async () => {
   const dir = runCopy("scaffold-0x");
@@ -108,7 +108,7 @@ test("publish sends the catalog a vite-only build skipped", async () => {
     server.url,
   );
   expect(server.requests[0]?.files?.map((f) => f.path)).toEqual(["locales/en.json"]);
-}, 120_000);
+});
 
 test("validate with no dist and a failing build exits 1 with its own message", async () => {
   const dir = runCopy("scaffold-0x");
@@ -116,7 +116,7 @@ test("validate with no dist and a failing build exits 1 with its own message", a
   const result = await cli(dir, ["validate"]);
   expect(result.exitCode).toBe(1);
   expect(result.output).toContain("Build failed, so there is nothing to validate.");
-}, 120_000);
+});
 
 test("publish lints only the widget it publishes", async () => {
   const dir = runCopy("scaffold-0x");
@@ -143,4 +143,4 @@ test("publish lints only the widget it publishes", async () => {
   );
   expect(server.requests).toHaveLength(1);
   expect(result.output).not.toContain("src/other");
-}, 120_000);
+});
