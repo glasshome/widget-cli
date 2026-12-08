@@ -111,6 +111,8 @@ function deps(overrides: Partial<PublishDeps> = {}): PublishDeps {
     login: async () => {
       throw new Error("no login expected");
     },
+    storedHub: () => undefined,
+    legacyLogin: () => false,
     storedToken: async (hubUrl) => (sessions.has(hubUrl) ? "t" : null),
     renewToken: async () => null,
     forgetLogin: (hubUrl) => {
@@ -303,6 +305,37 @@ test("no stored login runs the login once, and --re-auth runs it again", async (
   expect(logins).toBe(1);
   await runPublish(dir, { ...options, reAuth: true }, deps({ login }));
   expect(logins).toBe(2);
+});
+
+test("a legacy login refuses with legacy_login naming --re-auth, and --re-auth replaces it", async () => {
+  const dir = copyOf("one-widget");
+  const hub = fixtureHub();
+  const options = { hub: hub.url, bump: "patch", scope: "ada" } as const;
+  const refused = await runPublish(dir, options, deps({ legacyLogin: () => true }));
+  expect(refused.refusal?.code).toBe("legacy_login");
+  expect(refused.refusal?.next).toContain("publish --re-auth");
+  expect(hub.requests).toEqual([]);
+  const login = async (hubUrl: string) => signIn(hubUrl);
+  const renewed = await runPublish(
+    dir,
+    { ...options, reAuth: true },
+    deps({ legacyLogin: () => true, login }),
+  );
+  expect(renewed.refusal).toBeUndefined();
+});
+
+test("a stored local Hub login says which Hub the publish goes to", async () => {
+  const dir = copyOf("one-widget");
+  const said: string[] = [];
+  const result = await runPublish(
+    dir,
+    { name: "missing" },
+    deps({ storedHub: () => "http://localhost:4321", say: (line) => said.push(line) }),
+  );
+  expect(said).toContain(
+    "Your stored login is for http://localhost:4321; publishing to https://glasshome.app. Pass --hub to choose.",
+  );
+  expect(result.refusal?.code).toBe("widget_not_found");
 });
 
 test("a failed login refuses with auth_failed", async () => {

@@ -41,6 +41,19 @@ glasshome-widget publish --bump patch --scope ada
 
 `--name` is needed only when the project holds several widgets, and `--scope` defaults to the package name's scope (`@ada/widgets`). The Hub assigns the version from `--bump` and the last one it published; `publish` writes no source file and logs in itself (`--re-auth` starts over).
 
+## Environment
+
+| Variable | Effect |
+|----------|--------|
+| `GLASSHOME_NO_UPDATE_NOTIFIER` | Set to skip the daily check for a newer CLI or SDK (`~/.glasshome/update-check.json`) |
+| `CI` | Set to skip the same check |
+| `CHROMIUM_PATH` | A system Chromium that previews and `dev --png` use where Playwright's own build is absent |
+| `XDG_CACHE_HOME` | Base of the dash stage cache that previews keep |
+| `BUN_INSTALL_CACHE_DIR` | Bun's global package cache; the CLI never resolves an SDK from it |
+| `BUN_INSTALL` | Bun's install root, the default home of that cache |
+
+Your Hub login lives in `~/.glasshome/auth.json`. A login written by an older CLI is refused with `legacy_login`; `glasshome-widget publish --re-auth` replaces it.
+
 ## Documentation
 
 Full docs at [glasshome.app/docs](https://glasshome.app/docs)

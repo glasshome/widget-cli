@@ -12,6 +12,7 @@ type CliCode =
   | "no_widgets"
   | "stage_no_guest"
   | "auth_failed"
+  | "legacy_login"
   | "upload_failed"
   | "cli_unsupported"
   | "invalid_bump"

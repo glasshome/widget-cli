@@ -13,8 +13,10 @@ import { type CommandResult, exitCode } from "../cli/report";
 import {
   clearHostToken,
   clearToken,
+  hasLegacyLogin,
+  resolveHub,
+  storedHubUrl,
   extractHost,
-  getHubUrl,
   getToken,
   loginToHub,
   renewHubToken,
@@ -54,6 +56,8 @@ export interface PublishDeps {
   clock?: Clock;
   say: (line: string) => void;
   login: (hubUrl: string) => Promise<void>;
+  storedHub: () => string | undefined;
+  legacyLogin: () => boolean;
   storedToken: (hubUrl: string) => Promise<string | null>;
   renewToken: (hubUrl: string) => Promise<string | null>;
   forgetLogin: (hubUrl: string) => void;
@@ -65,6 +69,8 @@ const terminalDeps = (): PublishDeps => ({
   isTTY: process.stdin.isTTY === true,
   say: (line) => log.info(line),
   login: loginToHub,
+  storedHub: storedHubUrl,
+  legacyLogin: hasLegacyLogin,
   storedToken: getToken,
   renewToken: renewHubToken,
   forgetLogin: (hubUrl) => {
@@ -148,6 +154,13 @@ function failure(err: unknown): CliRefusal {
 
 async function authenticate(hubUrl: string, options: PublishOptions, deps: PublishDeps) {
   if (options.reAuth) deps.forgetLogin(hubUrl);
+  else if (deps.legacyLogin()) {
+    return stop({
+      code: "legacy_login",
+      message: "Your stored login is in a format this CLI no longer reads.",
+      next: "Run `glasshome-widget publish --re-auth` to log in again",
+    });
+  }
   const stored = await deps.storedToken(hubUrl);
   if (stored) return { ok: true, value: stored } as const;
   deps.say("Not logged in to the Hub, starting login");
@@ -278,7 +291,9 @@ export async function runPublish(
     refusal,
     items,
   });
-  const hubUrl = options.hub ?? getHubUrl();
+  const hub = resolveHub(deps.storedHub(), options.hub);
+  const hubUrl = hub.url;
+  if (hub.note) deps.say(hub.note);
 
   const name = resolveName(cwd, options.name);
   if (!name.ok) return refused(name.refusal);

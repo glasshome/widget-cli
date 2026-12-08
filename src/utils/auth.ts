@@ -13,7 +13,6 @@ interface HubAuth {
   refreshToken: string;
   expiresAt: number;
   hubUrl: string;
-  scope: string;
 }
 
 interface HostAuth {
@@ -24,10 +23,8 @@ interface HostAuth {
 interface StoredAuthFile {
   hub?: HubAuth;
   hosts: Record<string, HostAuth>;
+  legacy?: Record<string, unknown>;
 }
-
-// Legacy shape written by older CLI versions (hub auth only, no hosts key)
-type LegacyStoredAuth = HubAuth;
 
 const authDir = () => join(homedir(), ".glasshome");
 const authFile = () => join(authDir(), "auth.json");
@@ -38,24 +35,43 @@ function ensureDir(): void {
   }
 }
 
-function readAuthFile(): StoredAuthFile {
-  if (!existsSync(authFile())) return { hosts: {} };
+const isLegacy = (raw: Record<string, unknown>): boolean =>
+  raw.hub === undefined && (typeof raw.accessToken === "string" || typeof raw.token === "string");
+
+function parseAuth(path: string): StoredAuthFile | null {
+  if (!existsSync(path)) return null;
   try {
-    const raw = JSON.parse(readFileSync(authFile(), "utf-8")) as StoredAuthFile | LegacyStoredAuth;
-    // Migrate legacy format (hub-only, no hosts key)
-    if ("accessToken" in raw) {
-      return { hub: raw as HubAuth, hosts: {} };
+    const raw = JSON.parse(readFileSync(path, "utf-8")) as Record<string, unknown>;
+    const hosts = (raw.hosts ?? {}) as Record<string, HostAuth>;
+    if (isLegacy(raw)) {
+      const { hosts: _hosts, ...legacy } = raw;
+      return { hosts, legacy };
     }
-    const typed = raw as StoredAuthFile;
-    return { hub: typed.hub, hosts: typed.hosts ?? {} };
+    return { hub: raw.hub as HubAuth | undefined, hosts };
   } catch {
-    return { hosts: {} };
+    return null;
   }
+}
+
+/** The stored login file; null when there is none, it cannot be read, or it holds the legacy shape. */
+export function readAuth(path: string): StoredAuthFile | null {
+  const parsed = parseAuth(path);
+  return parsed && !parsed.legacy ? parsed : null;
+}
+
+/** True while the auth file holds a login in the shape older CLIs wrote; `publish --re-auth` replaces it. */
+export function hasLegacyLogin(path: string = authFile()): boolean {
+  return parseAuth(path)?.legacy !== undefined;
+}
+
+function readAuthFile(): StoredAuthFile {
+  return parseAuth(authFile()) ?? { hosts: {} };
 }
 
 function writeAuthFile(data: StoredAuthFile): void {
   ensureDir();
-  writeFileSync(authFile(), JSON.stringify(data, null, 2), { mode: 0o600 });
+  const { legacy, ...current } = data;
+  writeFileSync(authFile(), JSON.stringify({ ...legacy, ...current }, null, 2), { mode: 0o600 });
 }
 
 // --- Host-keyed token storage (for device auth / widget connect) ---
@@ -86,6 +102,7 @@ export function clearHostToken(host: string): void {
 function storeToken(hubData: HubAuth): void {
   const data = readAuthFile();
   data.hub = hubData;
+  data.legacy = undefined;
   writeAuthFile(data);
 }
 
@@ -132,7 +149,6 @@ export async function renewHubToken(hubUrl: string): Promise<string | null> {
       refreshToken: tokenData.refresh_token ?? stored.refreshToken,
       expiresAt: Date.now() + tokenData.expires_in * 1000,
       hubUrl: stored.hubUrl,
-      scope: stored.scope,
     });
 
     return tokenData.access_token;
@@ -183,19 +199,28 @@ export function renewingCaller(
 export function clearToken(): void {
   const data = readAuthFile();
   delete data.hub;
+  data.legacy = undefined;
   writeAuthFile(data);
 }
 
-export function getHubUrl(): string {
-  const stored = getStoredAuth();
-  if (stored) {
-    if (stored.hubUrl.includes("localhost") || stored.hubUrl.includes("127.0.0.1")) {
-      clearToken();
-    } else {
-      return stored.hubUrl;
-    }
+const DEFAULT_HUB = "https://glasshome.app";
+
+export const storedHubUrl = (): string | undefined => getStoredAuth()?.hubUrl;
+
+/** The Hub a publish goes to: the flag, else the stored login's Hub unless that is a local one. */
+export function resolveHub(
+  stored: string | undefined,
+  flag: string | undefined,
+): { url: string; note: string | null } {
+  if (flag) return { url: flag, note: null };
+  if (!stored) return { url: DEFAULT_HUB, note: null };
+  if (stored.includes("localhost") || stored.includes("127.0.0.1")) {
+    return {
+      url: DEFAULT_HUB,
+      note: `Your stored login is for ${stored}; publishing to ${DEFAULT_HUB}. Pass --hub to choose.`,
+    };
   }
-  return "https://glasshome.app";
+  return { url: stored, note: null };
 }
 
 // --- OAuth device authorization grant (RFC 8628) ---
@@ -486,27 +511,15 @@ export async function loginToHub(hub: string, clock: Clock = systemClock): Promi
     username?: string;
   };
   const displayName = userInfo.name || userInfo.email || userInfo.sub || "unknown";
-  // The hub assigns each account a stable, unique personal scope (its username)
-  // and is the source of truth; publish always re-fetches the live scope list
-  // from /api/widgets/scopes. Prefer that username here so the stored value and
-  // the login message match what the user actually publishes under. Fall back to
-  // local derivation only for older hubs that don't return a username yet.
-  const scope =
-    userInfo.username ||
-    (userInfo.name || userInfo.email?.split("@")[0] || userInfo.sub || "unknown")
-      .toLowerCase()
-      .replace(/[^a-z0-9-]/g, "-");
-
   // Store tokens
   storeToken({
     accessToken: tokenData.access_token,
     refreshToken: tokenData.refresh_token,
     expiresAt: Date.now() + tokenData.expires_in * 1000,
     hubUrl: hub,
-    scope,
   });
 
   s.stop("Logged in successfully");
-  log.success(`Authenticated as ${displayName} (scope: ${scope})`);
+  log.success(`Authenticated as ${displayName}`);
   log.info(`Hub: ${hub}`);
 }

@@ -5,12 +5,18 @@ import {
   type DevicePollDeps,
   type DevicePollOutcome,
   deviceAuthorize,
+  hasLegacyLogin,
+  readAuth,
+  resolveHub,
   loginToHub,
   pollDeviceToken,
   renewingCaller,
   usableHubToken,
 } from "./auth";
 import { createServer } from "node:net";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const API = "http://dash.test";
 
@@ -219,7 +225,6 @@ describe("usableHubToken", () => {
     refreshToken: "r",
     expiresAt: 1_000_000,
     hubUrl: "https://glasshome.app",
-    scope: "ada",
   };
 
   test("a token for a different Hub is refused", () => {
@@ -242,5 +247,65 @@ describe("loginToHub", () => {
     } finally {
       await new Promise((resolve) => holder.close(resolve));
     }
+  });
+});
+
+describe("the stored login file", () => {
+  const file = (body: unknown): string => {
+    const dir = mkdtempSync(join(tmpdir(), "auth-"));
+    const path = join(dir, "auth.json");
+    writeFileSync(path, JSON.stringify(body));
+    return path;
+  };
+  const hub = {
+    accessToken: "a",
+    refreshToken: "r",
+    expiresAt: 1,
+    hubUrl: "https://glasshome.app",
+  };
+
+  test("the legacy shapes read as no login and are named as legacy", () => {
+    for (const body of [{ token: "t", hubUrl: "https://glasshome.app" }, hub]) {
+      const path = file(body);
+      expect(readAuth(path)).toBeNull();
+      expect(hasLegacyLogin(path)).toBe(true);
+      rmSync(path, { force: true });
+    }
+  });
+
+  test("the current shape reads back and is not legacy", () => {
+    const path = file({ hub, hosts: {} });
+    expect(readAuth(path)).toEqual({ hub, hosts: {} });
+    expect(hasLegacyLogin(path)).toBe(false);
+    rmSync(path, { force: true });
+  });
+
+  test("a missing file is no login and not legacy", () => {
+    expect(readAuth("/nonexistent/auth.json")).toBeNull();
+    expect(hasLegacyLogin("/nonexistent/auth.json")).toBe(false);
+  });
+});
+
+describe("resolveHub", () => {
+  test("a stored local Hub falls back to the default and says so", () => {
+    expect(resolveHub("http://localhost:4321", undefined)).toEqual({
+      url: "https://glasshome.app",
+      note: "Your stored login is for http://localhost:4321; publishing to https://glasshome.app. Pass --hub to choose.",
+    });
+  });
+
+  test("the flag wins and says nothing", () => {
+    expect(resolveHub(undefined, "http://localhost:4321")).toEqual({
+      url: "http://localhost:4321",
+      note: null,
+    });
+  });
+
+  test("a stored remote Hub is used, and none means the default", () => {
+    expect(resolveHub("https://hub.example", undefined)).toEqual({
+      url: "https://hub.example",
+      note: null,
+    });
+    expect(resolveHub(undefined, undefined)).toEqual({ url: "https://glasshome.app", note: null });
   });
 });
