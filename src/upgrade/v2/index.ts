@@ -82,6 +82,7 @@ import {
   slidesRule,
   stepperRule,
 } from "./c-controls";
+import { cssVars } from "./c-css";
 import { sdkConfig } from "./sdk-config";
 import {
   sdkCamera,
@@ -270,4 +271,5 @@ export const RULE_IMPLS = {
   "C-input": inputRule,
   "C-label": labelRule,
   "C-slides": slidesRule,
+  "C-css-vars": cssVars,
 } satisfies Record<RuleId, RuleImpl>;
