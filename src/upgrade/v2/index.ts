@@ -11,6 +11,16 @@ import {
 } from "./project";
 import { sdkConfig } from "./sdk-config";
 import {
+  sdkCamera,
+  sdkDims,
+  sdkIconify,
+  sdkLocale,
+  sdkSpline,
+  sdkSyncImport,
+  sdkUiImport,
+  sdkWithheld,
+} from "./sdk";
+import {
   batchRule,
   importsStore,
   importsWeb,
@@ -111,4 +121,12 @@ export const RULE_IMPLS = {
   "S2-owned-write": ownedWrite,
   "S2-read-after-write": readAfterWrite,
   "SDK-config": sdkConfig,
+  "SDK-locale": sdkLocale,
+  "SDK-dims": sdkDims,
+  "SDK-camera": sdkCamera,
+  "SDK-ui-import": sdkUiImport,
+  "SDK-sync-import": sdkSyncImport,
+  "SDK-iconify": sdkIconify,
+  "SDK-withheld": sdkWithheld,
+  "SDK-spline": sdkSpline,
 } satisfies Record<RuleId, RuleImpl>;

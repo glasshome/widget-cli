@@ -35,7 +35,7 @@ interface Moved {
 
 const optionalAlias = (alias: string | undefined) => (alias === undefined ? {} : { alias });
 
-function moveNames(
+export function moveNames(
   file: SourceFile,
   from: string,
   destOf: (name: string) => string | undefined,
@@ -82,7 +82,7 @@ function moveNames(
   return moved;
 }
 
-function doneAt(file: SourceFile, moved: readonly Moved[]): Pending[] {
+export function doneAt(file: SourceFile, moved: readonly Moved[]): Pending[] {
   return moved.flatMap(({ name, to }) => {
     const node = findSpecifier(file, to, name);
     return node ? [{ node, status: "done" as const }] : [];

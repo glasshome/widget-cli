@@ -24,7 +24,7 @@ export interface Plan {
   held: Held[];
 }
 
-class ImportPlan {
+export class ImportPlan {
   private readonly adds: { name: string; home: string }[] = [];
   private readonly prunes: { modules: readonly string[]; name: string }[] = [];
 

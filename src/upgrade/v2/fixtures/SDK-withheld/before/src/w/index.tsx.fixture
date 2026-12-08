@@ -1,0 +1,6 @@
+import { useHead } from "@solidjs/web";
+
+export default function W(props) {
+  useHead(props.fontLink);
+  return <b />;
+}
