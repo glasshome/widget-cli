@@ -42,6 +42,9 @@ const WIDGET_RULES = new Set<string>([
   "C-hass-field",
   "C-opaque-ids",
   "C-hass-raw",
+  "C-watch-shapes",
+  "C-widget-props",
+  "C-migrate-steps",
 ]);
 
 for (const rule of UPGRADE_RULES.filter((r) => WIDGET_RULES.has(r.id))) {

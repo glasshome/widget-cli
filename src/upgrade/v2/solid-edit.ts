@@ -25,17 +25,17 @@ export interface Plan {
 }
 
 class ImportPlan {
-  private readonly adds: { name: string; home: string }[] = [];
+  private readonly adds: { name: string; home: string; type: boolean }[] = [];
   private readonly prunes: { modules: readonly string[]; name: string }[] = [];
 
   constructor(private readonly file: SourceFile) {}
 
-  local(name: string, modules: readonly string[], home: string): string | undefined {
+  local(name: string, modules: readonly string[], home: string, type = false): string | undefined {
     const have = localNames(this.file, modules, name)[0];
     if (have) return have;
     if (this.adds.some((add) => add.name === name)) return name;
     if (this.file.getLocal(name)) return undefined;
-    this.adds.push({ name, home });
+    this.adds.push({ name, home, type });
     return name;
   }
 
@@ -44,7 +44,7 @@ class ImportPlan {
   }
 
   apply(): void {
-    for (const { name, home } of this.adds) addNamed(this.file, home, name);
+    for (const { name, home, type } of this.adds) addNamed(this.file, home, name, { type });
     for (const { modules, name } of this.prunes) pruneImport(this.file, modules, name);
   }
 }

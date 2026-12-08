@@ -3,6 +3,7 @@ import { C_CONTEXT_RULES, C_WIDGET_RULES } from "./rules-context";
 import { C_CALL_RULES, C_DATA_RULES } from "./rules-data";
 import { C_CONTROL_RULES } from "./rules-controls";
 import { C_CSS_RULES } from "./rules-css";
+import { C_DEFINE_RULES } from "./rules-define";
 import { C_DIALOG_RULES } from "./rules-dialog";
 import { C_GROUP_RULES } from "./rules-group";
 import { C_HASS_RULES } from "./rules-hass";
@@ -206,6 +207,7 @@ export const UPGRADE_RULES = [
   ...SDK_RULES,
   ...C_SETTINGS_RULES,
   ...SDK_IMPORT_RULES,
+  ...C_DEFINE_RULES,
   ...C_CONTEXT_RULES,
   ...C_DATA_RULES,
   ...C_COMMAND_RULES,

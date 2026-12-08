@@ -151,12 +151,18 @@ test("P-agents keeps a skill the author took the marker out of, and a dry run wr
 const MANIFEST = '{ "name": "porch", "icon": "mdi:door", "configVersion": 3 }';
 const PORCH = "export default defineWidget({ component: Porch });\n";
 
-test("P-manifest lists a configVersion above 1 as fix", async () => {
-  const dir = project({ "src/porch/index.tsx": PORCH, "src/porch/manifest.json": MANIFEST });
+test("P-manifest carries a configVersion above 1 into the manifest for C-migrate-steps", async () => {
+  const dir = project({
+    "src/porch/index.tsx": `import { defineWidget } from "@glasshome/widget-sdk";\n${PORCH}`,
+    "src/porch/manifest.json": MANIFEST,
+  });
   const run = await runRules(dir, only("P-manifest"));
-  expect(run.hits.filter((hit) => hit.status === "fix").map((hit) => hit.message)).toEqual([
-    "configVersion 3 now comes from the migrate keys: write keyed steps up to 3 (C-migrate-steps).",
-  ]);
+  expect(run.hits.filter((hit) => hit.status === "fix")).toEqual([]);
+  expect(read(dir, "src/porch/index.tsx")).toContain("configVersion: 3");
+  await runRules(dir, only("C-migrate-steps"));
+  const text = read(dir, "src/porch/index.tsx");
+  expect(text).not.toContain("configVersion");
+  expect(text).toContain("migrate: { 3: (config) => config }");
 });
 
 test("P-manifest keeps manifest.json and lists each key it cannot merge", async () => {

@@ -88,6 +88,7 @@ import {
   stepperRule,
 } from "./c-controls";
 import { cssVars } from "./c-css";
+import { migrateSteps, watchShapes, widgetProps } from "./c-define";
 import {
   entityOne,
   hassField,
@@ -259,6 +260,9 @@ export const RULE_IMPLS = {
   "C-command": commandRule,
   "C-service-shortcuts": serviceShortcuts,
   "C-call-service": callServiceRule,
+  "C-watch-shapes": watchShapes,
+  "C-widget-props": widgetProps,
+  "C-migrate-steps": migrateSteps,
   "C-picture": pictureRule,
   "C-attribute-read": attributeReadRule,
   "C-view-fields": viewFields,

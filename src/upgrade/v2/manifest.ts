@@ -110,11 +110,9 @@ function mergeInto(
   return merge;
 }
 
-function configVersionNote(data: Record<string, unknown>): string | undefined {
+function configVersionEntry(data: Record<string, unknown>): [string, unknown][] {
   const version = data.configVersion;
-  return typeof version === "number" && version > 1
-    ? `configVersion ${version} now comes from the migrate keys: write keyed steps up to ${version} (C-migrate-steps).`
-    : undefined;
+  return typeof version === "number" && version > 1 ? [["configVersion", version]] : [];
 }
 
 export const manifestRule: RuleImpl = {
@@ -125,9 +123,12 @@ export const manifestRule: RuleImpl = {
     const data = widget ? readManifest(ctx, widget) : null;
     const args = defineWidgetArgument(file);
     if (!widget || !data || !args) return [];
-    const entries = MANIFEST_KEYS.filter((key) => key in data && !AUTHORED_ONLY.has(key)).map(
-      (key): [string, unknown] => [key, data[key]],
-    );
+    const entries = [
+      ...MANIFEST_KEYS.filter((key) => key in data && !AUTHORED_ONLY.has(key)).map(
+        (key): [string, unknown] => [key, data[key]],
+      ),
+      ...configVersionEntry(data),
+    ];
     const outside = Object.keys(data).filter(
       (key) => !MANIFEST_KEYS.includes(key) && !AUTHORED_ONLY.has(key),
     );
@@ -144,12 +145,10 @@ export const manifestRule: RuleImpl = {
     if (unmerged.length) return [...merge.conflicts, ...unmergedHits];
     ctx.write(`src/${widget}/manifest.json`, null);
     const floor = floorNote(data);
-    const steps = configVersionNote(data);
     return [
       siteHit(ctx, file, "P-manifest", added, "done"),
       ...merge.conflicts,
       ...(floor ? [siteHit(ctx, file, "P-manifest", added, "check", floor)] : []),
-      ...(steps ? [siteHit(ctx, file, "P-manifest", added, "fix", steps)] : []),
     ];
   },
 };
