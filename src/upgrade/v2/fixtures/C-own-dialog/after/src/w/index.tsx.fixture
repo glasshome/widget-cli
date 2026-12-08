@@ -44,6 +44,20 @@ export default function W(props) {
           </ResponsiveDialogFooter>
         </ResponsiveDialogContent>
       </ResponsiveDialog>
+      <ResponsiveDialog open={open()} onOpenChange={setOpen}>
+        <ResponsiveDialogContent>
+          <ResponsiveDialogHeader>
+            <ResponsiveDialogTitle>{t("todo.edit")}</ResponsiveDialogTitle>
+          </ResponsiveDialogHeader>
+          <Form />
+          <ResponsiveDialogFooter>
+            <Button variant="destructive" onClick={remove}>
+              {t("todo.delete")}
+            </Button>
+            <Button onClick={save}>{t("todo.save")}</Button>
+          </ResponsiveDialogFooter>
+        </ResponsiveDialogContent>
+      </ResponsiveDialog>
     </>
   );
 }
