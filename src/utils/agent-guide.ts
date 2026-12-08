@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 
 const GUIDE_PATH = "node_modules/@glasshome/widget-sdk/guide/widgets.md";
 const START = "<!-- glasshome-widget:start -->";
@@ -62,20 +61,6 @@ function writeAgents(projectDir: string): StubResult {
   if (next === current) return "kept";
   writeFileSync(path, next);
   return "updated";
-}
-
-/** The guide the installed SDK ships, or null when the SDK predates it. */
-export function installedGuide(projectDir: string): string | null {
-  try {
-    const require = createRequire(resolve(projectDir, "package.json"));
-    const guide = join(
-      dirname(require.resolve("@glasshome/widget-sdk/package.json")),
-      "guide/widgets.md",
-    );
-    return existsSync(guide) ? guide : null;
-  } catch {
-    return null;
-  }
 }
 
 /** Point coding agents (Claude skill, AGENTS.md) at the guide the installed SDK ships. */

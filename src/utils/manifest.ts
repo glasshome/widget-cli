@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { WidgetManifest as PublishedManifest } from "@glasshome/widget-contract";
 import semver from "semver";
@@ -35,21 +35,6 @@ export function discoverWidgets(cwd: string): string[] {
       const dir = join(srcDir, entry);
       return statSync(dir).isDirectory() && keys.every((key) => existsSync(join(dir, key)));
     });
-}
-
-/** Read a single widget's manifest.json from its source directory. */
-export function readManifest(cwd: string, widgetName: string): WidgetManifest {
-  const manifestPath = resolve(cwd, "src", widgetName, "manifest.json");
-  if (!existsSync(manifestPath)) {
-    throw new Error(`No manifest.json found at src/${widgetName}/manifest.json`);
-  }
-  return JSON.parse(readFileSync(manifestPath, "utf-8"));
-}
-
-/** Write a manifest.json to a widget's source directory. */
-export function writeManifest(cwd: string, widgetName: string, manifest: WidgetManifest): void {
-  const manifestPath = resolve(cwd, "src", widgetName, "manifest.json");
-  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
 export function distPaths(cwd: string, name: string): WidgetDistPaths {
