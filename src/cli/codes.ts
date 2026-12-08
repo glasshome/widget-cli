@@ -37,7 +37,13 @@ type CliCode =
   | "upgrade_failed"
   | "preview_deps_missing"
   | "preview_failed"
-  | "bun_too_old";
+  | "bun_too_old"
+  | "dirty_tree"
+  | "not_a_repo"
+  | "install_failed"
+  | "sdk_too_old"
+  | "registry_unreachable"
+  | "to_wrong_major";
 
 export interface CliRefusal {
   code: CliCode | HubErrorCode;

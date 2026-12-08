@@ -1,0 +1,13 @@
+import { defineWidget, useTranslation, Widget, z } from "@glasshome/widget-sdk";
+
+export const configSchema = z.object({ on: z.boolean().default(false).meta({ title: "On" }) });
+
+export default defineWidget({
+  manifest: { name: "Old", minSize: { w: 1, h: 1 }, maxSize: { w: 2, h: 2 }, capabilities: [] },
+  component: () => {
+    const { t } = useTranslation();
+    return (
+      <Widget><Widget.Head name={t("title")} /></Widget>
+    );
+  },
+});

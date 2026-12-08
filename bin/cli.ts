@@ -145,21 +145,16 @@ switch (command) {
   }
 
   case "upgrade": {
-    if (flags.dry === true) {
-      finish(
-        {
-          refusal: {
-            code: "invalid_request",
-            message: "upgrade --dry is not available yet.",
-            next: "Run bun widget upgrade",
-          },
-          items: [],
-        },
-        { json },
-      );
-    }
-    const { runUpgrade } = await import("../src/commands/upgrade");
-    finish(await runUpgrade(resolveWidgetDir(), { to: str(flags.to) }), { json });
+    const { runUpgrade } = await import("../src/upgrade/run");
+    finish(
+      await runUpgrade(resolveWidgetDir(), {
+        to: str(flags.to),
+        dry: flags.dry === true,
+        json,
+        allowDirty: flags["allow-dirty"] === true,
+      }),
+      { json },
+    );
     break;
   }
 }

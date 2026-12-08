@@ -32,6 +32,7 @@ export interface RuleImpl {
 export interface RulesRun {
   edits: number;
   files: number;
+  scanned: number;
   widgets: number;
   written: Record<string, string | null>;
   hits: RuleHit[];
@@ -40,6 +41,7 @@ export interface RulesRun {
 export interface RulesOptions {
   only?: readonly RuleId[];
   dry?: boolean;
+  pins?: Readonly<Record<string, string>>;
 }
 
 function openProject(root: string): Project {
@@ -164,7 +166,7 @@ export async function applyRules(
     root,
     widgets,
     manifestIcon: (widget) => manifestIcon(root, widget),
-    pins: SCAFFOLD_PINS,
+    pins: options.pins ?? SCAFFOLD_PINS,
     write(path, text) {
       const loaded = project.getSourceFile(join(root, path));
       if (!loaded) {
@@ -222,6 +224,7 @@ export async function applyRules(
   return {
     edits: changed,
     files: changed,
+    scanned: files.length,
     widgets: widgets.length,
     written,
     hits: tracked.map(({ hit, line }) => ({
