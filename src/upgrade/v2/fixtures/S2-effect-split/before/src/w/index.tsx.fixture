@@ -1,0 +1,23 @@
+import { createEffect, createSignal, onCleanup } from "solid-js";
+
+declare const el: HTMLElement;
+declare function stop(): void;
+declare function paint(n: number): void;
+declare function update(): void;
+
+export default function W(props) {
+  const [level] = createSignal(0);
+  const [on] = createSignal(false);
+  createEffect(() => {
+    el.style.opacity = String(level());
+    onCleanup(() => stop());
+  });
+  createEffect(() => {
+    if (on()) paint(level());
+  });
+  createEffect(() => {
+    el.title = props.title;
+  });
+  createEffect(update);
+  return <p>{level()}</p>;
+}

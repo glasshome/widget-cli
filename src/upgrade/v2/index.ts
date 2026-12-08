@@ -40,6 +40,16 @@ import {
   eventsLower,
   eventsNs,
 } from "./solid-jsx";
+import {
+  applyBlock,
+  computedRule,
+  createRootRule,
+  effectOn,
+  effectRender,
+  effectSplit,
+  onMountRule,
+  refTiming,
+} from "./solid-effects";
 
 export const RULE_IMPLS = {
   "P-tsconfig": tsconfigRule,
@@ -76,5 +86,13 @@ export const RULE_IMPLS = {
   "S2-bool-attr": boolAttr,
   "S2-aria-bool": ariaBool,
   "S2-enum-attr": enumAttr,
+  "S2-effect-on": effectOn,
+  "S2-effect-split": effectSplit,
+  "S2-effect-render": effectRender,
+  "S2-computed": computedRule,
+  "S2-apply-block": applyBlock,
+  "S2-on-mount": onMountRule,
+  "S2-ref-timing": refTiming,
+  "S2-create-root": createRootRule,
   "SDK-config": sdkConfig,
 } satisfies Record<RuleId, RuleImpl>;

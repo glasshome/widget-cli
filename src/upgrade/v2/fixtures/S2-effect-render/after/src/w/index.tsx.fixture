@@ -1,0 +1,11 @@
+import { createRenderEffect, createSignal } from "solid-js";
+
+declare const el: HTMLElement;
+
+export default function W(props) {
+  const [label] = createSignal("a");
+  createRenderEffect(() => [label()], () => {
+    el.textContent = label();
+  });
+  return <p>{label()}</p>;
+}

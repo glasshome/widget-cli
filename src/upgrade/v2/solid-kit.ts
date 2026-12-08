@@ -209,3 +209,24 @@ export function asCondition(expr: Node): string {
     (Node.isBinaryExpression(expr) && LOOSE_OPERATOR.test(expr.getOperatorToken().getText()));
   return loose ? `(${expr.getText()})` : expr.getText();
 }
+
+function functionName(fn: Node): string | undefined {
+  if (Node.isFunctionDeclaration(fn) || Node.isFunctionExpression(fn)) {
+    const own = fn.getName();
+    if (own) return own;
+  }
+  const parent = fn.getParent();
+  if (Node.isVariableDeclaration(parent)) return parent.getName();
+  return undefined;
+}
+
+export function isComponentFunction(fn: Node | undefined): boolean {
+  if (!fn) return false;
+  const name = functionName(fn);
+  if (!name || !/^[A-Z]/.test(name)) return false;
+  return (
+    fn.getDescendantsOfKind(SyntaxKind.JsxElement).length > 0 ||
+    fn.getDescendantsOfKind(SyntaxKind.JsxSelfClosingElement).length > 0 ||
+    fn.getDescendantsOfKind(SyntaxKind.JsxFragment).length > 0
+  );
+}

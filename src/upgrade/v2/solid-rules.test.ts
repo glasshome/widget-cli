@@ -126,3 +126,48 @@ test("S2-bool-attr leaves a nullable boolean and a string alone", async () => {
   expect(text).toBe(source);
   expect(hits).toEqual([]);
 });
+
+test("S2-on-mount keeps a callback that returns a value", async () => {
+  const source = [
+    'import { onMount } from "solid-js";',
+    "export function W() {",
+    "  onMount(() => {",
+    "    return 1;",
+    "  });",
+    "  return <b />;",
+    "}",
+    "",
+  ].join("\n");
+  const { text, hits } = await rewrite("S2-on-mount", source);
+  expect(text).toBe(source);
+  expect(hits).toEqual(["fix:3"]);
+});
+
+test("S2-effect-on lists an on call it has no compute form for", async () => {
+  const source = [
+    'import { createEffect, on } from "solid-js";',
+    "declare const store: { n: number };",
+    "export function W() {",
+    "  createEffect(on(store.n, (v) => v));",
+    "  return <b />;",
+    "}",
+    "",
+  ].join("\n");
+  const { text, hits } = await rewrite("S2-effect-on", source);
+  expect(text).toBe(source);
+  expect(hits).toEqual(["fix:4"]);
+});
+
+test("S2-create-root wraps a root nested in an effect once", async () => {
+  const source = [
+    'import { createEffect, createRoot } from "solid-js";',
+    "declare function stop(): void;",
+    "createEffect(() => [], () => {",
+    "  createRoot(() => stop());",
+    "});",
+    "",
+  ].join("\n");
+  const { text, hits } = await rewrite("S2-create-root", source);
+  expect(text).toContain("runWithOwner(null, () => createRoot(() => stop()));");
+  expect(hits).toEqual(["check:4"]);
+});
