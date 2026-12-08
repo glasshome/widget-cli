@@ -53,10 +53,6 @@ test("the host entry's names are not SDK 2 author names", () => {
 });
 
 const AWAITING_RULE: Readonly<Record<string, string>> = {
-  useConfirm: "07m.27 C-confirm",
-  useToggle: "07m.27 C-service-shortcuts",
-  useTurnOff: "07m.27 C-service-shortcuts",
-  useTurnOn: "07m.27 C-service-shortcuts",
   countActiveEntities: "07m.28 C-entity-field-on",
   isEntityActive: "07m.28 C-entity-field-on",
   getEntityAttribute: "07m.28 C-attribute-read",

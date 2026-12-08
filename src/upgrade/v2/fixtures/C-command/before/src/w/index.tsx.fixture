@@ -1,0 +1,30 @@
+import { defineWidget, useWidgetContext, Widget } from "@glasshome/widget-sdk";
+
+function Lamp(props) {
+  const ctx = useWidgetContext();
+  const flip = () => ctx.callService("light", "toggle", {}, { entity_id: props.config.entity });
+  const dim = (v) =>
+    ctx.callService("light", "turn_on", { brightness_pct: v }, { entity_id: props.config.entity });
+  const unlock = () => ctx.callService("lock", "unlock", {}, { entity_id: props.config.door });
+  const flipGuest = () =>
+    ctx.callService("input_boolean", "toggle", {}, { entity_id: props.config.guest });
+  const pause = () =>
+    ctx.callService("media_player", "media_play_pause", {}, { entity_id: props.config.player });
+  const mix = () =>
+    ctx.callService("media_player", "shuffle_set", { shuffle: true }, { entity_id: props.config.player });
+  const each = (id) => ctx.callService("light", "toggle", {}, { entity_id: id });
+  const note = () => ctx.callService("todo", "add_item", { item: "Milk" }, { entity_id: props.id });
+  return (
+    <Widget tap={flip}>
+      {dim}
+      {unlock}
+      {flipGuest}
+      {pause}
+      {mix}
+      {each}
+      {note}
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Lamp });

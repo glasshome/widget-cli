@@ -72,6 +72,7 @@ import { dialogOpen } from "./c-dialog-open";
 import { ownDialog } from "./c-own-dialog";
 import { activeRule, contentRule, glyphRule, headFacts, tileRule, toneRule } from "./c-head";
 import { debugExtras, emptyState, groupRows, titleField } from "./c-group";
+import { commandOptions, commandRule, confirmRule, serviceShortcuts } from "./c-command";
 import { slidePace, slideFill, widgetGestures } from "./c-gestures";
 import { sheetAbsent, widgetSheet, widgetWrap } from "./c-sheet";
 import { deadProps, gesturesRef, statusValue, uiDoors, variantRule, widgetParts } from "./c-shell";
@@ -243,6 +244,10 @@ export const RULE_IMPLS = {
   "C-temperature-unit": temperatureUnit,
   "C-entity-field-by-kind": byKindRule,
   "C-daylight-fields": daylightFields,
+  "C-confirm": confirmRule,
+  "C-entity-command-options": commandOptions,
+  "C-command": commandRule,
+  "C-service-shortcuts": serviceShortcuts,
   "C-call-service": callServiceRule,
   "C-use-widget-context": useWidgetContext,
   "C-use-widget-dimensions": useWidgetDimensions,

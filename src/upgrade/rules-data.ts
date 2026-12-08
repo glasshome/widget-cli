@@ -342,6 +342,9 @@ export const C_DATA_RULES = [
       { module: "@glasshome/sync-layer/solid", names: ["useDaylight"] },
     ],
   },
+] as const satisfies readonly UpgradeRule[];
+
+export const C_CALL_RULES = [
   {
     id: "C-call-service",
     kind: "check",

@@ -24,6 +24,10 @@ const WIDGET_RULES = new Set<string>([
   "C-debug-extras",
   "C-group-rows",
   "C-title-field",
+  "C-confirm",
+  "C-entity-command-options",
+  "C-command",
+  "C-service-shortcuts",
 ]);
 
 for (const rule of UPGRADE_RULES.filter((r) => WIDGET_RULES.has(r.id))) {
