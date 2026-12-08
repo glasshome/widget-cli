@@ -10,6 +10,15 @@ import {
   solidTesting,
 } from "./project";
 import { sdkConfig } from "./sdk-config";
+import {
+  batchRule,
+  importsStore,
+  importsWeb,
+  jsxType,
+  storeProduce,
+  storeRaw,
+  storeUnwrap,
+} from "./solid-imports";
 
 export const RULE_IMPLS = {
   "P-tsconfig": tsconfigRule,
@@ -22,5 +31,12 @@ export const RULE_IMPLS = {
   "P-scripts": packageScriptsRule,
   "P-manifest": manifestRule,
   "P-agents": agentsRule,
+  "S2-imports-web": importsWeb,
+  "S2-imports-store": importsStore,
+  "S2-store-unwrap": storeUnwrap,
+  "S2-store-produce": storeProduce,
+  "S2-store-raw": storeRaw,
+  "S2-jsx-type": jsxType,
+  "S2-batch": batchRule,
   "SDK-config": sdkConfig,
 } satisfies Record<RuleId, RuleImpl>;

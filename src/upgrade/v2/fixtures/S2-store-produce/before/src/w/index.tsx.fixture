@@ -1,0 +1,10 @@
+import { createStore, produce } from "solid-js/store";
+
+export default function W(props) {
+  const [store, setStore] = createStore({ n: 0 });
+  const [other, setOther] = createStore({ n: 0 });
+  setStore(produce((s) => { s.n = 1; }));
+  setOther(produce((s) => s.n++));
+  const bump = produce((s) => { s.n++; });
+  return <p onClick={() => setStore(bump)}>{store.n}</p>;
+}
