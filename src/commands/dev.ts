@@ -232,6 +232,8 @@ export function createRebuildQueue(
     running = true;
     try {
       await rebuild(names);
+    } catch (err) {
+      log.warn(`Rebuild failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       running = false;
       if (pending.size > 0) void flush();

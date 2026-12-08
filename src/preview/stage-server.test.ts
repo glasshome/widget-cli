@@ -74,4 +74,31 @@ test("a widget's chunks are served beside its bundle, and nothing else under chu
   expect((await fetch(`${server.origin}/dist/w/chunks/missing.js`)).status).toBe(404);
   expect((await fetch(`${server.origin}/dist/other/chunks/lazy-ab12.js`)).status).toBe(404);
   expect((await fetch(`${server.origin}/dist/w/chunks/..%2Findex.js`)).status).toBe(404);
+  for (const escape of ["..", "%2e%2e"]) {
+    expect(await rawStatus(`/dist/w/chunks/${escape}/${escape}/${escape}/package.json`)).toBe(404);
+  }
 });
+
+async function rawStatus(path: string): Promise<number> {
+  const { port } = new URL(server.origin);
+  let reply = "";
+  const done = Promise.withResolvers<void>();
+  const socket = await Bun.connect({
+    hostname: "127.0.0.1",
+    port: Number(port),
+    socket: {
+      open(s) {
+        s.write(`GET ${path} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: close\r\n\r\n`);
+      },
+      data(_s, chunk) {
+        reply += chunk.toString();
+      },
+      close() {
+        done.resolve();
+      },
+    },
+  });
+  await done.promise;
+  socket.end();
+  return Number(/^HTTP\/1\.1 (\d+)/.exec(reply)?.[1]);
+}

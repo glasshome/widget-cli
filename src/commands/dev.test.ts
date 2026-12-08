@@ -26,7 +26,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  process.env.HOME = realHome;
+  if (realHome === undefined) delete process.env.HOME;
+  else process.env.HOME = realHome;
   void server?.stop(true);
   server = undefined;
   for (const dir of cleanup.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -129,6 +130,21 @@ test("dev refuses an SDK 1 project with the upgrade line", async () => {
   const result = await runDev(dir, { once: true });
   expect(result.refusal?.code).toBe("sdk_major_unsupported");
   expect(result.refusal?.next).toBe(UPGRADE_LINE);
+});
+
+test("a rebuild that throws is reported and the next change still rebuilds", async () => {
+  const clock = createManualClock();
+  const calls: string[][] = [];
+  const queue = createRebuildQueue(clock, async (names) => {
+    calls.push(names);
+    if (calls.length === 1) throw new Error("boom");
+  });
+  queue.changed("a");
+  await clock.advance(150);
+  await Promise.resolve();
+  queue.changed("b");
+  await clock.advance(150);
+  expect(calls).toEqual([["a"], ["b"]]);
 });
 
 test("the dev version is the bundle's hash", () => {
