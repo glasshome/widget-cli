@@ -221,3 +221,17 @@ export function dropAttrs(
     ...(index === 0 ? mark : {}),
   }));
 }
+
+export function reindent(body: string, indent: string): string {
+  const lines = body
+    .replace(/^\s*\n/, "")
+    .replace(/\s+$/, "")
+    .split("\n");
+  const width = Math.min(
+    ...lines.filter((l) => l.trim()).map((l) => /^[ \t]*/.exec(l)?.[0].length ?? 0),
+  );
+  return lines
+    .map((l) => (l.trim() ? indent + l.slice(width) : l))
+    .join("\n")
+    .trimStart();
+}

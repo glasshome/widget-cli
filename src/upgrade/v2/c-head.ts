@@ -23,6 +23,7 @@ import {
   dropAttrs,
   insertAt,
   partTags,
+  reindent,
   widgetNameOf,
   widgetTags,
 } from "./widget-kit";
@@ -238,20 +239,6 @@ function joinClass(a: string | undefined, b: string | undefined): string | undef
 
 const toneText = (value: string | undefined): string | undefined =>
   value === undefined ? undefined : value.replace(/^["']|["']$/g, "");
-
-function reindent(body: string, indent: string): string {
-  const lines = body
-    .replace(/^\s*\n/, "")
-    .replace(/\s+$/, "")
-    .split("\n");
-  const width = Math.min(
-    ...lines.filter((l) => l.trim()).map((l) => /^[ \t]*/.exec(l)?.[0].length ?? 0),
-  );
-  return lines
-    .map((l) => (l.trim() ? indent + l.slice(width) : l))
-    .join("\n")
-    .trimStart();
-}
 
 export const contentRule: RuleImpl = {
   source(file, ctx) {

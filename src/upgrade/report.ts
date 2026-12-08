@@ -70,7 +70,9 @@ export function toItems(hits: RuleHit[], build: CommandResult): ReportItem[] {
       doc: ruleDoc(hit.rule),
     });
   }
-  const listed = new Set(items.map((item) => `${item.file}:${item.line}`));
+  const listed = new Set(
+    items.filter((item) => item.status === "fix").map((item) => `${item.file}:${item.line}`),
+  );
   for (const item of build.items) {
     if (listed.has(`${item.file}:${item.line}`)) continue;
     if (item.status === "error") items.push({ ...item, status: "fix" });

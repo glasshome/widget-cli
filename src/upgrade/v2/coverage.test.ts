@@ -53,8 +53,6 @@ test("the host entry's names are not SDK 2 author names", () => {
 });
 
 const AWAITING_RULE: Readonly<Record<string, string>> = {
-  buildDebugData: "07m.26 C-debug-extras",
-  useWidgetEntityGroup: "07m.26 C-empty-state",
   useConfirm: "07m.27 C-confirm",
   useToggle: "07m.27 C-service-shortcuts",
   useTurnOff: "07m.27 C-service-shortcuts",

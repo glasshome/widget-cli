@@ -1,0 +1,20 @@
+import { defineWidget, field, Sheet, Widget } from "@glasshome/widget-sdk";
+
+const settings = { entities: field.entities("light") };
+
+function Porch(props) {
+  return (
+    <Widget
+      sheet={() => (
+        <>
+          <Sheet.Section label={t("porch.lights")} rows={props.config.entities} />
+          <Sheet.Section label={t("porch.other")} rows={other()} />
+        </>
+      )}
+    >
+      <Widget.Head />
+    </Widget>
+  );
+}
+
+export default defineWidget({ settings, component: Porch });

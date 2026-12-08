@@ -142,3 +142,29 @@ test("a refusal under --json is one JSON document and exit 1", () => {
   expect(run.exitCode).toBe(1);
   expect(JSON.parse(run.stdout.toString()).refusal.code).toBe("not_a_repo");
 });
+
+test("a build error is listed on a line only a check item names", () => {
+  const build = {
+    items: [
+      {
+        status: "error",
+        file: "src/w/index.tsx",
+        line: 4,
+        rule: "CHECK-types",
+        message: "TS2344",
+        doc: "x",
+      },
+    ],
+  } as unknown as CommandResult;
+  const hit = (status: "check" | "fix") => ({
+    rule: "C-dialog-settings" as const,
+    file: "src/w/index.tsx",
+    line: 4,
+    status,
+  });
+  expect(toItems([hit("check")], build).map((item) => item.rule)).toEqual([
+    "C-dialog-settings",
+    "CHECK-types",
+  ]);
+  expect(toItems([hit("fix")], build).map((item) => item.rule)).toEqual(["C-dialog-settings"]);
+});

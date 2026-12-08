@@ -38,12 +38,7 @@ const typeErrors = (items: readonly ReportItem[]): string[] =>
     .filter((item) => item.rule === "CHECK-types")
     .map((item) => `${item.file}:${item.line} ${item.message.split(":")[0]}`);
 
-const OPEN_GAPS = [
-  "src/hello/index.tsx:11 TS2339",
-  "src/hello/index.tsx:27 TS2322",
-  "src/hello/index.tsx:42 TS2339",
-  "src/hello/index.tsx:71 TS2322",
-];
+const OPEN_GAPS = ["src/hello/index.tsx:41 TS2339", "src/hello/index.tsx:48 TS2344"];
 const OPEN_ERRORS = 5;
 
 for (const name of ["scaffold-0x", "scaffold-0.15"]) {

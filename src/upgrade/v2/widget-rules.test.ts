@@ -20,6 +20,10 @@ const WIDGET_RULES = new Set<string>([
   "C-glyph",
   "C-active",
   "C-content",
+  "C-empty-state",
+  "C-debug-extras",
+  "C-group-rows",
+  "C-title-field",
 ]);
 
 for (const rule of UPGRADE_RULES.filter((r) => WIDGET_RULES.has(r.id))) {
