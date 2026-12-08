@@ -39,3 +39,10 @@ test("another coded refusal carries the Hub's message, and a body with no code i
     message: "The Hub answered 502.",
   });
 });
+
+test("a migrate step refusal with no step in its detail still reads clean", () => {
+  const refusal = hubRefusal(409, { code: "migrate_step_required", message: "Add a step" });
+  expect(refusal.message).toBe("Add a step");
+  expect(refusal.next).not.toContain("NaN");
+  expect(refusal.next).not.toContain("-1");
+});

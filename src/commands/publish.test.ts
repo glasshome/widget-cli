@@ -2,15 +2,18 @@ import { afterEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { createManualClock } from "@glasshome/widget-contract/clock";
 import { PublishRequestSchema } from "@glasshome/widget-contract";
 import { copyWidget, runCopy, setPackageName } from "../../test-fixtures/run-copy";
 import { exitCode } from "../cli/report";
+import { HUB_DEADLINE_MS } from "../utils/hub-fetch";
 import { type PublishDeps, type PublishOptions, runPublish } from "./publish";
 
 interface FixtureHubOptions {
   refuse?: { status: number; body: unknown };
   assign?: string;
   withUploads?: boolean;
+  stall?: () => void;
 }
 
 const dirs: string[] = [];
@@ -62,6 +65,12 @@ function fixtureHub(options: FixtureHubOptions = {}) {
         return Response.json({ success: true, bundleUrl: `${url.origin}/cdn/index.js` });
       }
       requests.push(body);
+      if (options.stall) {
+        options.stall();
+        return new Promise<Response>((resolve) =>
+          req.signal.addEventListener("abort", () => resolve(new Response(null, { status: 499 }))),
+        );
+      }
       if (options.refuse)
         return Response.json(options.refuse.body, { status: options.refuse.status });
       const sidecars = (body.files ?? []).filter(
@@ -329,4 +338,25 @@ test("a bundle that imports a chunk is refused until the Hub stores chunks", asy
   const result = await publish(dir, hub, { bump: "patch", scope: "ada" });
   expect(result.refusal?.code).toBe("chunks_unsupported");
   expect(hub.requests).toEqual([]);
+});
+
+test("a Hub that stalls the publish request ends in hub_timeout naming the step", async () => {
+  const clock = createManualClock();
+  let arrived = () => {};
+  const asked = new Promise<void>((resolve) => {
+    arrived = resolve;
+  });
+  const hub = fixtureHub({ stall: arrived });
+  const running = publish(
+    copyOf("one-widget"),
+    hub,
+    { bump: "patch", scope: "ada" },
+    deps({ clock }),
+  );
+  await asked;
+  await clock.advance(HUB_DEADLINE_MS);
+  const result = await running;
+  expect(result.refusal).toMatchObject({ code: "hub_timeout" });
+  expect(result.refusal?.message).toContain("asking to publish");
+  expect(exitCode(result)).toBe(1);
 });

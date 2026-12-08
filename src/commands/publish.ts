@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import type { Clock } from "@glasshome/widget-contract/clock";
 import { confirm, isCancel, log, select } from "@clack/prompts";
 import { formatSchemaError, PublishRequestSchema } from "@glasshome/widget-contract";
 import { type BuiltWidget, runBuild } from "../build/run-build";
@@ -20,6 +21,7 @@ import {
   renewingCaller,
 } from "../utils/auth";
 import { confirmPublish, type PublishRequest, requestPublish, uploadToR2 } from "../utils/hub-api";
+import { HubTimeout } from "../utils/hub-fetch";
 import { hubRefusal } from "../utils/hub-refusal";
 import { lintSource } from "../utils/lint-source";
 import { discoverWidgets } from "../utils/manifest";
@@ -49,6 +51,7 @@ export interface PublishOptions {
 
 export interface PublishDeps {
   isTTY: boolean;
+  clock?: Clock;
   say: (line: string) => void;
   login: (hubUrl: string) => Promise<void>;
   storedToken: (hubUrl: string) => Promise<string | null>;
@@ -127,7 +130,14 @@ async function resolveBump(value: string | undefined, deps: PublishDeps): Promis
   });
 }
 
+const timeoutRefusal = (err: HubTimeout): CliRefusal => ({
+  code: "hub_timeout",
+  message: err.message,
+  next: "Try again, or check the Hub's status",
+});
+
 function failure(err: unknown): CliRefusal {
+  if (err instanceof HubTimeout) return timeoutRefusal(err);
   const message = err instanceof Error ? err.message : String(err);
   if (!(err instanceof Error) || !("status" in err) || typeof err.status !== "number") {
     return { code: "hub_refused", message };
@@ -191,11 +201,11 @@ async function build(
 
 async function publishBuilt(
   built: BuiltWidget,
-  target: { hubUrl: string; scope: string; bump: Bump; floor: string },
+  target: { hubUrl: string; scope: string; bump: Bump; floor: string; clock?: Clock },
   asHub: ReturnType<typeof renewingCaller>,
   say: (line: string) => void,
 ): Promise<CliRefusal | null> {
-  const { hubUrl, scope, bump, floor } = target;
+  const { hubUrl, scope, bump, floor, clock } = target;
   const paths = pathsOf(built);
   const bundle = readFileSync(paths.js);
   const sheetPath = paths.css;
@@ -227,7 +237,7 @@ async function publishBuilt(
 
   let answer: Awaited<ReturnType<typeof requestPublish>>;
   try {
-    answer = await asHub((token) => requestPublish(hubUrl, token, request));
+    answer = await asHub((token) => requestPublish(hubUrl, token, request, clock));
   } catch (err) {
     return failure(err);
   }
@@ -240,19 +250,20 @@ async function publishBuilt(
 
   say(`Uploading ${built.name}`);
   try {
-    await uploadToR2(answer.uploadUrl, bundle);
+    await uploadToR2(answer.uploadUrl, bundle, undefined, clock);
     if (sheet && sheet.byteLength > 0) {
       if (!answer.cssUploadUrl) throw new Error("the Hub returned no stylesheet upload URL");
-      await uploadToR2(answer.cssUploadUrl, sheet, "text/css");
+      await uploadToR2(answer.cssUploadUrl, sheet, "text/css", clock);
     }
-    await uploadSidecars(answer.uploads, sidecars);
+    await uploadSidecars(answer.uploads, sidecars, clock);
   } catch (err) {
+    if (err instanceof HubTimeout) return timeoutRefusal(err);
     return { code: "upload_failed", message: err instanceof Error ? err.message : String(err) };
   }
 
   try {
     const confirmed = await asHub((token) =>
-      confirmPublish(hubUrl, token, answer.versionId, entries(sidecars)),
+      confirmPublish(hubUrl, token, answer.versionId, entries(sidecars), clock),
     );
     say(`Published ${scope}/${built.name}@${answer.version}`);
     say(`CDN: ${confirmed.bundleUrl}`);
@@ -322,7 +333,7 @@ export async function runPublish(
 
   const refusal = await publishBuilt(
     widget,
-    { hubUrl, scope: scope.value, bump: bump.value, floor: floor.floor },
+    { hubUrl, scope: scope.value, bump: bump.value, floor: floor.floor, clock: deps.clock },
     asHub,
     deps.say,
   );

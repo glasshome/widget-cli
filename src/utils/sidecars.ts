@@ -9,6 +9,7 @@ import {
   statSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
+import type { Clock } from "@glasshome/widget-contract/clock";
 import { sidecarPathRefusal } from "@glasshome/widget-contract/sidecars";
 import type { BuiltWidget } from "../build/run-build";
 import { uploadToR2 } from "./hub-api";
@@ -75,12 +76,13 @@ export function entries(sidecars: readonly Sidecar[]): SidecarEntry[] {
 export async function uploadSidecars(
   uploads: Record<string, string> | undefined,
   sidecars: readonly Sidecar[],
+  clock?: Clock,
 ): Promise<void> {
   for (const sidecar of sidecars) {
     const url = uploads?.[sidecar.path];
     if (!url) throw new Error(`the Hub gave no upload URL for ${sidecar.path}`);
     const extension = sidecar.path.slice(sidecar.path.lastIndexOf(".") + 1);
-    await uploadToR2(url, sidecar.data, CONTENT_TYPES[extension]);
+    await uploadToR2(url, sidecar.data, CONTENT_TYPES[extension], clock);
   }
 }
 

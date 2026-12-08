@@ -10,8 +10,15 @@ function fieldList(fields: string): string {
     .join(", ");
 }
 
-function migrateStepRequired(detail: string): CliRefusal {
+function migrateStepRequired(detail: string, fallback: string | undefined): CliRefusal {
   const [step = "", fields = ""] = detail.split(" ");
+  if (!/^[1-9]\d*$/.test(step) || fields === "") {
+    return {
+      code: "migrate_step_required",
+      message: fallback ?? "Saved homes cannot read the new settings.",
+      next: "Add a migrate step to defineWidget, one above the version you last published.",
+    };
+  }
   return {
     code: "migrate_step_required",
     message: `Saved homes cannot read the new settings: ${fieldList(fields)}.`,
@@ -32,7 +39,9 @@ export function hubRefusal(status: number, body: unknown): CliRefusal {
   const code = text(answer.code);
   const detail = text(answer.detail);
   if (code === undefined) return { code: "hub_refused", message: `The Hub answered ${status}.` };
-  if (code === "migrate_step_required" && detail !== undefined) return migrateStepRequired(detail);
+  if (code === "migrate_step_required") {
+    return migrateStepRequired(detail ?? "", text(answer.message));
+  }
   if (code === "config_version_lowered" && detail !== undefined) {
     return {
       code,

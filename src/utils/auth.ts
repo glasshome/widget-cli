@@ -4,7 +4,9 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { log, spinner } from "@clack/prompts";
+import { type Clock, systemClock } from "@glasshome/widget-contract/clock";
 import open from "open";
+import { type HubReply, hubFetch } from "./hub-fetch";
 
 interface HubAuth {
   accessToken: string;
@@ -91,22 +93,14 @@ function getStoredAuth(): HubAuth | null {
   return readAuthFile().hub ?? null;
 }
 
+/** The stored hub login's access token while it is for this hub and not about to end; the device tokens `dev` keeps are never read. */
+export function usableHubToken(stored: HubAuth | null, hubUrl: string, now: number): string | null {
+  if (!stored || stored.hubUrl !== hubUrl) return null;
+  return now < stored.expiresAt - 60_000 ? stored.accessToken : null;
+}
+
 export async function getToken(hubUrl: string): Promise<string | null> {
-  // Check host-keyed token first (for connect flow)
-  const host = extractHost(hubUrl);
-  const hostToken = getHostToken(host);
-  if (hostToken) return hostToken;
-
-  // Fall back to hub auth (for publishing)
-  const stored = getStoredAuth();
-  if (!stored) return null;
-  if (stored.hubUrl !== hubUrl) return null;
-
-  if (Date.now() < stored.expiresAt - 60_000) {
-    return stored.accessToken;
-  }
-
-  return renewHubToken(hubUrl);
+  return usableHubToken(getStoredAuth(), hubUrl, Date.now()) ?? (await renewHubToken(hubUrl));
 }
 
 /** Trades the stored refresh token for a new access token; null when there is none or the hub refuses it. */
@@ -115,7 +109,7 @@ export async function renewHubToken(hubUrl: string): Promise<string | null> {
   if (!stored?.refreshToken || stored.hubUrl !== hubUrl) return null;
 
   try {
-    const res = await fetch(`${hubUrl}/api/auth/oauth2/token`, {
+    const res = await hubFetch("renewing the login", `${hubUrl}/api/auth/oauth2/token`, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
@@ -127,7 +121,7 @@ export async function renewHubToken(hubUrl: string): Promise<string | null> {
 
     if (!res.ok) return null;
 
-    const tokenData = (await res.json()) as {
+    const tokenData = JSON.parse(res.text) as {
       access_token: string;
       refresh_token?: string;
       expires_in: number;
@@ -364,7 +358,7 @@ export function authorizeUrl(hub: string, pkce: { challenge: string; state: stri
   return url;
 }
 
-export async function loginToHub(hub: string): Promise<void> {
+export async function loginToHub(hub: string, clock: Clock = systemClock): Promise<void> {
   // Generate PKCE parameters
   const codeVerifier = base64url(randomBytes(32));
   const codeChallenge = base64url(createHash("sha256").update(codeVerifier).digest());
@@ -418,6 +412,17 @@ export async function loginToHub(hub: string): Promise<void> {
       resolve({ code, receivedState });
     });
 
+    server.on("error", (err: NodeJS.ErrnoException) => {
+      clearTimeout(timeout);
+      reject(
+        new Error(
+          err.code === "EADDRINUSE"
+            ? `Port ${REDIRECT_PORT} is in use, so the browser login cannot report back. Close what holds it and run again.`
+            : `The login could not listen on port ${REDIRECT_PORT}: ${err.message}`,
+        ),
+      );
+    });
+
     server.listen(REDIRECT_PORT, REDIRECT_HOST, () => {
       const authUrl = authorizeUrl(hub, { challenge: codeChallenge, state });
 
@@ -439,42 +444,42 @@ export async function loginToHub(hub: string): Promise<void> {
   // Exchange code for tokens
   s.start("Exchanging code for tokens...");
 
-  const tokenRes = await fetch(`${hub}/api/auth/oauth2/token`, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "authorization_code",
-      code,
-      redirect_uri: REDIRECT_URI,
-      code_verifier: codeVerifier,
-      client_id: CLI_CLIENT_ID,
-    }),
-  });
-
-  if (!tokenRes.ok) {
+  let tokenRes: HubReply;
+  let userRes: HubReply;
+  let tokenData: { access_token: string; refresh_token: string; expires_in: number };
+  try {
+    tokenRes = await hubFetch(
+      "exchanging the login code",
+      `${hub}/api/auth/oauth2/token`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "authorization_code",
+          code,
+          redirect_uri: REDIRECT_URI,
+          code_verifier: codeVerifier,
+          client_id: CLI_CLIENT_ID,
+        }),
+      },
+      clock,
+    );
+    if (!tokenRes.ok) throw new Error(`Token exchange failed: ${tokenRes.text}`);
+    tokenData = JSON.parse(tokenRes.text);
+    s.message("Fetching user info...");
+    userRes = await hubFetch(
+      "reading the account",
+      `${hub}/api/auth/oauth2/userinfo`,
+      { headers: { Authorization: `Bearer ${tokenData.access_token}` } },
+      clock,
+    );
+    if (!userRes.ok) throw new Error("Could not fetch user info.");
+  } catch (err) {
     s.stop("Login failed");
-    throw new Error(`Token exchange failed: ${await tokenRes.text()}`);
+    throw err;
   }
 
-  const tokenData = (await tokenRes.json()) as {
-    access_token: string;
-    refresh_token: string;
-    expires_in: number;
-  };
-
-  // Fetch user info for scope
-  s.message("Fetching user info...");
-
-  const userRes = await fetch(`${hub}/api/auth/oauth2/userinfo`, {
-    headers: { Authorization: `Bearer ${tokenData.access_token}` },
-  });
-
-  if (!userRes.ok) {
-    s.stop("Login failed");
-    throw new Error("Could not fetch user info.");
-  }
-
-  const userInfo = (await userRes.json()) as {
+  const userInfo = JSON.parse(userRes.text) as {
     name?: string;
     email?: string;
     sub?: string;

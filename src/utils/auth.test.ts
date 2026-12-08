@@ -5,9 +5,12 @@ import {
   type DevicePollDeps,
   type DevicePollOutcome,
   deviceAuthorize,
+  loginToHub,
   pollDeviceToken,
   renewingCaller,
+  usableHubToken,
 } from "./auth";
+import { createServer } from "node:net";
 
 const API = "http://dash.test";
 
@@ -207,5 +210,37 @@ describe("authorizeUrl max_age", () => {
   test("asks for a browser sign-in no older than a day, since the hub dates the login from it", () => {
     const url = authorizeUrl("https://glasshome.app", { challenge: "c", state: "s" });
     expect(url.searchParams.get("max_age")).toBe("86400");
+  });
+});
+
+describe("usableHubToken", () => {
+  const stored = {
+    accessToken: "a",
+    refreshToken: "r",
+    expiresAt: 1_000_000,
+    hubUrl: "https://glasshome.app",
+    scope: "ada",
+  };
+
+  test("a token for a different Hub is refused", () => {
+    expect(usableHubToken(stored, "https://other.example", 0)).toBeNull();
+  });
+
+  test("the token for this Hub is used until a minute before it ends", () => {
+    expect(usableHubToken(stored, "https://glasshome.app", 900_000)).toBe("a");
+    expect(usableHubToken(stored, "https://glasshome.app", 950_000)).toBeNull();
+    expect(usableHubToken(null, "https://glasshome.app", 0)).toBeNull();
+  });
+});
+
+describe("loginToHub", () => {
+  test("a callback port that is in use refuses with a plain message", async () => {
+    const holder = createServer();
+    await new Promise<void>((resolve) => holder.listen(9274, "127.0.0.1", resolve));
+    try {
+      await expect(loginToHub("https://glasshome.app")).rejects.toThrow("Port 9274 is in use");
+    } finally {
+      await new Promise((resolve) => holder.close(resolve));
+    }
   });
 });
