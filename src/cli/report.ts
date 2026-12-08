@@ -38,7 +38,7 @@ export function formatRefusal(refusal: CliRefusal): string {
 
 export function exitCode(result: CommandResult): 0 | 1 | 2 {
   if (result.refusal || result.items.some((item) => item.status === "error")) return 1;
-  return result.items.length > 0 ? 2 : 0;
+  return result.items.some((item) => item.status === "check" || item.status === "fix") ? 2 : 0;
 }
 
 export function printResult(result: CommandResult): void {

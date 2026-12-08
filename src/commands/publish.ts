@@ -7,7 +7,7 @@ import { runBuild } from "../build/run-build";
 import { exitCode, printResult } from "../cli/report";
 import { getHubUrl, getToken, renewHubToken, renewingCaller } from "../utils/auth";
 import { confirmPublish, fetchScopes, requestPublish, uploadToR2 } from "../utils/hub-api";
-import { lintAndReport } from "../utils/lint-source";
+import { lintSource } from "../utils/lint-source";
 import { cancelled } from "../utils/prompt";
 import {
   discoverWidgets,
@@ -200,7 +200,7 @@ export async function runPublish(
     if (exitCode(result) === 1) process.exit(1);
   };
   await build("Building widget...");
-  lintAndReport(cwd, [widgetName]);
+  printResult({ items: lintSource(cwd, [widgetName]) });
 
   const builtFloor = readManifest(cwd, widgetName).sdkVersion;
   const floor = await settleSdkFloor(cwd, widgetName, hubUrl, {

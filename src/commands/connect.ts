@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { log, note, spinner } from "@clack/prompts";
 import color from "picocolors";
 import { buildWidgets, createIntrospectSession } from "../build/vite";
-import { finish } from "../cli/report";
+import { finish, printResult } from "../cli/report";
 import { bundleUrlSlug, widgetDistPaths } from "../build/vite/dist-layout";
 import { trpcMutate, trpcQuery } from "../utils/api";
 import {
@@ -17,7 +17,7 @@ import {
   storeHostToken,
 } from "../utils/auth";
 import { builtLocaleFiles, emitCatalogs } from "../utils/catalogs";
-import { lintAndReport } from "../utils/lint-source";
+import { lintSource } from "../utils/lint-source";
 import { discoverWidgets, readRegistry } from "../utils/manifest";
 import { withQuietStdout } from "../utils/quiet";
 import { projectSdkRefusal } from "../utils/widget-build";
@@ -408,7 +408,7 @@ export async function runConnect(
   if (refusal) finish({ refusal, items: [] }, {});
   const buildOpts: BuildOpts = { srcDir: "src", outDir: "dist" };
   await buildOrExit(cwd, buildOpts, s);
-  lintAndReport(cwd);
+  printResult({ items: lintSource(cwd) });
 
   if (!existsSync(resolve(distDir, "registry.json"))) {
     log.error("dist/registry.json not found after build. Check your vite.config.ts.");

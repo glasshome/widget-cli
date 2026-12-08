@@ -5,6 +5,7 @@ const DOCS = "https://glasshome.app/md/widgets/widget-cli";
 interface BuildRule {
   status: ItemStatus;
   message: string;
+  fix?: string;
   doc: string;
 }
 
@@ -40,6 +41,46 @@ const RULES = {
     status: "error",
     message: "The widget's name is blank, holds control characters or mixes scripts.",
   },
+  "LINT-zod-import": {
+    status: "warn",
+    message: "zod bundled into a widget adds about 290 KB to every realm it loads in.",
+    fix: "Use field.* for settings and an accept function for useWidget().state.",
+  },
+  "LINT-raw-storage": {
+    status: "warn",
+    message:
+      "localStorage and sessionStorage are in memory and empty after every reload; keep what must last with useWidgetState (widget-sdk 1.28.0 and later).",
+  },
+  "LINT-icon-import": {
+    status: "warn",
+    message: "iconify-icon is deprecated and leaves the host with SDK 1.",
+    fix: 'Use <Icon icon="prefix:name" /> from "@glasshome/widget-sdk".',
+  },
+  "LINT-ui-import": {
+    status: "warn",
+    message: "A direct @glasshome/ui import drifts ungated across Hub auto-updates.",
+    fix: 'Import the same export from "@glasshome/widget-sdk".',
+  },
+  "LINT-locale-string": {
+    status: "warn",
+    message: "toLocaleString() and toLocaleUpperCase() with no locale use the browser's language.",
+    fix: "Format through useTranslation().formatNumber.",
+  },
+  "LINT-locale-intl": {
+    status: "warn",
+    message: "An Intl formatter with no locale uses the browser's language.",
+    fix: "Format through useTranslation().formatNumber or formatDate.",
+  },
+  "LINT-locale-compare": {
+    status: "warn",
+    message: "localeCompare() with no locale sorts in the browser's language.",
+    fix: "Pass the member's locale from useTranslation().",
+  },
+  "LINT-format-parse": {
+    status: "warn",
+    message: "A formatted number is text for people and loses its value as data.",
+    fix: "Keep the raw value and send that to the service call.",
+  },
 } as const satisfies Record<string, Omit<BuildRule, "doc">>;
 
 export type BuildRuleId = keyof typeof RULES;
@@ -53,7 +94,7 @@ export const BUILD_RULES = Object.fromEntries(
 export function finding(
   rule: BuildRuleId,
   place: { file: string; line?: number },
-  message: string,
+  message: string = BUILD_RULES[rule].message,
 ): ReportItem {
   return {
     status: BUILD_RULES[rule].status,
@@ -61,6 +102,7 @@ export function finding(
     ...(place.line !== undefined && { line: place.line }),
     rule,
     message,
+    ...(BUILD_RULES[rule].fix !== undefined && { fix: BUILD_RULES[rule].fix }),
     doc: BUILD_RULES[rule].doc,
   };
 }

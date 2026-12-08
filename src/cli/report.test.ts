@@ -37,11 +37,27 @@ describe("report lines", () => {
 });
 
 describe("exit status", () => {
-  test("0 done, 2 done with listed items, 1 refused or failed", () => {
+  test("0 done, 2 a person must act on a check or fix item, 1 refused or failed", () => {
     expect(exitCode({ items: [] })).toBe(0);
-    expect(exitCode({ items: [{ ...item, status: "warn" }] })).toBe(2);
+    expect(exitCode({ items: [{ ...item, status: "check" }] })).toBe(2);
+    expect(exitCode({ items: [{ ...item, status: "fix" }] })).toBe(2);
     expect(exitCode({ items: [{ ...item, status: "error" }] })).toBe(1);
     expect(exitCode({ refusal: { code: "not_a_project", message: "x" }, items: [] })).toBe(1);
+  });
+
+  test("a warning is listed and exits 0", () => {
+    expect(exitCode({ items: [{ ...item, status: "warn" }] })).toBe(0);
+  });
+
+  test("an error outranks a check item", () => {
+    expect(
+      exitCode({
+        items: [
+          { ...item, status: "check" },
+          { ...item, status: "error" },
+        ],
+      }),
+    ).toBe(1);
   });
 });
 

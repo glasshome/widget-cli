@@ -5,7 +5,7 @@ import { intro, log, outro } from "@clack/prompts";
 import { CLI_BIN } from "../src/cli/names";
 import { findProject } from "../src/cli/project";
 import { finish } from "../src/cli/report";
-import { lintAndReport } from "../src/utils/lint-source";
+import { lintSource } from "../src/utils/lint-source";
 import { notifyCliUpdate, notifySdkUpdate } from "../src/utils/version";
 
 function resolveWidgetDir(): string {
@@ -154,11 +154,9 @@ switch (effectiveCommand) {
     if (!json) await notifySdkUpdate(widgetDir);
     const { builtLine, runBuild } = await import("../src/build/run-build");
     const result = await runBuild(widgetDir, { only: args.length > 0 ? args : undefined });
-    if (!json) {
-      for (const widget of result.widgets) console.log(builtLine(widget));
-      if (!result.refusal) lintAndReport(widgetDir, args.length > 0 ? args : undefined);
-    }
-    finish(result, { json });
+    if (!json) for (const widget of result.widgets) console.log(builtLine(widget));
+    const lint = result.refusal ? [] : lintSource(widgetDir, args.length > 0 ? args : undefined);
+    finish({ ...result, items: [...result.items, ...lint] }, { json });
     break;
   }
 
