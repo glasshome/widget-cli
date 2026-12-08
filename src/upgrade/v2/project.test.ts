@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fixtureRun } from "../../../test-fixtures/run-copy";
 import { type RuleId } from "../rules";
@@ -62,5 +62,34 @@ test("P-scripts drops exactly the template scripts and renames them in workflows
   });
   expect(read(dir, ".github/workflows/ci.yml")).toBe(
     "steps:\n  - run: bun widget build\n  - run: bun run test\n",
+  );
+});
+
+test("P-vite deletes the template config", async () => {
+  const template = `import { defineConfig } from "vite";
+import solid from "vite-plugin-solid";
+import { glasshomeWidgets } from "@glasshome/widget-sdk/vite";
+
+export default defineConfig({
+  // delegateEvents: false — widgets render inside closed shadow roots where Solid's
+  // document-level event delegation never sees the target, so onClick/onInput handlers
+  // silently do nothing once published. Direct listeners work everywhere.
+  plugins: [solid({ solid: { delegateEvents: false } }), ...glasshomeWidgets()],
+});
+`;
+  const dir = project({ "vite.config.ts": template });
+  const run = await runRules(dir, only("P-vite"));
+  expect(existsSync(join(dir, "vite.config.ts"))).toBe(false);
+  expect(run.hits.map((hit) => hit.status)).toEqual(["done"]);
+});
+
+test("P-tsconfig changes only the value in a customised file", async () => {
+  const dir = project({
+    "tsconfig.json":
+      '{\n  // keep\n  "compilerOptions": { "jsxImportSource": "solid-js", "types": ["a"] }\n}\n',
+  });
+  await runRules(dir, only("P-tsconfig"));
+  expect(read(dir, "tsconfig.json")).toBe(
+    '{\n  // keep\n  "compilerOptions": { "jsxImportSource": "@solidjs/web", "types": ["a"] }\n}\n',
   );
 });

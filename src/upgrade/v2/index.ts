@@ -1,5 +1,6 @@
 import type { RuleId } from "../rules";
 import type { RuleImpl } from "./engine";
+import { tsconfigRule, viteRule, vitestRule } from "./config-files";
 import {
   packageDeps,
   packageScriptsRule,
@@ -10,6 +11,9 @@ import {
 import { sdkConfig } from "./sdk-config";
 
 export const RULE_IMPLS = {
+  "P-tsconfig": tsconfigRule,
+  "P-vite": viteRule,
+  "P-vitest": vitestRule,
   "P-pkg": packageTools,
   "P-deps": packageDeps,
   "P-deps-solid1": packageSolid1,

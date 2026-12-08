@@ -48,10 +48,10 @@ const WORKFLOW_SCRIPT_TARGET: Readonly<Record<string, string>> = {
 const INVOKE = /(glasshome-widget|bun widget|bun [^\s&|;]*cli\.ts)\s+([a-z][\w-]*)([^&|;\n]*)/g;
 const SOURCE_EXT = /\.(?:[cm]?[jt]sx?)$/;
 
-const isRecord = (value: unknown): value is Json =>
+export const isRecord = (value: unknown): value is Json =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-function plainHit(
+export function plainHit(
   rule: RuleId,
   file: string,
   line: number,
@@ -61,7 +61,7 @@ function plainHit(
   return { rule, file, line, status, ...(message === undefined ? {} : { message }) };
 }
 
-function lineOf(text: string, needle: string, from = 0): number {
+export function lineOf(text: string, needle: string, from = 0): number {
   const at = text.indexOf(needle, from);
   return at < 0 ? 1 : text.slice(0, at).split("\n").length;
 }

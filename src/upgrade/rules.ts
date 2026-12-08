@@ -34,6 +34,54 @@ const NONE = [] as const;
 
 const P_RULES = [
   {
+    id: "P-tsconfig",
+    kind: "mech",
+    family: "P",
+    title: "`tsconfig.json` extends the SDK",
+    before: "template tsconfig, jsxImportSource solid-js",
+    after: "extends the SDK base, jsxImportSource @solidjs/web",
+    why: "",
+    example: {
+      lang: "json",
+      before:
+        '{ "compilerOptions": { "jsx": "preserve", "jsxImportSource": "solid-js" }, "include": ["src"] }',
+      after: '{ "extends": "@glasshome/widget-sdk/tsconfig", "include": ["src"] }',
+    },
+    names: NONE,
+  },
+  {
+    id: "P-vite",
+    kind: "check",
+    family: "P",
+    title: "`vite.config.ts` is yours alone",
+    before: "template vite.config.ts, or one with glasshomeWidgets",
+    after: "deleted, or glasshomeWidgets dropped and the Solid 2 plugin",
+    why: "bun widget build never reads vite.config.ts; keep it only for your own tooling.",
+    example: {
+      lang: "ts",
+      before:
+        'import solid from "vite-plugin-solid";\nexport default defineConfig({ plugins: [solid(), glasshomeWidgets()], server: { port: 4000 } });',
+      after:
+        'import solid from "@solidjs/vite-plugin";\nexport default defineConfig({ plugins: [solid({ dev: false, refresh: false })], server: { port: 4000 } });',
+    },
+    names: [{ module: "vite-plugin-solid", names: "*" }],
+  },
+  {
+    id: "P-vitest",
+    kind: "mech",
+    family: "P",
+    title: "Vitest uses the Solid 2 plugin",
+    before: "vite-plugin-solid in vitest.config.ts",
+    after: "@solidjs/vite-plugin, dedupe lists the Solid 2 packages",
+    why: "",
+    example: {
+      lang: "ts",
+      before: 'import solid from "vite-plugin-solid";',
+      after: 'import solid from "@solidjs/vite-plugin";',
+    },
+    names: [{ module: "vite-plugin-solid", names: "*" }],
+  },
+  {
     id: "P-pkg",
     kind: "mech",
     family: "P",
