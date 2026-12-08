@@ -1,0 +1,9 @@
+import { useDaylight } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const sky = useDaylight();
+  const night = () => sky().phase === "night";
+  const day = () => sky().phase !== "night";
+  const sun = () => sky().elevation;
+  return <b>{String(night())}{String(day())}{sun()}</b>;
+}

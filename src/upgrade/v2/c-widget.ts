@@ -1,47 +1,9 @@
-import { type CallExpression, Node, type SourceFile, SyntaxKind } from "ts-morph";
-import type { RuleId } from "../rules";
+import { Node, type SourceFile, SyntaxKind } from "ts-morph";
 import type { RuleImpl } from "./engine";
 import { Hoister, importedCalls, localsOf, scopeFunction, SDK, WIDGET } from "./sdk-kit";
-import { lineRange, wrapped } from "./sdk-syntax";
+import { callRule, lineRange, wrapped } from "./sdk-syntax";
 import { type Edit, type Plan, rewriteFile } from "./solid-edit";
 import { CORE, ruleWhy } from "./solid-kit";
-
-interface Replace {
-  rule: RuleId;
-  hook: string;
-  accept?: (call: CallExpression) => boolean;
-  text(call: CallExpression, widget: string): Edit;
-  held?: boolean;
-}
-
-function widgetCalls(spec: Replace): RuleImpl {
-  return {
-    source(file, ctx) {
-      return rewriteFile(ctx, file, spec.rule, (_file, imports) => {
-        const plan: Plan = { edits: [], held: [] };
-        const hoister = new Hoister(file, imports);
-        for (const call of importedCalls(file, [SDK], spec.hook)) {
-          if (spec.accept && !spec.accept(call)) continue;
-          const bound = hoister.bind(call, WIDGET);
-          if (bound !== undefined) plan.edits.push(spec.text(call, bound));
-          else if (spec.held && !scopeFunction(call)) {
-            plan.held.push({ start: call.getStart(), status: "fix", message: ruleWhy(spec.rule) });
-          }
-        }
-        plan.edits.push(...hoister.edits());
-        if (plan.edits.length) imports.prune([SDK], spec.hook);
-        return plan;
-      });
-    },
-  };
-}
-
-const swap = (call: CallExpression, text: string): Edit => ({
-  start: call.getStart(),
-  end: call.getEnd(),
-  text,
-  status: "done",
-});
 
 export const useWidgetContext: RuleImpl = {
   source(file, ctx) {
@@ -64,38 +26,34 @@ export const useWidgetContext: RuleImpl = {
   },
 };
 
-export const useWidgetDimensions = widgetCalls({
+export const useWidgetDimensions = callRule({
   rule: "C-use-widget-dimensions",
   hook: "useWidgetDimensions",
-  text: (call, widget) => swap(call, `${widget}.size`),
+  door: WIDGET,
+  text: (_call, widget) => `${widget}.size`,
 });
 
-export const useReducedMotion = widgetCalls({
+export const useReducedMotion = callRule({
   rule: "C-use-widget-reduced-motion",
   hook: "useReducedMotion",
-  text: (call, widget) => swap(call, `${widget}.reducedMotion`),
+  door: WIDGET,
+  text: (_call, widget) => `${widget}.reducedMotion`,
 });
 
-export const isDarkRule = widgetCalls({
+export const isDarkRule = callRule({
   rule: "C-use-widget-is-dark",
   hook: "isDark",
+  door: WIDGET,
   held: true,
-  text: (call, widget) => swap(call, wrapped(call, `${widget}.colorScheme() === "dark"`)),
+  text: (call, widget) => wrapped(call, `${widget}.colorScheme() === "dark"`),
 });
 
-export const assetRule = widgetCalls({
+export const assetRule = callRule({
   rule: "C-use-widget-asset",
   hook: "asset",
+  door: WIDGET,
   held: true,
-  text(call, widget) {
-    const callee = call.getExpression();
-    return {
-      start: callee.getStart(),
-      end: callee.getEnd(),
-      text: `${widget}.asset`,
-      status: "done",
-    };
-  },
+  callee: (widget) => `${widget}.asset`,
 });
 
 function rootName(expr: Node): string | undefined {
@@ -110,23 +68,16 @@ function rootName(expr: Node): string | undefined {
   return Node.isIdentifier(cur) ? cur.getText() : undefined;
 }
 
-export const useWidgetState = widgetCalls({
+export const useWidgetState = callRule({
   rule: "C-use-widget-state",
   hook: "useWidgetState",
+  door: WIDGET,
   accept(call) {
     const schema = call.getArguments()[1];
     const zeds = localsOf(call.getSourceFile(), [SDK], "z");
     return call.getArguments().length >= 2 && !(schema && zeds.includes(rootName(schema) ?? ""));
   },
-  text(call, widget) {
-    const callee = call.getExpression();
-    return {
-      start: callee.getStart(),
-      end: callee.getEnd(),
-      text: `${widget}.state`,
-      status: "done",
-    };
-  },
+  callee: (widget) => `${widget}.state`,
 });
 
 function signalPattern(file: SourceFile, name: string) {

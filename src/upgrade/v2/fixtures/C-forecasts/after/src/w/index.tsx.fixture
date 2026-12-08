@@ -1,0 +1,7 @@
+import { getForecasts, useForecast } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const load = async () => await getForecasts(props.id, ["daily"]);
+  const forecast = useForecast(props.id);
+  return <b onClick={load}>{String(forecast())}</b>;
+}

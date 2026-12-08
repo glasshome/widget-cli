@@ -1,4 +1,5 @@
 import {
+  type CallExpression,
   type Identifier,
   type ImportSpecifier,
   Node,
@@ -7,9 +8,19 @@ import {
   SyntaxKind,
 } from "ts-morph";
 import type { RuleId } from "../rules";
-import type { RuleContext, RuleHit } from "./engine";
-import { boundToImport, importedCalls, isReference, localsOf, SDK } from "./sdk-kit";
+import type { RuleContext, RuleHit, RuleImpl } from "./engine";
+import {
+  boundToImport,
+  type Hoist,
+  Hoister,
+  importedCalls,
+  isReference,
+  localsOf,
+  scopeFunction,
+  SDK,
+} from "./sdk-kit";
 import { type Plan, rewriteFile } from "./solid-edit";
+import { ruleWhy } from "./solid-kit";
 
 export function importedReads(
   file: SourceFile,
@@ -178,4 +189,66 @@ export function removeSpecifier(spec: ImportSpecifier): { start: number; end: nu
   return prev
     ? { start: prev.getEnd(), end: spec.getEnd() }
     : { start: spec.getStart(), end: spec.getEnd() };
+}
+
+interface CallSpec {
+  rule: RuleId;
+  hook: string;
+  modules?: readonly string[];
+  door?: Hoist;
+  accept?(call: CallExpression): boolean;
+  text?(call: CallExpression, bound: string): string;
+  callee?(bound: string): string;
+  rename?: string;
+  held?: boolean;
+}
+
+export function callRule(spec: CallSpec): RuleImpl {
+  const modules = spec.modules ?? [SDK];
+  return {
+    source(file, ctx) {
+      return rewriteFile(ctx, file, spec.rule, (_file, imports) => {
+        const plan: Plan = { edits: [], held: [] };
+        const hoister = new Hoister(file, imports);
+        for (const call of importedCalls(file, modules, spec.hook)) {
+          if (spec.accept && !spec.accept(call)) continue;
+          const node = call.getExpression();
+          const bound = spec.door ? hoister.bind(call, spec.door) : undefined;
+          const renamed = spec.rename ? imports.local(spec.rename, [SDK], SDK) : undefined;
+          if (spec.door && bound === undefined) {
+            if (spec.held && !scopeFunction(call)) {
+              plan.held.push({
+                start: call.getStart(),
+                status: "fix",
+                message: ruleWhy(spec.rule),
+              });
+            }
+            continue;
+          }
+          if (spec.rename && renamed === undefined) continue;
+          const swap = { status: "done" as const };
+          if (spec.text && bound !== undefined) {
+            plan.edits.push({
+              start: call.getStart(),
+              end: call.getEnd(),
+              text: spec.text(call, bound),
+              ...swap,
+            });
+          } else if (spec.callee && bound !== undefined) {
+            plan.edits.push({
+              start: node.getStart(),
+              end: node.getEnd(),
+              text: spec.callee(bound),
+              ...swap,
+            });
+          } else if (renamed !== undefined) {
+            plan.edits.push({ start: node.getStart(), end: node.getEnd(), text: renamed, ...swap });
+          }
+        }
+        plan.edits.push(...hoister.edits());
+        if (plan.edits.length) imports.prune(modules, spec.hook);
+        return plan;
+      });
+    },
+  };
 }

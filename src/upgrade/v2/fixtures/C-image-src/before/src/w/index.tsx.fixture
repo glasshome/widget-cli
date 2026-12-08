@@ -1,0 +1,9 @@
+import { imageSrc, imageUrl, imagePreset, presetValue } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const a = imageUrl(props.config.image);
+  const b = presetValue("dusk");
+  const c = imageSrc(props.v, props.presets);
+  const d = imagePreset(props.v);
+  return <b>{a}{b}{c}{d}</b>;
+}

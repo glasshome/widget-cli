@@ -1,0 +1,10 @@
+import { useHassConfig } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const zone = () => useHassConfig()()?.time_zone;
+  const units = () => useHassConfig()()?.unit_system;
+  const version = () => useHassConfig()()?.version;
+  const lang = () => useHassConfig()()?.language;
+  const name = () => useHassConfig()().location_name;
+  return <b>{zone()}{String(units())}{version()}{lang()}{name()}</b>;
+}

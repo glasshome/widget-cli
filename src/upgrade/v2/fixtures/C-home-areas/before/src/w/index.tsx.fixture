@@ -1,0 +1,7 @@
+import { state } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const rooms = () => Object.values(state.areas);
+  const one = () => state.areas[props.config.area];
+  return <b>{rooms().length}{one()?.name}</b>;
+}

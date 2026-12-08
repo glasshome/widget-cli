@@ -13,6 +13,7 @@ import { importedAs } from "./ast";
 import type { Edit, ImportPlan } from "./solid-edit";
 
 export const SDK = "@glasshome/widget-sdk";
+const HASS = "@glasshome/widget-sdk/hass";
 export const SYNC = "@glasshome/sync-layer";
 export const SYNC_SOLID = "@glasshome/sync-layer/solid";
 export const DATA_MODULES: readonly string[] = [SDK, SYNC, SYNC_SOLID];
@@ -94,7 +95,7 @@ export function importedCalls(
   });
 }
 
-interface Hoist {
+export interface Hoist {
   key: string;
   beforeSite?: boolean;
   name: string;
@@ -154,10 +155,40 @@ function destructureHoist(hook: { name: string; module: string }, name: string):
 }
 
 export const WIDGET: Hoist = hookHoist({ name: "useWidget", module: SDK }, "widget");
+export const HOME: Hoist = hookHoist({ name: "useHome", module: SDK }, "home");
+export const HASS_DOOR: Hoist = hookHoist({ name: "useHass", module: HASS }, "hass");
 export const translation = (name: string): Hoist =>
   destructureHoist({ name: "useTranslation", module: SDK }, name);
 
 const compact = (text: string) => text.replace(/\s+/g, "");
+
+export function viewsHoist(kind: string): Hoist {
+  const init = `useEntities({kind:"${kind}"})`;
+  return {
+    key: `views.${kind}`,
+    name: `${kind}Views`,
+    hook: { name: "useEntities", module: SDK },
+    statement: (bound, local) => `const ${bound} = ${local}({ kind: "${kind}" });`,
+    find: (_file, body, hooks) => {
+      if (!Node.isBlock(body)) return undefined;
+      for (const decl of body
+        .getStatements()
+        .filter(Node.isVariableStatement)
+        .flatMap((s) => s.getDeclarations())) {
+        const text = compact(decl.getInitializer()?.getText() ?? "");
+        const hook = hooks.find((h) => text.startsWith(`${h}(`));
+        if (
+          hook &&
+          text.replace(hook, "useEntities") === init &&
+          Node.isIdentifier(decl.getNameNode())
+        ) {
+          return decl.getName();
+        }
+      }
+      return undefined;
+    },
+  };
+}
 
 export function entityHoist(target: string): Hoist {
   const init = `useEntity(()=>${compact(target)})`;

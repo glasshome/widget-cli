@@ -1,0 +1,5 @@
+import { imageSrc } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  return <img src={imageSrc(props.config.image)} />;
+}

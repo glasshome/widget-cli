@@ -43,6 +43,23 @@ import {
   useWidgetDimensions,
   useWidgetState,
 } from "./c-widget";
+import {
+  entityTarget,
+  forecastsRule,
+  hassUnitsRule,
+  historyRule,
+  mediaUrl,
+  storeRule,
+  temperatureUnit,
+} from "./c-data";
+import {
+  byKindRule,
+  callServiceRule,
+  configKeys,
+  daylightFields,
+  imageSrcRule,
+} from "./c-data-reads";
+import { homeArea, homeAreas, homeConnection, homeDaylight, homeZonedTime } from "./c-home";
 import { sdkConfig } from "./sdk-config";
 import {
   sdkCamera,
@@ -183,6 +200,23 @@ export const RULE_IMPLS = {
   "C-camera-stream-path": cameraStreamPath,
   "C-camera": cameraRule,
   "C-developer": developerRule,
+  "C-home-areas": homeAreas,
+  "C-home-area": homeArea,
+  "C-home-connection": homeConnection,
+  "C-home-daylight": homeDaylight,
+  "C-home-zoned-time": homeZonedTime,
+  "C-store": storeRule,
+  "C-history": historyRule,
+  "C-forecasts": forecastsRule,
+  "C-entity-target": entityTarget,
+  "C-hass-units": hassUnitsRule,
+  "C-hass-config-keys": configKeys,
+  "C-media-url": mediaUrl,
+  "C-image-src": imageSrcRule,
+  "C-temperature-unit": temperatureUnit,
+  "C-entity-field-by-kind": byKindRule,
+  "C-daylight-fields": daylightFields,
+  "C-call-service": callServiceRule,
   "C-use-widget-context": useWidgetContext,
   "C-use-widget-dimensions": useWidgetDimensions,
   "C-use-widget-intersection": useIntersection,

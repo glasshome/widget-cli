@@ -1,0 +1,8 @@
+import { useHome } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const home = useHome();
+  const currency = () => home().currency;
+  const units = () => home().units;
+  return <b>{currency()}{String(units())}</b>;
+}
