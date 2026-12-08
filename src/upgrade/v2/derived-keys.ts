@@ -31,7 +31,9 @@ function readJson(ctx: RuleContext, path: string): Catalog | undefined {
 
 function localesOf(ctx: RuleContext, widget: string): string[] {
   const glob = new Bun.Glob(`src/${widget}/locales/*.json`);
-  return [...glob.scanSync({ cwd: ctx.root })].sort();
+  return [...glob.scanSync({ cwd: ctx.root })]
+    .filter((path) => /\/[a-z]{2}(?:-[A-Za-z]+)?(?:\.hash|\.pins)?\.json$/.test(path))
+    .sort();
 }
 
 function sharedCatalogs(ctx: RuleContext): SharedCatalog[] {
@@ -63,6 +65,7 @@ function literalsOf(file: SourceFile, text: string): Node[] {
 interface KeyPlan {
   rename: Map<string, string>;
   pinned: Set<string>;
+  all: Set<string>;
 }
 
 const plans = new WeakMap<RuleContext, Map<string, KeyPlan>>();
@@ -79,7 +82,10 @@ function planFor(file: SourceFile, ctx: RuleContext, widget: string): KeyPlan | 
   const wanted = Object.keys(own).filter(
     (key) => key.startsWith(prefix) && key.length > prefix.length,
   );
-  const sources = file.getProject().getSourceFiles();
+  const sources = file
+    .getProject()
+    .getSourceFiles()
+    .filter((source) => /\.tsx?$/.test(source.getFilePath()) && !source.isDeclarationFile());
   for (const key of wanted) {
     for (const source of sources) {
       const inside = source.getFilePath().startsWith(`${ctx.root}/src/${widget}/`);
@@ -121,7 +127,7 @@ function planFor(file: SourceFile, ctx: RuleContext, widget: string): KeyPlan | 
       ctx.write(path, `${JSON.stringify(next, null, 2)}\n`);
     }
   }
-  const made = { rename, pinned };
+  const made = { rename, pinned, all: new Set(wanted) };
   cached.set(widget, made);
   return made;
 }
@@ -161,6 +167,20 @@ export const bareKeys: RuleImpl = {
         ) {
           plan.held.push({
             start: key.getStart(),
+            status: "fix",
+            message: TEMPLATE.replace("{w}", widget),
+          });
+        }
+      }
+      for (const lit of file.getDescendantsOfKind(SyntaxKind.StringLiteral)) {
+        const text = lit.getLiteralText();
+        const call = lit.getParent();
+        const own = Node.isCallExpression(call) && isTCall(call) && call.getArguments()[0] === lit;
+        if (!text.startsWith(prefix) || own || keys.rename.has(text) || keys.pinned.has(text))
+          continue;
+        if (!keys.all.has(text)) {
+          plan.held.push({
+            start: lit.getStart(),
             status: "fix",
             message: TEMPLATE.replace("{w}", widget),
           });

@@ -12,6 +12,7 @@ function Porch(props) {
       <p>{t(`porch.${mode()}`)}</p>
       <p>{t("common.on")}</p>
       <p>{t(PINNED)}</p>
+      <p>{t("porch." + mode())}</p>
     </div>
   );
 }
