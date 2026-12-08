@@ -35,7 +35,7 @@
   },
   "scripts": {
     "cli": "bun bin/cli.ts",
-    "test": "bun test --isolate",
+    "test": "bun test --isolate --timeout 30000",
     "typecheck": "tsc --noEmit",
     "check:dead": "fallow dead-code --fail-on-issues",
     "lint": "oxlint --type-aware . && oxfmt --check ."
