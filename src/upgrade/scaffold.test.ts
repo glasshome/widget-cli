@@ -39,15 +39,12 @@ const typeErrors = (items: readonly ReportItem[]): string[] =>
     .map((item) => `${item.file}:${item.line} ${item.message.split(":")[0]}`);
 
 const OPEN_GAPS = [
-  "src/hello/index.tsx:7 TS2305",
-  "src/hello/index.tsx:9 TS2305",
-  "src/hello/index.tsx:13 TS2339",
-  "src/hello/index.tsx:31 TS2322",
-  "src/hello/index.tsx:43 TS2339",
-  "src/hello/index.tsx:44 TS2339",
-  "src/hello/index.tsx:47 TS2339",
-  "src/hello/index.tsx:81 TS2322",
+  "src/hello/index.tsx:11 TS2339",
+  "src/hello/index.tsx:27 TS2322",
+  "src/hello/index.tsx:42 TS2339",
+  "src/hello/index.tsx:71 TS2322",
 ];
+const OPEN_ERRORS = 5;
 
 for (const name of ["scaffold-0x", "scaffold-0.15"]) {
   test(`${name} upgrades to the SDK 2 scaffold and stays there`, async () => {
@@ -55,7 +52,7 @@ for (const name of ["scaffold-0x", "scaffold-0.15"]) {
     const { description } = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
     const first = await runUpgrade(dir, { to: TO }, DEPS);
     expect(typeErrors(first.items)).toEqual(OPEN_GAPS);
-    expect(first.build).toEqual({ ok: false, errors: OPEN_GAPS.length, widgets: 1 });
+    expect(first.build).toEqual({ ok: false, errors: OPEN_ERRORS, widgets: 1 });
     const want = renderScaffold({ name: "hello", description });
     const sdkPin = `"@glasshome/widget-sdk": "${SCAFFOLD_PINS["@glasshome/widget-sdk"]}"`;
     want["package.json"] = (want["package.json"] ?? "").replace(

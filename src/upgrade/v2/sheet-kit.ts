@@ -61,6 +61,7 @@ export function classifyDialog(
   dialog: JsxTag,
   hooks: readonly DialogHook[],
   headName: string | undefined,
+  widgetName?: string,
 ): Classified {
   if (Node.isJsxElement(dialog)) return { ok: false, reason: "other" };
   const moved: string[] = [];
@@ -89,8 +90,13 @@ export function classifyDialog(
       moved.push(init ? `debug=${init.getText()}` : "debug");
     } else if (name === "title") {
       const value = attrValue(attr);
-      if (headName !== undefined && value?.getText() === headName) dead.push(attr);
-      else return { ok: false, reason: "tabs" };
+      const literal = Node.isStringLiteral(value) ? value.getLiteralText() : undefined;
+      if (
+        (headName !== undefined && value?.getText() === headName) ||
+        (widgetName !== undefined && literal === widgetName)
+      ) {
+        dead.push(attr);
+      } else return { ok: false, reason: "tabs" };
     } else if (TABS.has(name)) return { ok: false, reason: "tabs" };
     else return { ok: false, reason: "other" };
   }

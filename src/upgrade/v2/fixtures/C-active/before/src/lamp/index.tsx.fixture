@@ -1,0 +1,25 @@
+import { defineWidget, field, isEntityActive, useEntity, Widget } from "@glasshome/widget-sdk";
+
+const settings = { entity: field.entity("light") };
+
+function Lamp(props) {
+  const light = useEntity(() => props.config.entity);
+  return (
+    <>
+      <Widget.Head active={isEntityActive(light())} />
+      <Widget active={isEntityActive(light())}>
+        <Widget.Head />
+      </Widget>
+      <Widget active={other()}>
+        <Widget.Head />
+      </Widget>
+      <Widget.Head active={other()} />
+      <Widget active={other()}>
+        <Widget.Head />
+        <Widget.Head />
+      </Widget>
+    </>
+  );
+}
+
+export default defineWidget({ manifest, settings, component: Lamp });

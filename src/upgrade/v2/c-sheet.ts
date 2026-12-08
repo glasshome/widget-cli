@@ -1,6 +1,6 @@
 import { type JsxFragment, Node, type SourceFile, SyntaxKind } from "ts-morph";
 import { dialogTags, emptyPlan } from "./dialog-kit";
-import type { RuleImpl } from "./engine";
+import type { RuleContext, RuleImpl } from "./engine";
 import { attrNamed, type JsxTag, openingOf, propertyKey, tagText } from "./jsx-tools";
 import { importedCalls, scopeFunction, SDK } from "./sdk-kit";
 import { removeProperty } from "./sdk-syntax";
@@ -28,6 +28,7 @@ import {
   sheetAbsentShape,
   unwrapParens,
   widgetComponents,
+  widgetNameOf,
   widgetTags,
 } from "./widget-kit";
 
@@ -111,7 +112,7 @@ export const widgetWrap: RuleImpl = {
           plan.held.push({ start: fn.getStart(), status: "fix", message: NO_WRAP });
           continue;
         }
-        plan.held.push(...wrapOne(file, fn, expr, imports, plan, why));
+        plan.held.push(...wrapOne(ctx, file, fn, expr, imports, plan, why));
       }
       return plan;
     });
@@ -119,6 +120,7 @@ export const widgetWrap: RuleImpl = {
 };
 
 function wrapOne(
+  ctx: RuleContext,
   file: SourceFile,
   fn: ComponentFn,
   expr: Node,
@@ -151,7 +153,7 @@ function wrapOne(
   let dead: Node[] = [];
   let openers = new Set<string>();
   if (dialog) {
-    const result = classifyDialog(dialog, hooks, undefined);
+    const result = classifyDialog(dialog, hooks, undefined, widgetNameOf(ctx, file));
     if (!result.ok) return unsafe();
     moved = result.moved;
     dead = result.dead;
@@ -215,7 +217,12 @@ export const widgetSheet: RuleImpl = {
         if (!pair || !scope) continue;
         handled.add(pair.dialog);
         const hooks: DialogHook[] = dialogHooksIn(file, scope);
-        const result = classifyDialog(pair.dialog, hooks, headNameText(pair.widget, file));
+        const result = classifyDialog(
+          pair.dialog,
+          hooks,
+          headNameText(pair.widget, file),
+          widgetNameOf(ctx, file),
+        );
         if (!result.ok || conflicts(pair.widget, result.moved)) {
           plan.held.push({
             start: pair.dialog.getStart(),

@@ -83,8 +83,6 @@ const AWAITING_RULE: Readonly<Record<string, string>> = {
   ToggleGroupItem: "07m.30 C-choice",
   Button: "07m.30 C-action",
   ButtonGroup: "07m.30 C-action",
-  WidgetContent: "no rule scheduled",
-  WidgetGlyph: "no rule scheduled",
 };
 
 const droppedNames = (history["1.36.1"] ?? []).filter(

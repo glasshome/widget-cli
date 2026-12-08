@@ -20,6 +20,7 @@ export interface RuleContext {
   root: string;
   widgets: readonly string[];
   manifestIcon(widget: string): string | undefined;
+  manifestName(widget: string): string | undefined;
   pins: Readonly<Record<string, string>>;
   read(path: string): string | null;
   write(path: string, text: string | null): void;
@@ -75,6 +76,21 @@ function manifestIcon(root: string, widget: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+function manifestName(root: string, widget: string): string | undefined {
+  try {
+    const manifest = JSON.parse(readFileSync(join(root, "src", widget, "manifest.json"), "utf8"));
+    return typeof manifest.name === "string" ? manifest.name : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function inlineName(source: string | null): string | undefined {
+  return source === null
+    ? undefined
+    : /manifest:\s*\{[^}]*?\bname:\s*["'`]([^"'`]+)["'`]/s.exec(source)?.[1];
 }
 
 function inlineIcon(source: string | null): string | undefined {
@@ -172,6 +188,8 @@ export async function applyRules(
     widgets,
     manifestIcon: (widget) =>
       manifestIcon(root, widget) ?? inlineIcon(ctx.read(`src/${widget}/index.tsx`)),
+    manifestName: (widget) =>
+      manifestName(root, widget) ?? inlineName(ctx.read(`src/${widget}/index.tsx`)),
     pins: options.pins ?? SCAFFOLD_PINS,
     read(path) {
       if (outside.has(path)) return outside.get(path) ?? null;

@@ -4,6 +4,7 @@ import { C_DATA_RULES } from "./rules-data";
 import { C_CONTROL_RULES } from "./rules-controls";
 import { C_CSS_RULES } from "./rules-css";
 import { C_DIALOG_RULES } from "./rules-dialog";
+import { C_HEAD_RULES, C_TILE_RULES } from "./rules-head";
 import { C_GESTURE_RULES } from "./rules-gestures";
 import { C_SHEET_RULES } from "./rules-sheet";
 import { C_SETTINGS_RULES } from "./rules-settings";
@@ -206,10 +207,12 @@ export const UPGRADE_RULES = [
   ...C_DATA_RULES,
   ...C_WIDGET_RULES,
   ...C_DIALOG_RULES,
+  ...C_TILE_RULES,
   ...C_SHEET_RULES,
   ...C_SHELL_RULES,
   ...C_CONTROL_RULES,
   ...C_GESTURE_RULES,
+  ...C_HEAD_RULES,
   ...C_CSS_RULES,
 ] as const;
 

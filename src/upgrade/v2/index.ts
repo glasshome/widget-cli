@@ -70,6 +70,7 @@ import {
 } from "./c-dialog";
 import { dialogOpen } from "./c-dialog-open";
 import { ownDialog } from "./c-own-dialog";
+import { activeRule, contentRule, glyphRule, headFacts, tileRule, toneRule } from "./c-head";
 import { slidePace, slideFill, widgetGestures } from "./c-gestures";
 import { sheetAbsent, widgetSheet, widgetWrap } from "./c-sheet";
 import { deadProps, gesturesRef, statusValue, uiDoors, variantRule, widgetParts } from "./c-shell";
@@ -260,10 +261,16 @@ export const RULE_IMPLS = {
   "C-own-dialog": ownDialog,
   "C-widget-wrap": widgetWrap,
   "C-widget-sheet": widgetSheet,
+  "C-tile": tileRule,
   "C-sheet-absent": sheetAbsent,
   "C-widget-gestures": widgetGestures,
   "C-slide-fill": slideFill,
   "C-slide-pace": slidePace,
+  "C-tone": toneRule,
+  "C-head-facts": headFacts,
+  "C-glyph": glyphRule,
+  "C-active": activeRule,
+  "C-content": contentRule,
   "C-variant": variantRule,
   "C-dead-props": deadProps,
   "C-gestures-ref": gesturesRef,

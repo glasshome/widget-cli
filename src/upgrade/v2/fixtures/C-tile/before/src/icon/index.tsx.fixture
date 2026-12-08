@@ -1,0 +1,5 @@
+import { WidgetDialog } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  return <WidgetDialog tile={{ icon: "mdi:door", tone: "amber" }} />;
+}

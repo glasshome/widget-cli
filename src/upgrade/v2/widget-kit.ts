@@ -1,3 +1,4 @@
+import { relative, sep } from "node:path";
 import {
   type FunctionDeclaration,
   type JsxAttribute,
@@ -6,9 +7,11 @@ import {
   type SourceFile,
   SyntaxKind,
 } from "ts-morph";
-import { attrNamed, type JsxTag, tagsNamed, tagText } from "./jsx-tools";
+import type { RuleContext } from "./engine";
+import { attrNamed, attrRange, type JsxTag, tagsNamed, tagText } from "./jsx-tools";
 import { localsOf, SDK } from "./sdk-kit";
 import { defineWidgetObjects, propertyNamed } from "./sdk-syntax";
+import type { Edit } from "./solid-edit";
 import type { ScopeFunction } from "./sdk-kit";
 
 const widgetLocals = (file: SourceFile): string[] => localsOf(file, [SDK], "Widget");
@@ -192,4 +195,29 @@ export function layered(site: Node, root: Node, local: string, attrs: readonly s
     : text;
   if (body === undefined) return flat;
   return `${open}\n${indent}  <${local}.Layer>\n${target}${body}\n${indent}  </${local}.Layer>\n${indent}</${local}>`;
+}
+
+export function widgetNameOf(ctx: RuleContext, file: SourceFile): string | undefined {
+  const rel = relative(ctx.root, file.getFilePath()).split(sep);
+  const widget = rel[0] === "src" ? rel[1] : undefined;
+  return widget && ctx.widgets.includes(widget) ? ctx.manifestName(widget) : undefined;
+}
+
+export function dropAttrs(
+  el: JsxTag,
+  drops: readonly JsxAttribute[],
+  mark: { status?: Edit["status"]; message?: string } = {},
+): Edit[] {
+  if (!drops.length) return [];
+  const opening = Node.isJsxElement(el) ? el.getOpeningElement() : el;
+  const all = opening.getAttributes().length === drops.length;
+  if (all) {
+    const start = opening.getTagNameNode().getEnd();
+    return [{ start, end: opening.getEnd(), text: Node.isJsxElement(el) ? ">" : " />", ...mark }];
+  }
+  return drops.map((attr, index) => ({
+    ...attrRange(attr),
+    text: "",
+    ...(index === 0 ? mark : {}),
+  }));
 }
