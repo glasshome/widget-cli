@@ -98,19 +98,18 @@ function pageText(file: SourceFile, dialog: JsxTag): string {
       )
     : [];
   if (buttons.length) {
-    const actions = buttons.map(
-      (b) => `{ label: ${labelOf(b) ?? '""'}, run: ${runOf(b, closer)} }`,
-    );
+    const actions = buttons.map((b) => {
+      const tone = /destructive|danger/i.test(textAttr(b, "variant") ?? "")
+        ? `, tone: "danger"`
+        : "";
+      return `{ label: ${labelOf(b) ?? '""'}, run: ${runOf(b, closer)}${tone} }`;
+    });
     fields.push(`actions: [${actions.join(", ")}]`);
   }
   const rest = remaining(file, content);
   if (rest) fields.push(`view: () => ${rest}`);
   const lead = rest ? "Open a page from the tap" : "Open a confirm from the tap";
-  const loud = buttons.filter((b) => /destructive|danger/i.test(textAttr(b, "variant") ?? ""));
-  const tone = loud.length
-    ? ` SheetAction has no danger tone yet, so the destructive look of ${loud.map((b) => labelOf(b) ?? "a button").join(", ")} is dropped.`
-    : "";
-  return `${lead}: widget.openSheet({ ${fields.join(", ")} }).${tone}`;
+  return `${lead}: widget.openSheet({ ${fields.join(", ")} }).`;
 }
 
 function remaining(file: SourceFile, content: JsxTag): string | undefined {

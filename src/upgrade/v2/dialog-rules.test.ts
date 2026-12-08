@@ -91,3 +91,34 @@ test("C-dialog-open reads a binding's references in its own file when the SDK ty
     "src/b/index.tsx:5:done",
   ]);
 });
+
+test("C-own-dialog lists a destructive footer button as a danger action", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "shell-rules-"));
+  dirs.push(dir);
+  mkdirSync(join(dir, "src/w"), { recursive: true });
+  writeFileSync(
+    join(dir, "src/w/index.tsx"),
+    lines(
+      'import { Button, ResponsiveDialog, ResponsiveDialogContent, ResponsiveDialogFooter, ResponsiveDialogHeader, ResponsiveDialogTitle } from "@glasshome/ui";',
+      "export function W(props) {",
+      "  return (",
+      "    <ResponsiveDialog open={props.open} onOpenChange={props.close}>",
+      "      <ResponsiveDialogContent>",
+      "        <ResponsiveDialogHeader>",
+      '          <ResponsiveDialogTitle>{t("todo.delete")}</ResponsiveDialogTitle>',
+      "        </ResponsiveDialogHeader>",
+      "        <ResponsiveDialogFooter>",
+      '          <Button onClick={keep}>{t("common.cancel")}</Button>',
+      '          <Button variant="destructive" onClick={remove}>{t("todo.delete")}</Button>',
+      "        </ResponsiveDialogFooter>",
+      "      </ResponsiveDialogContent>",
+      "    </ResponsiveDialog>",
+      "  );",
+      "}",
+    ),
+  );
+  const run = await runRules(dir, { only: ["C-own-dialog"] });
+  expect(run.hits.map((h) => h.message)).toEqual([
+    'Open a confirm from the tap: widget.openSheet({ title: t("todo.delete"), actions: [{ label: t("common.cancel"), run: keep }, { label: t("todo.delete"), run: remove, tone: "danger" }] }).',
+  ]);
+});
