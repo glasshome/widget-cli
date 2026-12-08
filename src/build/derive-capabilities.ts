@@ -37,6 +37,9 @@ export const commandCalls = (widgetDir: string): CommandCall[] => parsed(widgetD
 /** Every read of a `useHome()` field that reads a fixed entity, in the code the entry reaches. */
 export const homeReads = (widgetDir: string): HomeRead[] => parsed(widgetDir).reads;
 
+/** Every Sheet part that runs commands on handed entities, with the kinds its literals name. */
+export const sheetRows = (widgetDir: string): { domains: string[] }[] => parsed(widgetDir).sheet;
+
 /** Every `useHass().callService` in the code the entry reaches. */
 export const hassCalls = (widgetDir: string): { file: string; line: number }[] =>
   parsed(widgetDir).hass;
@@ -48,6 +51,7 @@ interface DeriveInput {
   authored?: readonly CapabilityGrant[];
   hass?: readonly { file: string; line: number }[];
   widgetFile?: string;
+  sheet?: readonly { domains: readonly string[] }[];
 }
 
 const kindOf = (domain: string): Kind | undefined =>
@@ -182,7 +186,10 @@ export function deriveCapabilities(input: DeriveInput): {
     if (grant) derived.push(grant);
     if (item) items.push(item);
   }
-  const unreadable = items.length > 0;
+  const sheetRows = input.sheet ?? [];
+  const opaque = sheetRows.some((row) => row.domains.length === 0);
+  const sheetKinds = new Set(sheetRows.flatMap((row) => row.domains));
+  const unreadable = items.length > 0 || opaque;
   const hass = input.hass ?? [];
   if (!authored.some((grant) => grant.access === "control")) {
     for (const site of hass) {
@@ -208,10 +215,13 @@ export function deriveCapabilities(input: DeriveInput): {
   );
   if (!unreadable && hass.length === 0) {
     for (const grant of authored.filter((held) => held.access === "control")) {
-      const used = derived.some(
-        (use) =>
-          use.domain === grant.domain && (use.access === grant.access || use.access === "control"),
-      );
+      const used =
+        sheetKinds.has(grant.domain) ||
+        derived.some(
+          (use) =>
+            use.domain === grant.domain &&
+            (use.access === grant.access || use.access === "control"),
+        );
       if (!used) {
         items.push(
           finding(

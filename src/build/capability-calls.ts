@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { isKind } from "@glasshome/widget-contract";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import {
   type CallExpression,
@@ -347,6 +348,38 @@ interface Place {
   line: number;
 }
 
+const SHEET_PARTS = ["Section", "Row", "Control"];
+
+/** Sheet parts that run commands on the entities they are handed; `domains` are the kinds named by literals. */
+function sheetRowsIn(file: SourceFile, live: Live): { domains: string[] }[] {
+  const found: { domains: string[] }[] = [];
+  const elements = [
+    ...file.getDescendantsOfKind(ts.SyntaxKind.JsxSelfClosingElement),
+    ...file.getDescendantsOfKind(ts.SyntaxKind.JsxOpeningElement),
+  ];
+  for (const element of elements) {
+    const tag = element.getTagNameNode();
+    if (!Node.isPropertyAccessExpression(tag) || !SHEET_PARTS.includes(tag.getName())) continue;
+    const owner = tag.getExpression();
+    const fromSdk = declarationsOf(owner).some(
+      (decl) =>
+        Node.isImportSpecifier(decl) &&
+        decl.getName() === "Sheet" &&
+        isSdkModule(decl.getImportDeclaration().getModuleSpecifierValue()),
+    );
+    if (!fromSdk || !live(element)) continue;
+    const domains: string[] = [];
+    for (const attribute of element.getAttributes()) {
+      for (const literal of attribute.getDescendantsOfKind(ts.SyntaxKind.StringLiteral)) {
+        const word = literal.getLiteralValue().split(".")[0] as string;
+        if (isKind(word)) domains.push(word);
+      }
+    }
+    found.push({ domains });
+  }
+  return found;
+}
+
 export function parseCapabilityCalls(widgetDir: string): {
   calls: CommandCall[];
   reads: HomeRead[];
@@ -365,6 +398,7 @@ export function parseCapabilityCalls(widgetDir: string): {
   const calls: CommandCall[] = [];
   const reads: HomeRead[] = [];
   const hass: Place[] = [];
+  const sheet: { domains: string[] }[] = [];
   for (const file of files) {
     for (const call of file.getDescendantsOfKind(ts.SyntaxKind.CallExpression)) {
       if (!isSdkCall(call, ["useEntityCommand"]) || !live(call)) continue;
@@ -381,6 +415,7 @@ export function parseCapabilityCalls(widgetDir: string): {
     }
     reads.push(...readsIn(file, place, live));
     hass.push(...hassCallsIn(file, place, live));
+    sheet.push(...sheetRowsIn(file, live));
   }
-  return { calls, reads, hass };
+  return { calls, reads, hass, sheet };
 }

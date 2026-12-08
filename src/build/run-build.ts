@@ -9,7 +9,13 @@ import { withQuietStdout } from "../utils/quiet";
 import { emitFiles } from "../utils/sidecars";
 import { resolveTypescript, runTypecheck } from "../utils/typecheck";
 import { projectSdkRefusal } from "../utils/widget-build";
-import { commandCalls, deriveCapabilities, hassCalls, homeReads } from "./derive-capabilities";
+import {
+  commandCalls,
+  deriveCapabilities,
+  hassCalls,
+  homeReads,
+  sheetRows,
+} from "./derive-capabilities";
 import { projectCompilerCap } from "./compiler-cap";
 import { checkManifest, checkWidget } from "./checks";
 import { buildWidgets } from "./vite";
@@ -154,6 +160,7 @@ function writeDerivedCapabilities(cwd: string, name: string): ReportItem[] {
     calls: commandCalls(widgetDir),
     reads: [...new Set(homeReads(widgetDir).map((read) => read.field))],
     hass: hassCalls(widgetDir),
+    sheet: sheetRows(widgetDir),
     widgetFile: `src/${name}/index.tsx`,
     authored: Array.isArray(manifest.capabilities) ? manifest.capabilities : [],
   });

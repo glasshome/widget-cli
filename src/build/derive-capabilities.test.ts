@@ -4,7 +4,13 @@ import { dirname, join } from "node:path";
 import { runCopy as copyFixture } from "../../test-fixtures/run-copy";
 import { exitCode } from "../cli/report";
 import { renderScaffold } from "../scaffold/render";
-import { commandCalls, deriveCapabilities, hassCalls, homeReads } from "./derive-capabilities";
+import {
+  commandCalls,
+  deriveCapabilities,
+  hassCalls,
+  homeReads,
+  sheetRows,
+} from "./derive-capabilities";
 import { runBuild } from "./run-build";
 
 const made: string[] = [];
@@ -298,6 +304,8 @@ test("a call in a barrel the bundle drops grants nothing", async () => {
 test("the build reports the hass and unused-grant warnings", async () => {
   const dir = runCopy("derive");
   const result = await runBuild(dir);
+  expect(result.items.map((item) => item.file)).not.toContain("src/rows/index.tsx");
+  expect(result.items.map((item) => item.file)).not.toContain("src/literal/index.tsx");
   expect(result.items.map((item) => [item.rule, item.file])).toEqual(
     expect.arrayContaining([
       ["CAP-hass-grant", "src/hasser/index.tsx"],
@@ -305,4 +313,17 @@ test("the build reports the hass and unused-grant warnings", async () => {
     ]),
   );
   expect(exitCode(result)).toBe(0);
+});
+
+test("sheet rows count as a control site", () => {
+  const dir = runCopy("derive");
+  expect(sheetRows(join(dir, "src/rows"))).toEqual([{ domains: [] }]);
+  expect(sheetRows(join(dir, "src/literal"))).toEqual([{ domains: ["lock"] }]);
+  const lock = [{ domain: "lock", access: "control" }] as const;
+  const unused = (sheet: { domains: string[] }[]) =>
+    deriveCapabilities({ schema: empty, calls: [], reads: [], authored: [...lock], sheet }).items;
+  expect(unused([])).toHaveLength(1);
+  expect(unused([{ domains: [] }])).toEqual([]);
+  expect(unused([{ domains: ["lock"] }])).toEqual([]);
+  expect(unused([{ domains: ["cover"] }])).toHaveLength(1);
 });
