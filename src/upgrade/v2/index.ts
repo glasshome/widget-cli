@@ -70,6 +70,7 @@ import {
 } from "./c-dialog";
 import { dialogOpen } from "./c-dialog-open";
 import { ownDialog } from "./c-own-dialog";
+import { sheetAbsent, widgetSheet, widgetWrap } from "./c-sheet";
 import { deadProps, gesturesRef, statusValue, uiDoors, variantRule, widgetParts } from "./c-shell";
 import {
   chipRule,
@@ -256,6 +257,9 @@ export const RULE_IMPLS = {
   "C-debug-data": debugData,
   "C-schema-form": schemaForm,
   "C-own-dialog": ownDialog,
+  "C-widget-wrap": widgetWrap,
+  "C-widget-sheet": widgetSheet,
+  "C-sheet-absent": sheetAbsent,
   "C-variant": variantRule,
   "C-dead-props": deadProps,
   "C-gestures-ref": gesturesRef,

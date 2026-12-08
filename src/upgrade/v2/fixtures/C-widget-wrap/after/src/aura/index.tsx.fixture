@@ -1,0 +1,16 @@
+import { defineWidget, useWidgetGestures, Widget } from "@glasshome/widget-sdk";
+
+function Aura(props) {
+  const g = useWidgetGestures(() => ({ tap: toggle }));
+  return (
+    <Widget sheet={() => <Rows />}>
+      <Widget.Layer>
+        <div class="aura-root" ref={g.bindElement} onPointerDown={g.onPointerDown}>
+          <Glow />
+        </div>
+      </Widget.Layer>
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Aura });

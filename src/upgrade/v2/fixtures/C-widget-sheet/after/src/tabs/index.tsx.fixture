@@ -1,0 +1,15 @@
+import { defineWidget, useWidgetDialog, Widget, WidgetDialog } from "@glasshome/widget-sdk";
+
+function Tabbed(props) {
+  const { dialogProps } = useWidgetDialog();
+  return (
+    <>
+      <Widget>
+        <Widget.Head />
+      </Widget>
+      <WidgetDialog {...dialogProps} tabs={[{ id: "a", label: "A" }]} sheet={() => <Rows />} />
+    </>
+  );
+}
+
+export default defineWidget({ component: Tabbed });
