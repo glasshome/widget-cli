@@ -70,6 +70,7 @@ import {
 } from "./c-dialog";
 import { dialogOpen } from "./c-dialog-open";
 import { ownDialog } from "./c-own-dialog";
+import { slidePace, slideFill, widgetGestures } from "./c-gestures";
 import { sheetAbsent, widgetSheet, widgetWrap } from "./c-sheet";
 import { deadProps, gesturesRef, statusValue, uiDoors, variantRule, widgetParts } from "./c-shell";
 import {
@@ -260,6 +261,9 @@ export const RULE_IMPLS = {
   "C-widget-wrap": widgetWrap,
   "C-widget-sheet": widgetSheet,
   "C-sheet-absent": sheetAbsent,
+  "C-widget-gestures": widgetGestures,
+  "C-slide-fill": slideFill,
+  "C-slide-pace": slidePace,
   "C-variant": variantRule,
   "C-dead-props": deadProps,
   "C-gestures-ref": gesturesRef,

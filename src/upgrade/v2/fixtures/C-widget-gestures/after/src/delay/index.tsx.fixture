@@ -1,0 +1,11 @@
+import { defineWidget, Widget } from "@glasshome/widget-sdk";
+
+function Info(props) {
+  return (
+    <Widget hold={showInfo}>
+      <Widget.Head />
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Info });

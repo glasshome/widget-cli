@@ -15,7 +15,7 @@ const widgetLocals = (file: SourceFile): string[] => localsOf(file, [SDK], "Widg
 
 export const widgetTags = (file: SourceFile): JsxTag[] => tagsNamed(file, widgetLocals(file));
 
-const partTags = (file: SourceFile, part: string): JsxTag[] =>
+export const partTags = (file: SourceFile, part: string): JsxTag[] =>
   tagsNamed(
     file,
     widgetLocals(file).map((local) => `${local}.${part}`),
@@ -27,7 +27,7 @@ export const unwrapParens = (node: Node | undefined): Node | undefined => {
   return cur;
 };
 
-const attrExpression = (attr: JsxAttribute | undefined): Node | undefined => {
+export const attrExpression = (attr: JsxAttribute | undefined): Node | undefined => {
   const init = attr?.getInitializer();
   return init && Node.isJsxExpression(init) ? init.getExpression() : init;
 };
@@ -84,7 +84,10 @@ export function widgetComponents(file: SourceFile): ComponentFn[] {
   return found;
 }
 
-function functionOf(file: SourceFile, target: Node | string | undefined): ComponentFn | undefined {
+export function functionOf(
+  file: SourceFile,
+  target: Node | string | undefined,
+): ComponentFn | undefined {
   if (target === undefined) return undefined;
   if (typeof target !== "string") {
     if (Node.isArrowFunction(target) || Node.isFunctionExpression(target)) return target;

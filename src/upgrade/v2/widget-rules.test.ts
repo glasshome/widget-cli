@@ -7,7 +7,14 @@ import { runRules } from "./engine";
 const FIXTURES = join(import.meta.dir, "fixtures");
 const RANK = { done: 0, check: 1, fix: 2 } as const;
 const KIND_RANK = { mech: 0, check: 1, fix: 2 } as const;
-const WIDGET_RULES = new Set<string>(["C-widget-wrap", "C-widget-sheet", "C-sheet-absent"]);
+const WIDGET_RULES = new Set<string>([
+  "C-widget-wrap",
+  "C-widget-sheet",
+  "C-sheet-absent",
+  "C-widget-gestures",
+  "C-slide-fill",
+  "C-slide-pace",
+]);
 
 for (const rule of UPGRADE_RULES.filter((r) => WIDGET_RULES.has(r.id))) {
   test(`${rule.id} emits exactly the status its kind ${rule.kind} names`, async () => {

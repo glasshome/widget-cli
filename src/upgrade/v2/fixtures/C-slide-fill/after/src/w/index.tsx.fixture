@@ -1,0 +1,17 @@
+import { defineWidget, Widget } from "@glasshome/widget-sdk";
+
+function Dim(props) {
+  return (
+    <>
+      <Widget slide={{ value: level(), onChange: setLevel }}>
+        <Widget.Head />
+      </Widget>
+      <Widget
+        slide={{ value: level(), onChange: setLevel }}
+      >
+      </Widget>
+    </>
+  );
+}
+
+export default defineWidget({ component: Dim });

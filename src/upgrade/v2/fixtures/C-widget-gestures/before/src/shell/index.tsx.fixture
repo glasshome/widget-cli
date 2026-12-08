@@ -1,0 +1,21 @@
+import { defineWidget, useWidgetGestures, Widget } from "@glasshome/widget-sdk";
+
+interface ShellProps {
+  gestures?: unknown;
+  children?: any;
+}
+
+function Shell(props: ShellProps) {
+  return <Widget gestures={props.gestures}>{props.children}</Widget>;
+}
+
+function Fan(props) {
+  const g = useWidgetGestures(() => ({ tap: toggle, slide: { value: level(), onChange: setLevel } }));
+  return (
+    <Shell gestures={g}>
+      <Widget.Head />
+    </Shell>
+  );
+}
+
+export default defineWidget({ component: Fan });
