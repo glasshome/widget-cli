@@ -8,11 +8,6 @@
       "what": "Compiler cap"
     },
     {
-      "id": "D-33",
-      "targets": ["widget-contract@1.0.0", "widget-cli@1.0.0"],
-      "what": "CSS a widget reads"
-    },
-    {
       "id": "D-40",
       "targets": ["widget-cli@1.0.0"],
       "what": "Stage manifest sdkVersions"
@@ -41,16 +36,6 @@
       "id": "D-85",
       "targets": ["widget-cli@1.0.0"],
       "what": "Release track next, one install story"
-    },
-    {
-      "id": "L-C-046",
-      "targets": ["widget-contract@1.0.0", "widget-cli@1.0.0"],
-      "what": "`--glass-*` are never read, `--_*` are private, retired `--material-*` go in SDK 2.0, and `--glass-*` reads \"stop working\""
-    },
-    {
-      "id": "L-C-047",
-      "targets": ["widget-contract@1.0.0", "widget-cli@1.0.0"],
-      "what": "readers of retired names move to `useMaterial().terms`"
     },
     {
       "id": "L-C-055",
