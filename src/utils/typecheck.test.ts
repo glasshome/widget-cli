@@ -152,6 +152,7 @@ describe("runTypecheck", () => {
     expect(calls[0]?.args[0]).toBe(tsc);
   });
 
+  // test-change-ok the one test that runs the real compiler, twice; a budget for slow runners
   test.skipIf(noTypescript)(
     "real tsc: passes sound types and fails a type error",
     () => {

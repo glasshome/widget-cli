@@ -27,18 +27,22 @@ test("a Hub that never answers ends in a HubTimeout naming the step", async () =
 });
 
 test("a Hub that answers the headers and stalls the body is cut off too", async () => {
+  const bodyStarted = Promise.withResolvers<void>();
   server = Bun.serve({
     port: 0,
     fetch: () =>
       new Response(
-        new ReadableStream({ start: (controller) => controller.enqueue(new Uint8Array([1])) }),
+        new ReadableStream({
+          start: (controller) => controller.enqueue(new Uint8Array([1])),
+          pull: () => bodyStarted.resolve(),
+        }),
       ),
   });
   const clock = createManualClock();
   const failed = hubFetch("uploading files", `http://localhost:${server.port}/x`, {}, clock).catch(
     (err: unknown) => err,
   );
-  await Bun.sleep(0);
+  await bodyStarted.promise;
   await clock.advance(HUB_DEADLINE_MS);
   expect(await failed).toBeInstanceOf(HubTimeout);
 });
