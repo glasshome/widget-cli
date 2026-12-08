@@ -1,0 +1,24 @@
+import { defineWidget, Widget, type WidgetProps } from "@glasshome/widget-sdk";
+import { hassField, useHass } from "@glasshome/widget-sdk/hass";
+
+const settings = { run: hassField.entity("script") };
+
+function Scripted(props: WidgetProps<typeof settings>) {
+  const hass = useHass();
+  return (
+    <Widget tap={() => hass.callService("script", "turn_on", { entity_id: props.config.run })}>
+      <Widget.Head name="Scripted" />
+    </Widget>
+  );
+}
+
+export default defineWidget({
+  manifest: {
+    name: "Scripted",
+    capabilities: [{ domain: "script", access: "control" }],
+    minSize: { w: 1, h: 1 },
+    maxSize: { w: 2, h: 2 },
+  },
+  settings,
+  component: Scripted,
+});

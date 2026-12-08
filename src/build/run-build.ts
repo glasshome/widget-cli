@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { WidgetManifest } from "@glasshome/widget-contract";
 import type { CliRefusal } from "../cli/codes";
@@ -9,6 +9,7 @@ import { withQuietStdout } from "../utils/quiet";
 import { emitFiles } from "../utils/sidecars";
 import { resolveTypescript, runTypecheck } from "../utils/typecheck";
 import { projectSdkRefusal } from "../utils/widget-build";
+import { commandCalls, deriveCapabilities, homeReads } from "./derive-capabilities";
 import { projectCompilerCap } from "./compiler-cap";
 import { checkManifest, checkWidget } from "./checks";
 import { buildWidgets } from "./vite";
@@ -137,6 +138,30 @@ function finishWidget(cwd: string, name: string, manifest: WidgetManifest): Buil
   };
 }
 
+/** Writes the grants the widget's code needs into its built manifest, keeping the author's narrowing. */
+function writeDerivedCapabilities(cwd: string, name: string): ReportItem[] {
+  const path = join(cwd, "dist", name, "manifest.json");
+  if (!existsSync(path)) return [];
+  let manifest: Record<string, unknown>;
+  try {
+    manifest = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+  } catch {
+    return [];
+  }
+  const widgetDir = join(cwd, "src", name);
+  const derived = deriveCapabilities({
+    schema: manifest.schema as Record<string, unknown> | undefined,
+    calls: commandCalls(widgetDir),
+    reads: [...new Set(homeReads(widgetDir).map((read) => read.field))],
+    authored: Array.isArray(manifest.capabilities) ? manifest.capabilities : [],
+  });
+  writeFileSync(
+    path,
+    `${JSON.stringify({ ...manifest, capabilities: derived.capabilities }, null, 2)}\n`,
+  );
+  return derived.items;
+}
+
 /** Typechecks, bundles, writes catalogs and files, and checks what it built; prints nothing. */
 export async function runBuild(
   cwd: string,
@@ -170,6 +195,7 @@ export async function runBuild(
   const items: ReportItem[] = [];
   const widgets: BuiltWidget[] = [];
   for (const name of names) {
+    items.push(...writeDerivedCapabilities(cwd, name));
     const read = checkManifest(cwd, name);
     if (!read.ok) {
       items.push(read.item);

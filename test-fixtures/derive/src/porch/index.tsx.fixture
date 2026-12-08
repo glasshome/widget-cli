@@ -1,0 +1,14 @@
+import { defineWidget, useHome, Widget } from "@glasshome/widget-sdk";
+
+function Porch() {
+  return (
+    <Widget>
+      <Widget.Head name={useHome()().timeZone} />
+    </Widget>
+  );
+}
+
+export default defineWidget({
+  manifest: { name: "Porch", minSize: { w: 1, h: 1 }, maxSize: { w: 2, h: 2 } },
+  component: Porch,
+});

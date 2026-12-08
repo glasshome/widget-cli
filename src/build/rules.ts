@@ -41,6 +41,12 @@ const RULES = {
     status: "error",
     message: "The widget's name is blank, holds control characters or mixes scripts.",
   },
+  "CAP-command-kind": {
+    status: "warn",
+    message:
+      "A command call grants nothing: its target or word is not one the build can match to a kind.",
+    fix: "Target a field.entity setting, or add a control capability for the command's kinds.",
+  },
   "CSS-private": {
     status: "error",
     message: "A name starting --_ is private to @glasshome/ui.",
@@ -110,6 +116,7 @@ export function finding(
   rule: BuildRuleId,
   place: { file: string; line?: number },
   message: string = BUILD_RULES[rule].message,
+  fix: string | undefined = BUILD_RULES[rule].fix,
 ): ReportItem {
   return {
     status: BUILD_RULES[rule].status,
@@ -117,7 +124,7 @@ export function finding(
     ...(place.line !== undefined && { line: place.line }),
     rule,
     message,
-    ...(BUILD_RULES[rule].fix !== undefined && { fix: BUILD_RULES[rule].fix }),
+    ...(fix !== undefined && { fix }),
     doc: BUILD_RULES[rule].doc,
   };
 }

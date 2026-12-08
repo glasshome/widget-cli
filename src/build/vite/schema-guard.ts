@@ -1,7 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { widgetDistPaths } from "./dist-layout";
-import { type CapabilityGrant, matchesRead } from "@glasshome/widget-contract";
-import { sdkImportsOf } from "@glasshome/widget-contract/sdk-floor";
 import { assertNoHostThemeVars } from "./css-guard";
 import type { ExampleConfigIssue, WidgetIntrospection } from "./introspect-core";
 import {
@@ -93,32 +91,8 @@ function assertExampleConfigsValid(
   );
 }
 
-/** `useHome()` fields that read a fixed entity on the widget's behalf, so the widget must declare that read. */
-const HOOK_READS: Record<string, string> = { daylight: "sun.sun" };
-
-/** A member read, a quoted key, or a destructured name (`const { daylight } = home()`). */
-const readsField = (code: string, field: string) =>
-  new RegExp(`\\.${field}\\b|\\[["'\`]${field}["'\`]\\]|[{,]\\s*["']?${field}["']?\\s*[,}:]`).test(
-    code,
-  );
-
-export function assertHookReadsDeclared(
-  code: string,
-  capabilities: readonly CapabilityGrant[],
-  widgetName: string,
-): void {
-  const imports = sdkImportsOf(code);
-  if (!imports.has("useHome") && !imports.has("*")) return;
-  for (const [field, entityId] of Object.entries(HOOK_READS)) {
-    if (!readsField(code, field)) continue;
-    if (matchesRead(capabilities, entityId)) continue;
-    const domain = entityId.split(".")[0];
-    throw new Error(
-      `[widget-sdk] "${widgetName}" reads useHome().${field}, which reads ${entityId}, but its capabilities grant no read of it.\n` +
-        `  Add { "domain": "${domain}", "access": "read" } to capabilities, so the homeowner is told before installing.`,
-    );
-  }
-}
+/** `useHome()` fields that read a fixed entity on the widget's behalf, keyed by the `HomeFacts` field. */
+export const HOOK_READS = { daylight: "sun.sun" } as const;
 
 export type Introspector = (outFile: string) => IntrospectResult | Promise<IntrospectResult>;
 
@@ -145,8 +119,6 @@ async function assertDefinitionValid(args: GuardArgs, def: WidgetIntrospection):
   await assertExamplesValid(def.manifest?.examples, declaredName);
   assertExampleConfigsValid(def.exampleConfigIssues, declaredName);
   assertConditionsHold(def.conditionProblems, declaredName);
-  const capabilities = def.manifest?.capabilities ?? [];
-  assertHookReadsDeclared(readFileSync(args.outFile, "utf-8"), capabilities, declaredName);
 }
 
 /** Reads a built bundle's definition and fails the build on what the definition gets wrong. */

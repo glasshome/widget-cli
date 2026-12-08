@@ -8,11 +8,6 @@ export {
   isDirectUiImportSource,
   isWidgetExternal,
 } from "./import-guards";
-export {
-  assertHookReadsDeclared,
-  type Introspector,
-  MAX_EXAMPLES,
-  runSchemaGuard,
-} from "./schema-guard";
+export { type Introspector, MAX_EXAMPLES, runSchemaGuard } from "./schema-guard";
 export { dropSelfReferencingVars } from "./css-guard";
 export { hostStylesUi, widgetProjectScanDirs, widgetTailwindEntry } from "./tailwind-entry";
