@@ -3,10 +3,12 @@ import { relative, resolve } from "node:path";
 import {
   formatSchemaError,
   isSidecarLocale,
+  KIND_ALIASES,
   nameRefusal,
   publishManifestSchema,
   type WidgetManifest,
 } from "@glasshome/widget-contract";
+import { DEMO_HOME_IDS } from "@glasshome/widget-contract/demo-home";
 import { parseCatalog } from "@glasshome/widget-contract/i18n";
 import {
   reservedKeysLeftOut,
@@ -125,6 +127,62 @@ function tKeyItems(
   return items;
 }
 
+type ExampleLike = { label?: string; config?: Record<string, unknown> };
+
+const DEMO_HOME = new Set(DEMO_HOME_IDS);
+const domainOf = (id: string) => id.split(".")[0] ?? id;
+const kindOf = (domain: string) => KIND_ALIASES[domain] ?? domain;
+
+type EntityRef = { id: string; domain: string };
+
+function entityIds(node: unknown, value: unknown): EntityRef[] {
+  if (typeof node !== "object" || node === null) return [];
+  const schema = node as Record<string, unknown>;
+  const refs: EntityRef[] = [];
+  if (typeof schema.domain === "string") {
+    for (const id of Array.isArray(value) ? value : [value]) {
+      if (typeof id === "string" && id !== "") refs.push({ id, domain: schema.domain });
+    }
+    return refs;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) refs.push(...entityIds(schema.items, item));
+  } else if (typeof value === "object" && value !== null) {
+    const fields = value as Record<string, unknown>;
+    const variants = [schema, ...((schema.oneOf ?? schema.anyOf ?? []) as unknown[])];
+    for (const variant of variants) {
+      const props = (variant as { properties?: Record<string, unknown> }).properties ?? {};
+      for (const [key, child] of Object.entries(props)) refs.push(...entityIds(child, fields[key]));
+    }
+  }
+  return refs;
+}
+
+/** Every id an example's config puts in an entity field that the demo home does not have. */
+export function exampleIdItems(
+  widget: string,
+  examples: readonly ExampleLike[],
+  schema: unknown,
+): ReportItem[] {
+  const file = `src/${widget}/index.tsx`;
+  return examples.flatMap((example) => {
+    const seen = new Set<string>();
+    return entityIds(schema, example.config)
+      .filter(({ id }) => !DEMO_HOME.has(id) && !seen.has(id) && seen.add(id))
+      .map(({ id, domain }) => {
+        const suggestion = DEMO_HOME_IDS.find((demo) => kindOf(domainOf(demo)) === kindOf(domain));
+        return finding(
+          "CHECK-example-id",
+          { file },
+          `Example ${example.label ?? widget} names ${id}, which the demo home does not have.`,
+          suggestion
+            ? `Use an id from the demo home, such as ${suggestion}.`
+            : "Use an id from the demo home.",
+        );
+      });
+  });
+}
+
 export const sharedFolders = (files: readonly string[]): string[] => [
   ...new Set(files.map((file) => file.split("/")[0] ?? file)),
 ];
@@ -161,6 +219,7 @@ export function checkWidget(
     ...sharedEn.items,
     ...merged.items,
     ...manifestTextItems(name, manifest, en.catalog),
+    ...exampleIdItems(name, manifest.examples ?? [], manifest.schema),
     ...localeFiles(resolve(cwd, "src", name, "locales")).flatMap((locale) =>
       localeItems(name, locale, manifest, en.catalog, merged.catalog),
     ),

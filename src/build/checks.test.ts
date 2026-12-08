@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { WidgetManifest } from "@glasshome/widget-contract";
-import { checkManifest, checkWidget } from "./checks";
+import { checkManifest, checkWidget, exampleIdItems } from "./checks";
 
 let root: string | undefined;
 const SDK_HOOK = 'import { useTranslation } from "@glasshome/widget-sdk"; ';
@@ -191,5 +191,82 @@ describe("checkManifest", () => {
       );
       rmSync(root ?? "", { recursive: true, force: true });
     }
+  });
+});
+
+describe("exampleIdItems", () => {
+  const schema = {
+    type: "object",
+    properties: { lamp: { type: "array", domain: "light", items: { type: "string" } } },
+  };
+  const example = (config: Record<string, unknown>) => [
+    { label: "P", size: { w: 2, h: 2 }, config },
+  ];
+
+  test("an id outside the demo home is an error naming one from it", () => {
+    expect(exampleIdItems("porch", example({ lamp: ["light.porch_left"] }), schema)).toEqual([
+      {
+        status: "error",
+        file: "src/porch/index.tsx",
+        rule: "CHECK-example-id",
+        message: "Example P names light.porch_left, which the demo home does not have.",
+        fix: "Use an id from the demo home, such as light.bathroom.",
+        doc: "https://glasshome.app/md/widgets/widget-cli#check-example-id",
+      },
+    ]);
+  });
+
+  test("an id in the demo home passes", () => {
+    expect(exampleIdItems("porch", example({ lamp: ["light.bathroom"] }), schema)).toEqual([]);
+  });
+
+  test("a single-id field and an id inside a variant list are read", () => {
+    const nested = {
+      type: "object",
+      properties: {
+        sun: { type: "string", domain: "sun" },
+        nodes: {
+          type: "array",
+          items: {
+            oneOf: [
+              {
+                type: "object",
+                properties: {
+                  level: { type: "array", domain: "sensor", items: { type: "string" } },
+                },
+              },
+            ],
+          },
+        },
+      },
+    };
+    const items = exampleIdItems(
+      "flow",
+      example({ sun: "sun.nowhere", nodes: [{ level: ["sensor.ev_soc"] }, { level: [] }] }),
+      nested,
+    );
+    expect(items.map((item) => item.message)).toEqual([
+      "Example P names sun.nowhere, which the demo home does not have.",
+      "Example P names sensor.ev_soc, which the demo home does not have.",
+    ]);
+  });
+
+  test("text outside an entity field is not an id", () => {
+    const labelled = {
+      type: "object",
+      properties: { title: { type: "string" }, lamp: schema.properties.lamp },
+    };
+    expect(exampleIdItems("porch", example({ title: "light.porch_left" }), labelled)).toEqual([]);
+    expect(exampleIdItems("porch", example({ lamp: ["light.porch_left"] }), undefined)).toEqual([]);
+  });
+
+  test("checkWidget reports the built manifest's example ids", () => {
+    const cwd = widget({});
+    const withExample: WidgetManifest = {
+      ...manifest,
+      schema,
+      examples: example({ lamp: ["light.porch_left"] }),
+    };
+    expect(summary(cwd, withExample)).toEqual(["error CHECK-example-id src/climate/index.tsx"]);
   });
 });

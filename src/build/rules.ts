@@ -51,6 +51,11 @@ const RULES = {
     status: "error",
     message: "The widget's name is blank, holds control characters or mixes scripts.",
   },
+  "CHECK-example-id": {
+    status: "error",
+    message: "An example names an entity the demo home does not have.",
+    fix: "Use an id from the demo home.",
+  },
   "CAP-command-kind": {
     status: "warn",
     message:
