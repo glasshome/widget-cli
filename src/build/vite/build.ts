@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, rmSync } from "node:fs";
-import { resolve } from "node:path";
+import { relative, resolve, sep } from "node:path";
 import solid from "@solidjs/vite-plugin";
 import type { InlineConfig, Plugin } from "vite";
 import { catalogImportPlugin } from "./catalog-import";
 import { derivedMessagesPlugin } from "./derived-messages";
-import { discoverWidgets, generateRegistry } from "./discover";
+import { discoverWidgets, generateRegistry, isSharedFolder } from "./discover";
 import {
   guestSurfaceGuard,
   isWidgetExternal,
@@ -17,6 +17,25 @@ import { installedSdk, writePublishedManifest } from "./published-manifest";
 import { checkBuiltWidget } from "./schema-guard";
 import { buildOnlyTailwind, createWidgetBuildEntry, widgetCssConfig } from "./tailwind-entry";
 import { assertWorkspaceDistsFresh } from "./workspace-dists";
+
+/** The shared folders under `srcDir` whose files the built bundle holds. */
+function sharedFoldersOf(output: Awaited<ReturnType<typeof import("vite").build>>, srcDir: string) {
+  const outputs = Array.isArray(output) ? output : "output" in output ? [output] : [];
+  const folders = new Set<string>();
+  for (const { output: items } of outputs) {
+    for (const item of items) {
+      if (item.type !== "chunk") continue;
+      for (const id of item.moduleIds) {
+        const parts = relative(srcDir, id.split("?")[0] ?? id).split(sep);
+        const folder = parts[0];
+        if (parts.length > 1 && folder && !folder.startsWith(".") && isSharedFolder(folder)) {
+          folders.add(folder);
+        }
+      }
+    }
+  }
+  return [...folders].sort();
+}
 
 export interface BuildWidgetsOptions {
   /** Project root the other paths resolve against (default: the working directory) */
@@ -40,7 +59,9 @@ export interface BuildWidgetsOptions {
  * into each bundle (no chunk splitting), then write its published manifest to
  * `<outDir>/<w>/manifest.json`.
  */
-export async function buildWidgets(options?: BuildWidgetsOptions): Promise<void> {
+export async function buildWidgets(
+  options?: BuildWidgetsOptions,
+): Promise<Record<string, string[]>> {
   const { build } = await import("vite");
 
   const root = resolve(options?.root ?? process.cwd());
@@ -50,7 +71,7 @@ export async function buildWidgets(options?: BuildWidgetsOptions): Promise<void>
   let widgets = discoverWidgets(srcDir);
   if (widgets.length === 0) {
     console.warn("[glasshome-widgets] No widgets found in", srcDir);
-    return;
+    return {};
   }
 
   if (options?.only) {
@@ -74,8 +95,9 @@ export async function buildWidgets(options?: BuildWidgetsOptions): Promise<void>
   // Shared by every build below: a file that N widgets import is warned about once.
   const uiImportWarned = new Set<string>();
 
+  const shared: Record<string, string[]> = {};
   for (const widget of widgets) {
-    await build({
+    const output = await build({
       configFile: false,
       root,
       plugins: [
@@ -111,6 +133,7 @@ export async function buildWidgets(options?: BuildWidgetsOptions): Promise<void>
       },
       logLevel: "warn",
     });
+    shared[widget.name] = sharedFoldersOf(output, srcDir);
     const definition = await checkBuiltWidget({
       outDir,
       name: widget.name,
@@ -120,4 +143,5 @@ export async function buildWidgets(options?: BuildWidgetsOptions): Promise<void>
   }
 
   generateRegistry(srcDir, outDir);
+  return shared;
 }

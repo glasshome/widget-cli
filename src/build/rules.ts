@@ -37,6 +37,16 @@ const RULES = {
     status: "error",
     message: "A t() key is not in the widget's locales/en.json.",
   },
+  "CHECK-key-clash": {
+    status: "error",
+    message: "A key is in the widget's catalog and in the catalog of a shared folder it imports.",
+    fix: "Keep the key in one catalog.",
+  },
+  "CHECK-shared-manifest": {
+    status: "error",
+    message: "A shared folder's catalog sets a manifest. key; only a widget's own catalog may.",
+    fix: "Move the key to the widget's own locales/en.json.",
+  },
   "CHECK-name": {
     status: "error",
     message: "The widget's name is blank, holds control characters or mixes scripts.",

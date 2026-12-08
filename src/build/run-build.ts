@@ -36,6 +36,7 @@ export interface BuiltWidget {
   files: string[];
   bytes: number;
   cssBytes: number;
+  shared: string[];
 }
 
 export interface BuildResult extends CommandResult {
@@ -100,16 +101,20 @@ function typecheck(cwd: string, deps: BuildDeps): BuildResult | null {
   }
 }
 
-async function bundle(cwd: string, options: BuildOptions): Promise<CliRefusal | null> {
+async function bundle(
+  cwd: string,
+  options: BuildOptions,
+): Promise<{ refusal: CliRefusal } | { shared: Record<string, string[]> }> {
   const before = process.cwd();
   try {
     process.chdir(cwd);
-    await withQuietStdout(() =>
+    const shared = await withQuietStdout(() =>
       buildWidgets({ root: cwd, srcDir: "src", outDir: "dist", ...options }),
     );
-    return null;
+    return { shared };
   } catch (err) {
-    return { code: "build_failed", message: err instanceof Error ? err.message : String(err) };
+    const message = err instanceof Error ? err.message : String(err);
+    return { refusal: { code: "build_failed", message } };
   } finally {
     process.chdir(before);
   }
@@ -130,8 +135,13 @@ function distFiles(dir: string): string[] {
 
 const sizeOf = (path: string) => (existsSync(path) ? statSync(path).size : 0);
 
-function finishWidget(cwd: string, name: string, manifest: WidgetManifest): BuiltWidget {
-  emitCatalogs(cwd, { name, manifest });
+function finishWidget(
+  cwd: string,
+  name: string,
+  manifest: WidgetManifest,
+  shared: string[],
+): BuiltWidget {
+  emitCatalogs(cwd, { name, manifest }, shared);
   emitFiles(cwd, { name });
   const paths = distPaths(cwd, name);
   return {
@@ -141,6 +151,7 @@ function finishWidget(cwd: string, name: string, manifest: WidgetManifest): Buil
     files: distFiles(paths.dir),
     bytes: sizeOf(paths.js),
     cssBytes: sizeOf(paths.css),
+    shared,
   };
 }
 
@@ -196,8 +207,8 @@ export async function runBuild(
   const cappedCompiler = projectCompilerCap(cwd);
   if (cappedCompiler) return { refusal: cappedCompiler, items: [], widgets: [] };
 
-  const refusal = await bundle(cwd, options);
-  if (refusal) return { refusal, items: [], widgets: [] };
+  const bundled = await bundle(cwd, options);
+  if ("refusal" in bundled) return { refusal: bundled.refusal, items: [], widgets: [] };
 
   const names = options.only ?? available;
 
@@ -210,11 +221,12 @@ export async function runBuild(
       items.push(read.item);
       continue;
     }
-    const found = checkWidget(cwd, name, read.manifest);
+    const shared = bundled.shared[name] ?? [];
+    const found = checkWidget(cwd, name, read.manifest, shared);
     found.push(...widgetCssItems(cwd, name, READABLE_CSS));
     items.push(...found);
     if (found.every((item) => item.status !== "error")) {
-      widgets.push(finishWidget(cwd, name, read.manifest));
+      widgets.push(finishWidget(cwd, name, read.manifest, shared));
     }
   }
   return { items, widgets };

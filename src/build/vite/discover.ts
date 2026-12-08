@@ -9,7 +9,7 @@ interface DiscoveredWidget {
 }
 
 /** `common` and any `_`-prefixed folder hold code the widgets share. */
-const isSharedFolder = (name: string) => name === "common" || name.startsWith("_");
+export const isSharedFolder = (name: string) => name === "common" || name.startsWith("_");
 
 /** A widget is `src/<w>/index.tsx`. */
 export function discoverWidgets(srcDir: string): DiscoveredWidget[] {

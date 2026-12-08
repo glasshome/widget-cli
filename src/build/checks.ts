@@ -17,6 +17,7 @@ import type { ReportItem } from "../cli/report";
 import { localeFiles } from "../utils/catalogs";
 import { widgetSourceFiles } from "../utils/lint-source";
 import { findTCalls } from "../utils/t-calls";
+import { mergeCatalogs } from "./merge-catalogs";
 import { finding } from "./rules";
 
 type Catalog = Record<string, string>;
@@ -76,6 +77,7 @@ function localeItems(
   locale: { tag: string; path: string },
   manifest: WidgetManifest,
   english: Catalog,
+  mergedEnglish: Catalog,
 ): ReportItem[] {
   if (locale.tag === "en") return [];
   const file = localeRel(name, locale.tag);
@@ -91,7 +93,7 @@ function localeItems(
     );
   }
   for (const key of Object.keys(catalog)) {
-    if (!Object.hasOwn(english, key) && !key.startsWith("manifest.")) {
+    if (!Object.hasOwn(mergedEnglish, key) && !key.startsWith("manifest.")) {
       items.push(
         finding("CHECK-catalog-key", { file }, `${key} is not in ${localeRel(name, "en")}`),
       );
@@ -100,9 +102,14 @@ function localeItems(
   return items;
 }
 
-function tKeyItems(cwd: string, name: string, english: Catalog): ReportItem[] {
+function tKeyItems(
+  cwd: string,
+  name: string,
+  folders: readonly string[],
+  english: Catalog,
+): ReportItem[] {
   const items: ReportItem[] = [];
-  for (const path of widgetSourceFiles(cwd, name)) {
+  for (const path of folders.flatMap((folder) => widgetSourceFiles(cwd, folder))) {
     if (!/\.tsx?$/.test(path)) continue;
     const file = relative(cwd, path);
     for (const call of findTCalls(file, readFileSync(path, "utf8"))) {
@@ -114,18 +121,40 @@ function tKeyItems(cwd: string, name: string, english: Catalog): ReportItem[] {
   return items;
 }
 
-/** The catalog, name and t() checks of one built widget. */
-export function checkWidget(cwd: string, name: string, manifest: WidgetManifest): ReportItem[] {
+function sharedEnglish(cwd: string, folders: readonly string[]) {
+  const items: ReportItem[] = [];
+  const catalogs = folders.map((folder) => {
+    const file = localeRel(folder, "en");
+    const path = resolve(cwd, file);
+    if (!existsSync(path)) return { folder, catalog: {} };
+    const read = readCatalog(path, file);
+    items.push(...read.items);
+    return { folder, catalog: read.catalog };
+  });
+  return { catalogs, items };
+}
+
+/** The catalog, name and t() checks of one built widget, over its own catalog and those of its shared folders. */
+export function checkWidget(
+  cwd: string,
+  name: string,
+  manifest: WidgetManifest,
+  shared: readonly string[] = [],
+): ReportItem[] {
   const enPath = resolve(cwd, localeRel(name, "en"));
   const en = existsSync(enPath)
     ? readCatalog(enPath, localeRel(name, "en"))
     : { catalog: {}, items: [] };
+  const sharedEn = sharedEnglish(cwd, shared);
+  const merged = mergeCatalogs(name, en.catalog, sharedEn.catalogs);
   return [
     ...en.items,
+    ...sharedEn.items,
+    ...merged.items,
     ...manifestTextItems(name, manifest, en.catalog),
     ...localeFiles(resolve(cwd, "src", name, "locales")).flatMap((locale) =>
-      localeItems(name, locale, manifest, en.catalog),
+      localeItems(name, locale, manifest, en.catalog, merged.catalog),
     ),
-    ...tKeyItems(cwd, name, en.catalog),
+    ...tKeyItems(cwd, name, [name, ...shared], merged.catalog),
   ];
 }
