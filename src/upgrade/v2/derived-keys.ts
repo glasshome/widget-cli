@@ -141,7 +141,8 @@ export const bareKeys: RuleImpl = {
         .slice(ctx.root.length + 1)
         .split("/");
       const widget = rel[0] === "src" ? rel[1] : undefined;
-      if (!widget || !ctx.widgets.includes(widget)) return plan;
+      if (!widget || !ctx.widgets.includes(widget) || !/\.tsx?$/.test(file.getFilePath()))
+        return plan;
       const keys = planFor(file, ctx, widget);
       if (!keys) return plan;
       const prefix = `${widget}.`;
