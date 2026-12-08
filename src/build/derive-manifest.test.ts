@@ -90,3 +90,12 @@ test("an authored messages key wins over the transform", async () => {
   expect(bundle).toContain("Authored title");
   expect(bundle).not.toContain("Porch lamp");
 });
+
+test("the registry lists each widget's derived capabilities as its built manifest does", async () => {
+  const dir = writeRun(porchFiles());
+  writeFileSync(join(dir, "src/porch/locales/en.json"), '{"porch.title":"Porch lamp"}');
+  expect(exitCode(await runBuild(dir))).toBe(0);
+  const { capabilities } = readJson(join(dir, "dist/porch/manifest.json"));
+  expect(capabilities.length).toBeGreaterThan(0);
+  expect(readJson(join(dir, "dist/registry.json")).widgets[0].capabilities).toEqual(capabilities);
+});

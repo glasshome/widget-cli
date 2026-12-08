@@ -19,6 +19,7 @@ import {
 import { projectCompilerCap } from "./compiler-cap";
 import { checkManifest, checkWidget, sharedFolders } from "./checks";
 import { buildWidgets } from "./vite";
+import { generateRegistry } from "./vite/discover";
 import type { IntrospectSession } from "./vite/introspect-session";
 import { finding } from "./rules";
 import { widgetCssItems } from "./css-reads";
@@ -230,6 +231,7 @@ export async function runBuild(
       widgets.push(finishWidget(cwd, name, read.manifest, sharedFiles));
     }
   }
+  await withQuietStdout(async () => generateRegistry(join(cwd, "src"), join(cwd, "dist")));
   return { items, widgets };
 }
 
