@@ -10,6 +10,7 @@ type CliCode =
   | "sdk_major_unsupported"
   | "compiler_above_cap"
   | "no_widgets"
+  | "stage_no_guest"
   | "auth_failed"
   | "upload_failed";
 

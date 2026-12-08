@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "bun:test";
-import { assertWidgetSdk, fetchStage } from "./stage";
+import { assertWidgetSdk, fetchStage, pickStageGuest } from "./stage";
 
 const FILES: Record<string, string> = { "stage.js": "export {}", "assets/a.css": "a{}" };
 const SHA = "0".repeat(64);
@@ -173,4 +173,34 @@ test("two first runs at once both end with the verified stage", async () => {
   ]);
   expect(a.dir).toBe(b.dir);
   expect(await Bun.file(join(a.dir, "stage.js")).text()).toBe(FILES["stage.js"]);
+});
+
+test("the guest is the one of the range's lowest major", () => {
+  const both = { sdkVersion: "1.36.1", sdkVersions: { 1: "1.36.1", 2: "2.0.0" } as const };
+  expect(pickStageGuest(both, "^2.0.0")).toEqual({ ok: true, major: 2 });
+  expect(pickStageGuest(both, "^1.30.0")).toEqual({ ok: true, major: 1 });
+  expect(
+    pickStageGuest({ sdkVersion: "2.0.0-rc.1", sdkVersions: { 2: "2.0.0-rc.1" } }, "^2.0.0"),
+  ).toEqual({ ok: true, major: 2 });
+});
+
+test("an open range is judged by the guest the stage mounts it in", () => {
+  const both = { sdkVersion: "1.36.1", sdkVersions: { 1: "1.36.1", 2: "2.0.0" } as const };
+  expect(pickStageGuest(both, ">=1.40.0").ok).toBe(false);
+  expect(pickStageGuest(both, ">=1.30.0")).toEqual({ ok: true, major: 1 });
+});
+
+test("a stage with no guest of the widget's major refuses and names --dash", () => {
+  expect(pickStageGuest({ sdkVersion: "1.36.1", sdkVersions: { 1: "1.36.1" } }, "^2.0.0")).toEqual({
+    ok: false,
+    refusal: {
+      code: "stage_no_guest",
+      message: "The stage serves widget SDK 1.36.1; this widget needs ^2.0.0.",
+      next: "Run against a Dash 1.6 home: bun widget dev --dash <url>",
+    },
+  });
+});
+
+test("a stage without sdkVersions is one guest of its own major", () => {
+  expect(pickStageGuest({ sdkVersion: "1.30.0" }, "^1.0.0")).toEqual({ ok: true, major: 1 });
 });

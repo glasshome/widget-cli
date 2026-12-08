@@ -3,7 +3,6 @@ import { stageUrl } from "./serve";
 
 const server = {
   base: "http://127.0.0.1:1/index.html",
-  withManifest: new Set<string>(),
   withCss: new Set<string>(),
 };
 
@@ -17,4 +16,9 @@ test("a sheet request asks the stage to open that dialog tab", () => {
 test("a plain request opens no dialog", () => {
   const url = new URL(stageUrl(server, { widget: "climate", ex: 0, theme: "dark" }));
   expect(url.searchParams.has("sheet")).toBe(false);
+});
+
+test("a request always names the built manifest", () => {
+  const url = new URL(stageUrl(server, { widget: "hello", ex: 0, theme: "light" }));
+  expect(url.searchParams.get("man")).toBe("/manifest/hello.json");
 });

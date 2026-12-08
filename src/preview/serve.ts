@@ -1,10 +1,8 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { buildWidgets } from "../build/vite";
-import { widgetDistPaths } from "../build/vite/dist-layout";
-import semver from "semver";
-import { formatRefusal } from "../cli/report";
-import { projectSdkRefusal } from "../utils/widget-build";
+import { runBuild } from "../build/run-build";
+import { distPaths } from "../utils/manifest";
+import { existsSync } from "node:fs";
+import { formatItem, formatRefusal } from "../cli/report";
 import { startStageServer } from "./stage-server";
 import { assertWidgetSdk, fetchStage, readStage, stageCacheRoot } from "./stage";
 
@@ -14,7 +12,6 @@ export interface HarnessServer {
   distDir: string;
   widgets: string[];
   sdkVersion: string;
-  withManifest: ReadonlySet<string>;
   withCss: ReadonlySet<string>;
   close: () => Promise<void>;
 }
@@ -31,12 +28,14 @@ export interface StageRequest {
 }
 
 export function stageUrl(
-  server: Pick<HarnessServer, "base" | "withManifest" | "withCss">,
+  server: Pick<HarnessServer, "base" | "withCss">,
   req: StageRequest,
 ): string {
-  const q = new URLSearchParams({ src: `/dist/${req.widget}/index.js` });
+  const q = new URLSearchParams({
+    src: `/dist/${req.widget}/index.js`,
+    man: `/manifest/${req.widget}.json`,
+  });
   if (server.withCss.has(req.widget)) q.set("css", `/dist/${req.widget}/index.css`);
-  if (server.withManifest.has(req.widget)) q.set("man", `/manifest/${req.widget}.json`);
   q.set("ex", String(req.ex));
   q.set("theme", req.theme);
   if (req.box) {
@@ -65,28 +64,20 @@ export async function serveHarness(
   const cacheRoot = stageCacheRoot(dashUrl);
   const distDir = resolve(projectDir, "dist");
 
-  const refusal = projectSdkRefusal(projectDir);
-  if (refusal) throw new Error(formatRefusal(refusal));
   progress(only.length ? `Building ${only.join(", ")}...` : "Building widgets...");
-  process.chdir(projectDir);
-  await buildWidgets({ srcDir: "src", outDir: "dist", ...(only.length ? { only } : {}) });
+  const built = await runBuild(projectDir, only.length ? { only } : {});
+  if (built.refusal) throw new Error(formatRefusal(built.refusal));
+  const errors = built.items.filter((item) => item.status === "error");
+  if (errors.length) throw new Error(errors.map(formatItem).join("\n"));
 
-  const widgets = readdirSync(distDir)
-    .filter((n) => existsSync(widgetDistPaths(distDir, n).js))
-    .filter((n) => (only.length ? only.includes(n) : true))
-    .sort();
-
-  const manifestPath = (name: string) => widgetDistPaths(distDir, name).manifest;
-  const withManifest = new Set(widgets.filter((name) => existsSync(manifestPath(name))));
-  const withCss = new Set(widgets.filter((name) => existsSync(widgetDistPaths(distDir, name).css)));
+  const widgets = built.widgets.map((w) => w.name).sort();
+  const manifestPath = (name: string) => distPaths(projectDir, name).manifest;
+  const withCss = new Set(widgets.filter((name) => existsSync(distPaths(projectDir, name).css)));
 
   progress(`Fetching the stage from ${dashUrl}...`);
   const stage = await fetchStage(dashUrl, cacheRoot, "*", note);
-  for (const name of withManifest) {
-    const range = (JSON.parse(readFileSync(manifestPath(name), "utf8")) as { sdkVersion?: string })
-      .sdkVersion;
-    if (range && semver.validRange(range)) assertWidgetSdk(stage, name, range);
-  }
+  for (const widget of built.widgets)
+    assertWidgetSdk(stage, widget.name, widget.manifest.sdkVersion);
 
   const server = startStageServer({ files: readStage(stage), distDir, widgets, manifestPath });
   return {
@@ -95,7 +86,6 @@ export async function serveHarness(
     distDir,
     widgets,
     sdkVersion: stage.sdkVersion,
-    withManifest,
     withCss,
     close: server.stop,
   };

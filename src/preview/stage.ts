@@ -11,7 +11,11 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { checkSdkCompat } from "@glasshome/widget-contract";
 import { systemClock, withDeadline } from "@glasshome/widget-contract/clock";
+import type { SdkMajor } from "@glasshome/widget-contract/sdk-version";
+import type { CliRefusal } from "../cli/codes";
+import { formatRefusal } from "../cli/report";
 import semver from "semver";
 
 const STAGE_VERSION = 1;
@@ -27,14 +31,14 @@ const SHA256_HEX = /^[0-9a-f]{64}$/;
 export interface StageDir {
   dir: string;
   sdkVersion: string;
-  sdkVersions: string[];
+  sdkVersions?: Partial<Record<SdkMajor, string>>;
   from: "network" | "cache";
 }
 
-interface StageManifest {
+export interface StageManifest {
   stageVersion: number;
   sdkVersion: string;
-  sdkVersions?: Record<string, string>;
+  sdkVersions?: Partial<Record<SdkMajor, string>>;
   files: Record<string, string>;
 }
 
@@ -158,19 +162,49 @@ function parseManifest(bytes: Uint8Array): StageManifest {
   return m as StageManifest;
 }
 
-function runsSdks(manifest: StageManifest): string[] {
-  return [...new Set([manifest.sdkVersion, ...Object.values(manifest.sdkVersions ?? {})])];
+export type StageGuest = { ok: true; major: SdkMajor } | { ok: false; refusal: CliRefusal };
+
+/** The guest the stage mounts a widget in: the one of the range's lowest major, and only when it admits the range. */
+export function pickStageGuest(
+  stage: Pick<StageManifest, "sdkVersion" | "sdkVersions">,
+  widgetRange: string,
+): StageGuest {
+  const served = Object.entries(stage.sdkVersions ?? {}).flatMap(([major, version]) =>
+    version ? [[Number(major) as SdkMajor, version] as const] : [],
+  );
+  const guests = served.length
+    ? served
+    : [[semver.major(stage.sdkVersion) as SdkMajor, stage.sdkVersion] as const];
+  const major = semver.validRange(widgetRange) ? semver.minVersion(widgetRange)?.major : undefined;
+  const guest = guests.find(([m]) => m === major);
+  if (guest && checkSdkCompat(guest[1], widgetRange).kind === "mount")
+    return { ok: true, major: guest[0] };
+  const versions = [...new Set(guests.map(([, version]) => version))];
+  return {
+    ok: false,
+    refusal: {
+      code: "stage_no_guest",
+      message: `The stage serves widget SDK ${versions.join(" and ")}; this widget needs ${widgetRange}.`,
+      next: "Run against a Dash 1.6 home: bun widget dev --dash <url>",
+    },
+  };
 }
 
-function assertSdk(versions: string[], range: string, label?: string): void {
-  if (!versions.some((v) => semver.satisfies(v, range)))
+function assertSdk(
+  stage: Pick<StageManifest, "sdkVersion" | "sdkVersions">,
+  range: string,
+  label?: string,
+): void {
+  if (range === "*") return;
+  const guest = pickStageGuest(stage, range);
+  if (!guest.ok)
     throw new Error(
-      `${label ? `${label}: ` : ""}the stage runs SDK ${versions.join(" and ")}, outside the widget's sdkVersion ${range}`,
+      label ? `${label}: ${formatRefusal(guest.refusal)}` : formatRefusal(guest.refusal),
     );
 }
 
 function stageDir(dir: string, manifest: StageManifest, from: StageDir["from"]): StageDir {
-  return { dir, sdkVersion: manifest.sdkVersion, sdkVersions: runsSdks(manifest), from };
+  return { dir, sdkVersion: manifest.sdkVersion, sdkVersions: manifest.sdkVersions, from };
 }
 
 function verifiedEntry(dir: string): StageManifest | null {
@@ -247,7 +281,7 @@ export async function fetchStage(
       throw new Error(
         `${base.origin} is unreachable and no stage is cached: ${(err as Error).message}`,
       );
-    assertSdk(runsSdks(cached.manifest), widgetSdkRange);
+    assertSdk(cached.manifest, widgetSdkRange);
     note(
       `${base.origin} is unreachable; using the cached stage (SDK ${cached.manifest.sdkVersion})`,
     );
@@ -255,7 +289,7 @@ export async function fetchStage(
   }
 
   const manifest = parseManifest(manifestBytes);
-  assertSdk(runsSdks(manifest), widgetSdkRange);
+  assertSdk(manifest, widgetSdkRange);
   const dir = join(cacheRoot, sha256(manifestBytes));
   if (verifiedEntry(dir)) return stageDir(dir, manifest, "cache");
 
@@ -287,5 +321,5 @@ export function readStage(stage: StageDir): Map<string, Uint8Array> {
 
 /** Throws naming `label` when the stage's SDK is outside `range`. */
 export function assertWidgetSdk(stage: StageDir, label: string, range: string): void {
-  assertSdk(stage.sdkVersions, range, label);
+  assertSdk(stage, range, label);
 }
