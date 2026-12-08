@@ -88,3 +88,14 @@ test("a shared file no bundle imports is not checked against the catalog", async
   );
   expect((await runBuild(dir)).items).toEqual([]);
 });
+
+test("the bundled messages hold the shared English the sidecar holds", async () => {
+  const dir = runCopy("shared-catalog");
+  expect((await runBuild(dir)).items).toEqual([]);
+  const a = readFileSync(join(dir, "dist/a/index.js"), "utf8");
+  const b = readFileSync(join(dir, "dist/b/index.js"), "utf8");
+  expect(a).toContain('title: ["A"]');
+  expect(a).toContain('kwh: [{ arg: "value" }, " kWh"]');
+  expect(b).toContain('kwh: [{ arg: "value" }, " kWh"]');
+  expect(b).not.toContain("__GLASSHOME_SHARED_MESSAGES__");
+});
