@@ -25,9 +25,8 @@ export function siteHit(
   return hit;
 }
 
-export function currentLine(hit: RuleHit): number {
-  const node = anchors.get(hit);
-  return node && !node.wasForgotten() ? node.getStartLineNumber() : hit.line;
+export function anchorOf(hit: RuleHit): Node | undefined {
+  return anchors.get(hit);
 }
 
 function declarationsOf(file: SourceFile, module: string): ImportDeclaration[] {
