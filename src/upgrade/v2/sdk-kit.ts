@@ -61,7 +61,7 @@ function scopeFunction(node: Node): ScopeFunction | undefined {
   return found;
 }
 
-function isReference(id: Identifier): boolean {
+export function isReference(id: Identifier): boolean {
   const parent = id.getParent();
   if (Node.isPropertyAccessExpression(parent)) return parent.getNameNode() !== id;
   if (Node.isPropertyAssignment(parent) || Node.isPropertySignature(parent)) {
@@ -72,12 +72,12 @@ function isReference(id: Identifier): boolean {
   return true;
 }
 
-function boundToImport(id: Identifier): boolean {
+export function boundToImport(id: Identifier): boolean {
   const decls = id.getSymbol()?.getDeclarations() ?? [];
   return decls.length === 0 || decls.every((d) => Node.isImportSpecifier(d));
 }
 
-function localsOf(file: SourceFile, modules: readonly string[], name: string): string[] {
+export function localsOf(file: SourceFile, modules: readonly string[], name: string): string[] {
   return modules.flatMap((module) => importedAs(file, module, name));
 }
 

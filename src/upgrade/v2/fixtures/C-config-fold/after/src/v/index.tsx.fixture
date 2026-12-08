@@ -1,0 +1,5 @@
+import { defineWidget, field } from "@glasshome/widget-sdk";
+
+const configSchema = { a: field.number() };
+
+export default defineWidget({ manifest: { name: "v" }, settings: configSchema, component: () => <b /> });

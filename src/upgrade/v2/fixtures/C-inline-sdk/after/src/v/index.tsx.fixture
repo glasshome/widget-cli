@@ -1,0 +1,8 @@
+import { defineWidget } from "@glasshome/widget-sdk";
+
+export default defineWidget({
+  manifest: {
+    name: "porch",
+  },
+  component: () => <b />,
+});

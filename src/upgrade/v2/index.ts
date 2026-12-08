@@ -9,6 +9,17 @@ import {
   packageTools,
   solidTesting,
 } from "./project";
+import {
+  componentReturn,
+  configCheck,
+  configFold,
+  configShapeType,
+  fieldType,
+  inlineSdk,
+  manifestDerived,
+  readonlyIds,
+  zodRule,
+} from "./c-settings";
 import { sdkConfig } from "./sdk-config";
 import {
   sdkCamera,
@@ -121,6 +132,15 @@ export const RULE_IMPLS = {
   "S2-owned-write": ownedWrite,
   "S2-read-after-write": readAfterWrite,
   "SDK-config": sdkConfig,
+  "C-config-fold": configFold,
+  "C-config-check": configCheck,
+  "C-readonly-ids": readonlyIds,
+  "C-config-shape-type": configShapeType,
+  "C-field-type": fieldType,
+  "C-inline-sdk": inlineSdk,
+  "C-manifest-derived": manifestDerived,
+  "C-component-return": componentReturn,
+  "C-zod": zodRule,
   "SDK-locale": sdkLocale,
   "SDK-dims": sdkDims,
   "SDK-camera": sdkCamera,

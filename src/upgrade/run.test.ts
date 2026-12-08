@@ -74,7 +74,7 @@ test("rules, then install at the install root, then build", async () => {
   calls.length = 0;
   const result = await runUpgrade(dir, {}, deps);
   expect(calls).toEqual([`install ${dir}`, `build ${dir}`]);
-  expect(result.summary).toMatchObject({ widgets: 1, done: 1, check: 0, fix: 0, already: false });
+  expect(result.summary).toMatchObject({ widgets: 1, done: 2, check: 0, fix: 0, already: false });
   expect(exitCode(result)).toBe(0);
 });
 
