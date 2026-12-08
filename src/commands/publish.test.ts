@@ -323,23 +323,6 @@ test("a Hub that answers without uploads stops the publish before any upload", a
   expect(hub.confirms).toEqual([]);
 });
 
-test("a bundle that imports a chunk is refused until the Hub stores chunks", async () => {
-  const dir = copyOf("one-widget");
-  writeFileSync(join(dir, "src/hello/panel.ts"), "export const panel = () => 'panel';\n");
-  const entry = join(dir, "src/hello/index.tsx");
-  writeFileSync(
-    entry,
-    readFileSync(entry, "utf8").replace(
-      "component: () => {",
-      'component: () => {\n    void import("./panel");',
-    ),
-  );
-  const hub = fixtureHub();
-  const result = await publish(dir, hub, { bump: "patch", scope: "ada" });
-  expect(result.refusal?.code).toBe("chunks_unsupported");
-  expect(hub.requests).toEqual([]);
-});
-
 test("a Hub that stalls the publish request ends in hub_timeout naming the step", async () => {
   const clock = createManualClock();
   let arrived = () => {};

@@ -172,10 +172,6 @@ const entryOf = (path: string, data: Buffer): SidecarEntry => ({
   bytes: data.byteLength,
 });
 
-function importsChunk(bundle: Buffer): boolean {
-  return /["'`]\.\/chunks\//.test(bundle.toString("utf8"));
-}
-
 const pathsOf = (built: BuiltWidget) => widgetDistPaths(dirname(built.dir), built.name);
 
 function writeFloor(built: BuiltWidget, floor: string): void {
@@ -295,16 +291,6 @@ export async function runPublish(
   const built = await build(cwd, name.value);
   if (!built.ok) return refused(built.refusal, built.items);
   const widget = built.value;
-  if (importsChunk(readFileSync(pathsOf(widget).js))) {
-    return refused(
-      {
-        code: "chunks_unsupported",
-        message: `dist/${widget.name}/index.js imports chunks, and the Hub stores no chunks yet.`,
-        next: "Remove the dynamic import, or wait for the Hub to serve chunks",
-      },
-      built.items,
-    );
-  }
 
   try {
     await enforceCliVersion(hubUrl);

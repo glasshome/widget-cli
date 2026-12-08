@@ -100,7 +100,7 @@ export async function buildWidgets(options?: BuildWidgetsOptions): Promise<void>
         },
         rollupOptions: {
           external: isWidgetExternal,
-          output: { chunkFileNames: `${widget.name}/chunks/[name]-[hash].js` },
+          output: { codeSplitting: false },
         },
         outDir,
         emptyOutDir: false,

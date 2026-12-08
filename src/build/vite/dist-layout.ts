@@ -7,7 +7,7 @@ export interface WidgetDistPaths {
   manifest: string;
 }
 
-/** `<outDir>/<w>/` holds one widget's bundle, stylesheet, manifest, chunks and sidecars. */
+/** `<outDir>/<w>/` holds one widget's bundle, stylesheet, manifest and sidecars. */
 export function widgetDistPaths(outDir: string, name: string): WidgetDistPaths {
   const dir = join(outDir, name);
   return {

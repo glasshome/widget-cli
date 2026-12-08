@@ -23,7 +23,6 @@ type CliCode =
   | "floor_unknown"
   | "hub_refused"
   | "hub_timeout"
-  | "chunks_unsupported"
   | "no_stable_dash"
   | "publish_cancelled";
 

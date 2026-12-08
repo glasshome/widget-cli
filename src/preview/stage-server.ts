@@ -1,5 +1,4 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import lucideJson from "@iconify-json/lucide/icons.json";
 import mdiJson from "@iconify-json/mdi/icons.json";
 import type { IconifyJSON } from "@iconify/types";
@@ -16,7 +15,6 @@ const ICON_SETS: Record<string, IconifyJSON> = {
 const ICON_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_ICONS = 256;
 const BUNDLE = /^\/dist\/([A-Za-z0-9._-]+)\/index\.(js|css)$/;
-const CHUNK = /^\/dist\/([A-Za-z0-9._-]+)\/chunks\/([A-Za-z0-9._-]+\.js)$/;
 const MANIFEST = /^\/manifest\/([A-Za-z0-9._-]+)\.json$/;
 const ICONS = /^\/iconify\/([a-z0-9-]+)\.json$/;
 
@@ -75,11 +73,6 @@ export function startStageServer(opts: StageServerOptions): {
       const bundle = BUNDLE.exec(path);
       if (bundle?.[1] && bundle[2] && opts.widgets.includes(bundle[1])) {
         const file = widgetDistPaths(opts.distDir, bundle[1])[bundle[2] === "js" ? "js" : "css"];
-        return existsSync(file) ? text(readFileSync(file, "utf8")) : text("Not Found", 404);
-      }
-      const chunk = CHUNK.exec(path);
-      if (chunk?.[1] && chunk[2] && opts.widgets.includes(chunk[1])) {
-        const file = join(widgetDistPaths(opts.distDir, chunk[1]).dir, "chunks", chunk[2]);
         return existsSync(file) ? text(readFileSync(file, "utf8")) : text("Not Found", 404);
       }
       const manifest = MANIFEST.exec(path);
