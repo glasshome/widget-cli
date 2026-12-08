@@ -1,4 +1,4 @@
-import { type CallExpression, Node } from "ts-morph";
+import { type CallExpression, Node, type SourceFile, SyntaxKind } from "ts-morph";
 import { typeNameIs } from "./ast";
 import { isComponentFunction } from "./solid-kit";
 
@@ -68,4 +68,23 @@ export function isStoreOrProps(node: Node): boolean {
       Node.isArrowFunction(fn) || Node.isFunctionExpression(fn) || Node.isFunctionDeclaration(fn);
     return hasParameters && fn.getParameters()[0] === decl && isComponentFunction(fn);
   });
+}
+
+export function setterGetters(file: SourceFile): Map<string, string> {
+  const pairs = new Map<string, string>();
+  for (const decl of file.getDescendantsOfKind(SyntaxKind.VariableDeclaration)) {
+    const pattern = decl.getNameNode();
+    const init = decl.getInitializer();
+    const callee = init && Node.isCallExpression(init) ? init.getExpression() : undefined;
+    if (!Node.isArrayBindingPattern(pattern) || !callee || !SIGNAL_MAKERS.has(callee.getText())) {
+      continue;
+    }
+    const [value, setter] = pattern.getElements();
+    const valueName = value && Node.isBindingElement(value) ? value.getNameNode() : undefined;
+    const setterName = setter && Node.isBindingElement(setter) ? setter.getNameNode() : undefined;
+    if (valueName && setterName && Node.isIdentifier(valueName) && Node.isIdentifier(setterName)) {
+      pairs.set(setterName.getText(), valueName.getText());
+    }
+  }
+  return pairs;
 }

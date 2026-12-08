@@ -50,6 +50,15 @@ import {
   onMountRule,
   refTiming,
 } from "./solid-effects";
+import {
+  frozenProp,
+  ownedWrite,
+  readAfterWrite,
+  resourceRule,
+  selectorRule,
+  signalFn,
+  transitionRule,
+} from "./solid-async";
 
 export const RULE_IMPLS = {
   "P-tsconfig": tsconfigRule,
@@ -94,5 +103,12 @@ export const RULE_IMPLS = {
   "S2-on-mount": onMountRule,
   "S2-ref-timing": refTiming,
   "S2-create-root": createRootRule,
+  "S2-resource": resourceRule,
+  "S2-transition": transitionRule,
+  "S2-selector": selectorRule,
+  "S2-frozen-prop": frozenProp,
+  "S2-signal-fn": signalFn,
+  "S2-owned-write": ownedWrite,
+  "S2-read-after-write": readAfterWrite,
   "SDK-config": sdkConfig,
 } satisfies Record<RuleId, RuleImpl>;

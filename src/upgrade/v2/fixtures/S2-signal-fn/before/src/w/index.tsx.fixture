@@ -1,0 +1,10 @@
+import { createSignal } from "solid-js";
+
+const noop = () => {};
+
+export default function W(props) {
+  const [cb, setCb] = createSignal(noop);
+  const [stored] = createSignal(() => noop);
+  const [count] = createSignal(0);
+  return <p onClick={() => setCb(noop)}>{String(cb)}{String(stored)}{count()}</p>;
+}

@@ -1,0 +1,12 @@
+import { createSignal, flush } from "solid-js";
+
+declare function warn(): void;
+
+export function change(v: number) {
+  const [level, setLevel] = createSignal(0);
+  setLevel(v);
+  if (level() > 3) warn();
+  setLevel(v + 1);
+  flush();
+  return level();
+}

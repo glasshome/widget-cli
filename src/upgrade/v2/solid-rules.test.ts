@@ -171,3 +171,37 @@ test("S2-create-root wraps a root nested in an effect once", async () => {
   expect(text).toContain("runWithOwner(null, () => createRoot(() => stop()));");
   expect(hits).toEqual(["check:4"]);
 });
+
+test("S2-frozen-prop leaves a props read outside a component's top level", async () => {
+  const source = [
+    "export function helper(props) {",
+    "  const size = props.size;",
+    "  return size;",
+    "}",
+    "export function W(props) {",
+    "  const items = () => props.items;",
+    "  return <b>{items()}</b>;",
+    "}",
+    "",
+  ].join("\n");
+  const { text, hits } = await rewrite("S2-frozen-prop", source);
+  expect(text).toBe(source);
+  expect(hits).toEqual([]);
+});
+
+test("S2-read-after-write lists each stale read once and skips reads after flush", async () => {
+  const source = [
+    'import { createSignal, flush } from "solid-js";',
+    "export function go(v: number) {",
+    "  const [n, setN] = createSignal(0);",
+    "  setN(v);",
+    "  const a = n();",
+    "  const b = n();",
+    "  flush();",
+    "  return a + b + n();",
+    "}",
+    "",
+  ].join("\n");
+  const { hits } = await rewrite("S2-read-after-write", source);
+  expect(hits).toEqual(["fix:5", "fix:6"]);
+});
