@@ -1,23 +1,11 @@
-import {
-  cpSync,
-  existsSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { cancel, confirm, log, note, spinner, text } from "@clack/prompts";
 import color from "picocolors";
 import { writeAgentStubs } from "../utils/agent-guide";
 import { cancelled } from "../utils/prompt";
-import { defaultSdkRange, FALLBACK_SDK_RANGE } from "../utils/sdk-version";
-import { getCliVersion } from "../utils/version";
-import { promptWidgetDetails, scaffoldWidget } from "./add";
-
-const templateDir = resolve(import.meta.dir, "../../template");
+import { renderScaffold } from "../scaffold/render";
+import { promptWidgetDetails } from "./add";
 
 /** Walk up from cwd looking for a package.json with a `workspaces` field. */
 function findMonorepoRoot(from: string): string | null {
@@ -93,53 +81,18 @@ export async function runCreate() {
   s.start("Scaffolding widget project...");
 
   try {
-    cpSync(templateDir, targetDir, { recursive: true });
-
-    // Strip .template suffixes (used to prevent IDE type-checking of template files)
-    function processDir(dir: string) {
-      for (const entry of readdirSync(dir)) {
-        const fullPath = join(dir, entry);
-        if (statSync(fullPath).isDirectory()) {
-          processDir(fullPath);
-          continue;
-        }
-        if (entry.endsWith(".template")) {
-          renameSync(fullPath, join(dir, entry.replace(/\.template$/, "")));
-        }
-      }
+    const files = renderScaffold({
+      name: widgetDetails.widgetName,
+      description:
+        widgetDetails.description ||
+        projectDescription ||
+        `A GlassHome widget: ${widgetDetails.widgetName}`,
+      project: projectName,
+    });
+    for (const [path, content] of Object.entries(files)) {
+      mkdirSync(dirname(join(targetDir, path)), { recursive: true });
+      writeFileSync(join(targetDir, path), content);
     }
-    processDir(targetDir);
-
-    // Remove the template's src/index.tsx (it will be placed into a widget subdir)
-    const oldSrcIndex = join(targetDir, "src/index.tsx");
-    if (existsSync(oldSrcIndex)) {
-      rmSync(oldSrcIndex);
-    }
-
-    const projectDesc = projectDescription || `A GlassHome widget project: ${projectName}`;
-
-    // Replace project-level placeholders in package.json. Pin the CLI to the
-    // version that scaffolded the project (caret) so `bun widget` resolves the
-    // project-local binary and `bun update` keeps it current, instead of a
-    // stale global/bunx copy.
-    const pkgPath = join(targetDir, "package.json");
-    let pkgContent = readFileSync(pkgPath, "utf-8");
-    pkgContent = pkgContent.replace(/PROJECT_NAME/g, projectName);
-    pkgContent = pkgContent.replace(/PROJECT_DESCRIPTION/g, projectDesc);
-    pkgContent = pkgContent.replace(/CLI_VERSION/g, `^${getCliVersion()}`);
-    // Nothing is installed yet, so this comes from the SDK the CLI ships against.
-    pkgContent = pkgContent.replace(/SDK_RANGE/g, defaultSdkRange() ?? FALLBACK_SDK_RANGE);
-    writeFileSync(pkgPath, pkgContent);
-
-    // Replace project-level placeholders in README.md
-    const readmePath = join(targetDir, "README.md");
-    let readmeContent = readFileSync(readmePath, "utf-8");
-    readmeContent = readmeContent.replace(/PROJECT_NAME/g, projectName);
-    readmeContent = readmeContent.replace(/PROJECT_DESCRIPTION/g, projectDesc);
-    writeFileSync(readmePath, readmeContent);
-
-    // Create the first widget in src/{widgetName}/
-    scaffoldWidget(targetDir, widgetDetails);
     writeAgentStubs(targetDir);
 
     s.stop("Widget project created!");

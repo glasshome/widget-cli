@@ -1,19 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { cancel, log, text } from "@clack/prompts";
 import { cancelled } from "../utils/prompt";
-import { defaultSdkRange, FALLBACK_SDK_RANGE } from "../utils/sdk-version";
-
-/** Capitalize kebab-case into PascalCase for component names. */
-function capitalize(str: string): string {
-  return str
-    .split("-")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join("");
-}
+import { renderScaffold } from "../scaffold/render";
 
 /** Create the widget source files in src/{widgetName}/. */
-export function scaffoldWidget(
+function scaffoldWidget(
   cwd: string,
   opts: {
     widgetName: string;
@@ -27,36 +19,15 @@ export function scaffoldWidget(
     throw new Error(`src/${widgetName}/ already exists`);
   }
 
-  mkdirSync(widgetDir, { recursive: true });
-
-  const displayName = capitalize(widgetName);
-  const widgetDescription = description || `A GlassHome dashboard widget: ${widgetName}`;
-
-  // The range the host checks before mounting, derived from the SDK this
-  // project actually builds against. Hardcoding it produced widgets that
-  // declared a 0.2-era range while running on 1.x, which reads as "pre-1.0" to
-  // `requiresCapabilities` and quietly excused them from declaring capabilities.
-  const sdkRange = defaultSdkRange(cwd) ?? FALLBACK_SDK_RANGE;
-
-  // Read index.tsx template from the template directory
-  const templateDir = resolve(import.meta.dir, "../../template");
-  let srcContent = readFileSync(resolve(templateDir, "src/index.tsx.template"), "utf-8");
-  srcContent = srcContent.replace(/WIDGET_NAME/g, displayName);
-  srcContent = srcContent.replace(/SDK_RANGE/g, sdkRange);
-  writeFileSync(resolve(widgetDir, "index.tsx"), srcContent);
-
-  // Matches the template's inline manifest: it reads one sensor.
-  const manifest = {
-    name: displayName,
-    description: widgetDescription,
-    minSize: { w: 1, h: 1 },
-    maxSize: { w: 8, h: 8 },
-    defaultSize: { w: 2, h: 2 },
-    sdkVersion: sdkRange,
-    capabilities: [{ domain: "sensor", access: "read" }],
-    version: "0.1.0",
-  };
-  writeFileSync(resolve(widgetDir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+  const files = renderScaffold({
+    name: widgetName,
+    description: description || `A GlassHome dashboard widget: ${widgetName}`,
+  });
+  for (const [path, content] of Object.entries(files)) {
+    if (!path.startsWith(`src/${widgetName}/`)) continue;
+    mkdirSync(dirname(resolve(cwd, path)), { recursive: true });
+    writeFileSync(resolve(cwd, path), content);
+  }
 }
 
 /** Interactive prompts for widget details. Returns null if cancelled. */
@@ -126,7 +97,7 @@ export async function runAdd(
   try {
     scaffoldWidget(cwd, details);
     log.success(`Widget "${details.widgetName}" added at src/${details.widgetName}/`);
-    log.info("Run `bun run build` to include it in the registry.");
+    log.info("Run `bun widget build` to build it.");
   } catch (err) {
     log.error(`Failed to add widget: ${err instanceof Error ? err.message : String(err)}`);
     process.exit(1);
