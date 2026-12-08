@@ -1,0 +1,7 @@
+import { defineWidget } from "@glasshome/widget-sdk";
+
+function Notice(props: { kind: "empty" | "unavailable" }) {
+  return <p>{props.kind === "unavailable" ? "Reconnecting" : "Nothing yet"}</p>;
+}
+
+export default defineWidget({ component: () => <Notice kind="empty" /> });

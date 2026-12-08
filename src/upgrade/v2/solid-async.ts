@@ -86,6 +86,8 @@ export const signalFn: RuleImpl = {
         const initial = call.getArguments()[0];
         if (!initial) continue;
         if (isFunctionNode(initial)) {
+          const [declared] = call.getTypeArguments();
+          if (declared && !declared.getType().getCallSignatures().length) continue;
           const returned = initial.getReturnType();
           if (returned.getNonNullableType().getCallSignatures().length) continue;
           held.push({

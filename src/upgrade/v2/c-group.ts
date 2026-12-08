@@ -358,6 +358,16 @@ export const groupRows: RuleImpl = {
 const EXAMPLE_TITLE =
   "The example's title went with the title field. It changes the catalog preview only if the title was shown there.";
 
+function ownsTitle(file: SourceFile): boolean {
+  const fields = localsOf(file, [SDK], "field");
+  return file.getDescendantsOfKind(SyntaxKind.PropertyAssignment).some((prop) => {
+    const init = prop.getInitializer();
+    if (prop.getName() !== "title" || !init || !Node.isCallExpression(init)) return false;
+    const callee = init.getExpression().getText();
+    return fields.some((f) => callee.startsWith(`${f}.`) && callee !== `${f}.title`);
+  });
+}
+
 export const titleField: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-title-field", () => {
@@ -387,6 +397,10 @@ export const titleField: RuleImpl = {
           ownTitle = true;
         }
       }
+      ownTitle ||= file
+        .getDirectory()
+        .getSourceFiles()
+        .some((other) => other !== file && ownsTitle(other));
       if (removed && !ownTitle) {
         for (const manifest of manifestObjects(file)) {
           const examples = manifest.getProperty("examples");

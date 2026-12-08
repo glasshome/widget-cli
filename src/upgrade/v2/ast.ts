@@ -7,6 +7,11 @@ export function localReferences(name: Identifier): Node[] {
   return name.findReferencesAsNodes().filter((ref) => ref.getSourceFile() === file);
 }
 
+export function isTestFile(ctx: RuleContext, file: SourceFile): boolean {
+  const path = relative(ctx.root, file.getFilePath()).split(sep).join("/");
+  return /(^|\/)(tests?|__tests__)\//.test(path) || /\.(test|spec)\.[cm]?[jt]sx?$/.test(path);
+}
+
 const anchors = new WeakMap<RuleHit, Node>();
 
 export function siteHit(

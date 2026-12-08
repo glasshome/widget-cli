@@ -131,7 +131,6 @@ import {
   indexRule,
   mergePropsRule,
   providerRule,
-  showKeyedRule,
   splitPropsRule,
   suspenseRule,
 } from "./solid-flow";
@@ -192,7 +191,6 @@ export const RULE_IMPLS = {
   "S2-context-default": contextDefaultRule,
   "S2-error-boundary": errorBoundaryRule,
   "S2-suspense": suspenseRule,
-  "S2-show-keyed": showKeyedRule,
   "S2-events-ns": eventsNs,
   "S2-events-lower": eventsLower,
   "S2-attr-ns": attrNs,

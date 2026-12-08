@@ -1,0 +1,17 @@
+import { expect, test } from "bun:test";
+import { createSignal, flush } from "solid-js";
+
+function mount() {
+  const [chips, setRaw] = createSignal(0);
+  const setChips = (next: number) => {
+    setRaw(next);
+    flush();
+  };
+  return { chips, setChips };
+}
+
+test("the helper flushes before the read", () => {
+  const { chips, setChips } = mount();
+  setChips(2);
+  expect(chips()).toBe(2);
+});

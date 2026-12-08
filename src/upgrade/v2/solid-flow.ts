@@ -419,37 +419,3 @@ export const suspenseRule: RuleImpl = {
     });
   },
 };
-
-export const showKeyedRule: RuleImpl = {
-  source(file, ctx) {
-    return rewriteFile(ctx, file, "S2-show-keyed", () => {
-      const plan: Plan = { edits: [], held: [] };
-      for (const element of jsxElementsOf(file, localNames(file, [CORE], "Show"))) {
-        if (!Node.isJsxElement(element)) continue;
-        const keyed = attributeNamed(element, "keyed");
-        const init = keyed && Node.isJsxAttribute(keyed) ? keyed.getInitializer() : undefined;
-        const bare =
-          init === undefined ||
-          (Node.isJsxExpression(init) && init.getExpression()?.getText() === "true");
-        const children = element.getJsxChildren().filter((c) => c.getText().trim() !== "");
-        const [child, ...more] = children;
-        const fn = child && Node.isJsxExpression(child) ? child.getExpression() : undefined;
-        if (!keyed || !bare || more.length || !isFunctionNode(fn)) continue;
-        const param = fn.getParameters()[0];
-        const reads = param ? readsAsAccessor(param) : [];
-        if (!reads) continue;
-        plan.edits.push(
-          {
-            start: keyed.getFullStart(),
-            end: keyed.getEnd(),
-            text: "",
-            status: "check",
-            message: ruleWhy("S2-show-keyed"),
-          },
-          ...reads,
-        );
-      }
-      return plan;
-    });
-  },
-};

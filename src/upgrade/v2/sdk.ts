@@ -1,6 +1,7 @@
 import { dirname, join, relative, sep } from "node:path";
 import { WIDGET_SURFACE_V2 } from "@glasshome/widget-contract/widget-surface";
 import { Node, type SourceFile, SyntaxKind } from "ts-morph";
+import { isTestFile } from "./ast";
 import type { RuleImpl } from "./engine";
 import names from "./sdk2-names.json";
 import { SPLINE_SOURCE } from "./spline-source";
@@ -207,7 +208,8 @@ export const sdkUiImport: RuleImpl = {
   source(file, ctx) {
     const moved = moveToSdk(file, UI_MODULES);
     const pending: Pending[] = doneAt(file, moved);
-    for (const entry of leftover(file, UI_MODULES)) {
+    const held = isTestFile(ctx, file) ? [] : leftover(file, UI_MODULES);
+    for (const entry of held) {
       const name =
         entry.node
           .getText()

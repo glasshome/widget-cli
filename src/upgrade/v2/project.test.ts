@@ -43,6 +43,16 @@ test("P-pkg keeps a build tool a file still imports and a types entry still name
   });
 });
 
+test("P-pkg keeps vite while a types entry names a vite subpath", async () => {
+  const text = JSON.stringify({ name: "x", devDependencies: { vite: "^8.1.0" } });
+  const dir = project({
+    "package.json": text,
+    "tsconfig.json": '{ "compilerOptions": { "types": ["bun", "vite/client"] } }',
+  });
+  expect((await runRules(dir, only("P-pkg"))).edits).toBe(0);
+  expect(read(dir, "package.json")).toBe(text);
+});
+
 test("P-scripts drops exactly the template scripts and renames them in workflows", async () => {
   const dir = project({
     "package.json": JSON.stringify({

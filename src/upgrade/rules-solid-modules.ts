@@ -233,19 +233,4 @@ export const SOLID_MODULE_RULES = [
     },
     names: [{ module: "solid-js", names: ["Suspense", "SuspenseList"] }],
   },
-  {
-    id: "S2-show-keyed",
-    kind: "check",
-    family: "S2",
-    title: "`Show` passes an accessor",
-    before: "<Show keyed>{(r) => r.x}",
-    after: "<Show>{(r) => r().x}",
-    why: "Show no longer remounts when the value changes to another object, and r is now an accessor. The callback runs once: read r() inside JSX or an effect, not in the body. Wrap the content in a keyed Show or key it by id if it needs a remount.",
-    example: {
-      lang: "tsx",
-      before: "<Show keyed when={room()}>{(r) => r.name}</Show>",
-      after: "<Show when={room()}>{(r) => r().name}</Show>",
-    },
-    names: [{ module: "solid-js", names: ["Show", "Match"] }],
-  },
 ] as const satisfies readonly UpgradeRule[];

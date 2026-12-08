@@ -198,7 +198,15 @@ function migrateFunction(object: ObjectLiteralExpression): Node | undefined {
   if (Node.isMethodDeclaration(prop)) return prop;
   if (!Node.isPropertyAssignment(prop)) return undefined;
   const init = prop.getInitializer();
-  return init && !Node.isObjectLiteralExpression(init) ? prop : undefined;
+  return init && !Node.isObjectLiteralExpression(init) && !namesSteps(init) ? prop : undefined;
+}
+
+function namesSteps(node: Node): boolean {
+  if (!Node.isIdentifier(node)) return false;
+  return node.getDefinitionNodes().some((decl) => {
+    const init = Node.isVariableDeclaration(decl) ? decl.getInitializer() : undefined;
+    return init !== undefined && Node.isObjectLiteralExpression(init);
+  });
 }
 
 export const migrateSteps: RuleImpl = {

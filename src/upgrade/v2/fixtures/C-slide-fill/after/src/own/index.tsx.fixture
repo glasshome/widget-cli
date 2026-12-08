@@ -1,0 +1,11 @@
+import { defineWidget, Widget } from "@glasshome/widget-sdk";
+
+function Own(props) {
+  return (
+    <Widget slide={level} slideFill={false}>
+      <Widget.SliderFill value={shown()} isDragging={level.dragging()} />
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Own });

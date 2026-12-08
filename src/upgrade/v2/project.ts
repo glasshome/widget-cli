@@ -6,7 +6,7 @@ import { COMMANDS, MOVED, RETIRED } from "../../cli/commands";
 import { findInstallRoot } from "../../cli/project";
 import { renderScaffold } from "../../scaffold/render";
 import type { RuleId } from "../rules";
-import { siteHit } from "./ast";
+import { isTestFile, siteHit } from "./ast";
 import type { RuleContext, RuleHit, RuleImpl } from "./engine";
 
 type Json = Record<string, unknown>;
@@ -205,10 +205,6 @@ export const packageSolid1: RuleImpl = {
   },
 };
 
-function isTestFile(path: string): boolean {
-  return /(^|\/)(tests?|__tests__)\//.test(path) || /\.(test|spec)\.[cm]?[jt]sx?$/.test(path);
-}
-
 function statementsOf(file: SourceFile) {
   return [file, ...file.getDescendantsOfKind(SyntaxKind.Block)].map((node) => node.getStatements());
 }
@@ -217,14 +213,27 @@ function callText(node: Node): string | undefined {
   return Node.isExpressionStatement(node) ? node.getExpression().getText() : undefined;
 }
 
+function flushesItself(write: Node): boolean {
+  const call = Node.isExpressionStatement(write) ? write.getExpression() : undefined;
+  const callee = call && Node.isCallExpression(call) ? call.getExpression() : undefined;
+  if (!callee || !Node.isIdentifier(callee)) return false;
+  return callee.getDefinitionNodes().some((def) => {
+    const init = Node.isVariableDeclaration(def) ? def.getInitializer() : undefined;
+    const fn = init && (Node.isArrowFunction(init) || Node.isFunctionExpression(init)) ? init : def;
+    const body = Node.isFunctionDeclaration(fn) || fn === init ? fn : undefined;
+    return !!body
+      ?.getDescendantsOfKind(SyntaxKind.CallExpression)
+      .some((inner) => inner.getExpression().getText() === "flush");
+  });
+}
+
 export const solidTesting: RuleImpl = {
   source(file, ctx) {
-    const rel = file.getFilePath().slice(ctx.root.length + 1);
-    if (!isTestFile(rel)) return [];
+    if (!isTestFile(ctx, file)) return [];
     return statementsOf(file).flatMap((statements) =>
       statements.flatMap((write, index) => {
         const read = statements[index + 1];
-        const isWrite = /^set[A-Z]\w*\(/.test(callText(write) ?? "");
+        const isWrite = /^set[A-Z]\w*\(/.test(callText(write) ?? "") && !flushesItself(write);
         return isWrite && read && callText(read)?.startsWith("expect(")
           ? [siteHit(ctx, file, "P-testing", read, "fix")]
           : [];
@@ -290,8 +299,9 @@ function toolsInUse(root: string, ctx: RuleContext): (name: string) => boolean {
   return (name) => {
     const bare = name.replace(/^@types\//, "");
     return (
-      types.includes(name) ||
-      types.includes(bare) ||
+      types.some(
+        (entry) => entry === name || entry === bare || String(entry).startsWith(`${bare}/`),
+      ) ||
       modules.some(
         (mod) => mod === bare || mod.startsWith(`${bare}/`) || mod.startsWith(`${bare}:`),
       )

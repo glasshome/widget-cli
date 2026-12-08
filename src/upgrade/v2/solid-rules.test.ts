@@ -78,17 +78,21 @@ test("S2-error-boundary leaves a destructured error parameter", async () => {
   expect(hits).toEqual(["fix:3"]);
 });
 
-test("S2-show-keyed leaves a keyed child that is not a function", async () => {
+test("no rule touches a keyed Show, which Solid 2 keeps", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "solid-rules-"));
+  dirs.push(dir);
+  mkdirSync(join(dir, "src/w"), { recursive: true });
   const source = [
     'import { Show } from "solid-js";',
     "export function W(props) {",
-    "  return <Show keyed when={props.room}><b>room</b></Show>;",
+    "  return <Show keyed when={props.room}>{(r) => <b>{r.name}</b>}</Show>;",
     "}",
     "",
   ].join("\n");
-  const { text, hits } = await rewrite("S2-show-keyed", source);
-  expect(text).toBe(source);
-  expect(hits).toEqual([]);
+  writeFileSync(join(dir, "src/w/index.tsx"), source);
+  const run = await runRules(dir);
+  expect(readFileSync(join(dir, "src/w/index.tsx"), "utf8")).toBe(source);
+  expect(run.hits.filter((hit) => hit.file === "src/w/index.tsx")).toEqual([]);
 });
 
 test("S2-index rewrites nested lists in one run", async () => {

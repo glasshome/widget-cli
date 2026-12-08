@@ -1,5 +1,6 @@
 import { isKind, KIND_ALIASES } from "@glasshome/widget-contract";
 import { Node, SyntaxKind } from "ts-morph";
+import { isTestFile } from "./ast";
 import type { RuleImpl } from "./engine";
 import { DATA_MODULES, HASS_DOOR, importedCalls, SDK } from "./sdk-kit";
 import { callRule, importedReads } from "./sdk-syntax";
@@ -182,7 +183,7 @@ export const opaqueIds: RuleImpl = {
         const [sep] = call.getArguments();
         if (!Node.isPropertyAccessExpression(callee) || callee.getName() !== "split") continue;
         if (!sep || !Node.isStringLiteral(sep) || sep.getLiteralText() !== ".") continue;
-        if (ID_SPLIT.test(callee.getExpression().getText())) {
+        if (ID_SPLIT.test(callee.getExpression().getText()) && !isTestFile(ctx, file)) {
           plan.held.push({ start: access.getStart(), status: "fix", message: OPAQUE });
         }
       }

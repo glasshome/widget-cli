@@ -335,8 +335,13 @@ export const slideFill: RuleImpl = {
           });
         }
       }
+      const ownFill = (fill: JsxTag) => {
+        const widget = owner(fill);
+        const off = widget && attrNamed(widget as JsxTag, "slideFill");
+        return !!off && attrExpression(off)?.getText() === "false";
+      };
       for (const fill of fills) {
-        if (!removed.has(fill)) {
+        if (!removed.has(fill) && !ownFill(fill)) {
           plan.held.push({ start: fill.getStart(), status: "fix", message: UNPAIRED });
         }
       }

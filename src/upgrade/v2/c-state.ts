@@ -158,12 +158,18 @@ export const fieldLive: RuleImpl = {
   },
 };
 
+function ownWords(subject: Node): boolean {
+  const type = subject.getType();
+  const members = type.isUnion() ? type.getUnionTypes() : [type];
+  return members.every((member) => member.isStringLiteral());
+}
+
 function lone(file: Node): Check[] {
   const skip = pairedChecks(file);
   return file
     .getDescendantsOfKind(SyntaxKind.BinaryExpression)
     .map(checkOf)
-    .filter((c): c is Check => c !== undefined && !skip.has(c.node));
+    .filter((c): c is Check => c !== undefined && !skip.has(c.node) && !ownWords(c.subject));
 }
 
 export const fieldReach: RuleImpl = {
