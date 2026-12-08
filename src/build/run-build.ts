@@ -17,7 +17,7 @@ import {
   sheetRows,
 } from "./derive-capabilities";
 import { projectCompilerCap } from "./compiler-cap";
-import { checkManifest, checkWidget } from "./checks";
+import { checkManifest, checkWidget, sharedFolders } from "./checks";
 import { buildWidgets } from "./vite";
 import type { IntrospectSession } from "./vite/introspect-session";
 import { finding } from "./rules";
@@ -221,12 +221,12 @@ export async function runBuild(
       items.push(read.item);
       continue;
     }
-    const shared = bundled.shared[name] ?? [];
-    const found = checkWidget(cwd, name, read.manifest, shared);
+    const sharedFiles = bundled.shared[name] ?? [];
+    const found = checkWidget(cwd, name, read.manifest, sharedFiles);
     found.push(...widgetCssItems(cwd, name, READABLE_CSS));
     items.push(...found);
     if (found.every((item) => item.status !== "error")) {
-      widgets.push(finishWidget(cwd, name, read.manifest, shared));
+      widgets.push(finishWidget(cwd, name, read.manifest, sharedFolders(sharedFiles)));
     }
   }
   return { items, widgets };

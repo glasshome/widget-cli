@@ -79,3 +79,12 @@ test("a key a widget and its shared folder both define fails the build", async (
   expect(result.items.map((item) => item.rule)).toEqual(["CHECK-key-clash"]);
   expect(result.widgets.map((w) => w.name)).toEqual(["b"]);
 });
+
+test("a shared file no bundle imports is not checked against the catalog", async () => {
+  const dir = runCopy("shared-catalog");
+  writeFileSync(
+    join(dir, "src/_shared/unused.ts"),
+    'import { useTranslation } from "@glasshome/widget-sdk";\nexport const k = () => useTranslation().t("missing");\n',
+  );
+  expect((await runBuild(dir)).items).toEqual([]);
+});

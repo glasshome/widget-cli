@@ -105,11 +105,15 @@ function localeItems(
 function tKeyItems(
   cwd: string,
   name: string,
-  folders: readonly string[],
+  sharedFiles: readonly string[],
   english: Catalog,
 ): ReportItem[] {
   const items: ReportItem[] = [];
-  for (const path of folders.flatMap((folder) => widgetSourceFiles(cwd, folder))) {
+  const paths = [
+    ...widgetSourceFiles(cwd, name),
+    ...sharedFiles.map((f) => resolve(cwd, "src", f)),
+  ];
+  for (const path of paths) {
     if (!/\.tsx?$/.test(path)) continue;
     const file = relative(cwd, path);
     for (const call of findTCalls(file, readFileSync(path, "utf8"))) {
@@ -120,6 +124,10 @@ function tKeyItems(
   }
   return items;
 }
+
+export const sharedFolders = (files: readonly string[]): string[] => [
+  ...new Set(files.map((file) => file.split("/")[0] ?? file)),
+];
 
 function sharedEnglish(cwd: string, folders: readonly string[]) {
   const items: ReportItem[] = [];
@@ -134,13 +142,14 @@ function sharedEnglish(cwd: string, folders: readonly string[]) {
   return { catalogs, items };
 }
 
-/** The catalog, name and t() checks of one built widget, over its own catalog and those of its shared folders. */
+/** The catalog, name and t() checks of one built widget, over its own catalog and those of the shared folders it imports from. */
 export function checkWidget(
   cwd: string,
   name: string,
   manifest: WidgetManifest,
-  shared: readonly string[] = [],
+  sharedFiles: readonly string[] = [],
 ): ReportItem[] {
+  const shared = sharedFolders(sharedFiles);
   const enPath = resolve(cwd, localeRel(name, "en"));
   const en = existsSync(enPath)
     ? readCatalog(enPath, localeRel(name, "en"))
@@ -155,6 +164,6 @@ export function checkWidget(
     ...localeFiles(resolve(cwd, "src", name, "locales")).flatMap((locale) =>
       localeItems(name, locale, manifest, en.catalog, merged.catalog),
     ),
-    ...tKeyItems(cwd, name, [name, ...shared], merged.catalog),
+    ...tKeyItems(cwd, name, sharedFiles, merged.catalog),
   ];
 }

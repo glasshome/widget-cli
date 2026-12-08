@@ -18,23 +18,23 @@ import { checkBuiltWidget } from "./schema-guard";
 import { buildOnlyTailwind, createWidgetBuildEntry, widgetCssConfig } from "./tailwind-entry";
 import { assertWorkspaceDistsFresh } from "./workspace-dists";
 
-/** The shared folders under `srcDir` whose files the built bundle holds. */
-function sharedFoldersOf(output: Awaited<ReturnType<typeof import("vite").build>>, srcDir: string) {
+/** The shared-folder source files under `srcDir` that the built bundle holds, as paths relative to `srcDir`. */
+function sharedFilesOf(output: Awaited<ReturnType<typeof import("vite").build>>, srcDir: string) {
   const outputs = Array.isArray(output) ? output : "output" in output ? [output] : [];
-  const folders = new Set<string>();
+  const files = new Set<string>();
   for (const { output: items } of outputs) {
     for (const item of items) {
       if (item.type !== "chunk") continue;
       for (const id of item.moduleIds) {
-        const parts = relative(srcDir, id.split("?")[0] ?? id).split(sep);
-        const folder = parts[0];
-        if (parts.length > 1 && folder && !folder.startsWith(".") && isSharedFolder(folder)) {
-          folders.add(folder);
+        const path = relative(srcDir, id.split("?")[0] ?? id);
+        const folder = path.split(sep)[0];
+        if (folder && !folder.startsWith(".") && path.includes(sep) && isSharedFolder(folder)) {
+          files.add(path.split(sep).join("/"));
         }
       }
     }
   }
-  return [...folders].sort();
+  return [...files].sort();
 }
 
 export interface BuildWidgetsOptions {
@@ -133,7 +133,7 @@ export async function buildWidgets(
       },
       logLevel: "warn",
     });
-    shared[widget.name] = sharedFoldersOf(output, srcDir);
+    shared[widget.name] = sharedFilesOf(output, srcDir);
     const definition = await checkBuiltWidget({
       outDir,
       name: widget.name,
