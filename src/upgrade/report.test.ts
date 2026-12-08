@@ -195,3 +195,36 @@ test("a compiler error naming an import a fix line already lists folds into that
   expect(folded[2]).toContain("@glasshome/other");
   expect(toItems([{ ...hit, status: "check" }], build)).toHaveLength(4);
 });
+
+test("a missing Widget part folds into the fix line of the rule that lists it", () => {
+  const build = {
+    items: [
+      {
+        status: "error",
+        file: "src/w/index.tsx",
+        line: 30,
+        rule: "CHECK-types",
+        message: "TS2339: Property 'Content' does not exist on type 'WidgetComponent'.",
+        doc: "x",
+      },
+      {
+        status: "error",
+        file: "src/other/index.tsx",
+        line: 30,
+        rule: "CHECK-types",
+        message: "TS2339: Property 'Content' does not exist on type 'WidgetComponent'.",
+        doc: "x",
+      },
+    ],
+  } as unknown as CommandResult;
+  const hit = {
+    rule: "C-content" as const,
+    file: "src/w/index.tsx",
+    line: 9,
+    status: "fix" as const,
+  };
+  expect(toItems([hit], build).map((item) => item.file)).toEqual([
+    "src/w/index.tsx",
+    "src/other/index.tsx",
+  ]);
+});

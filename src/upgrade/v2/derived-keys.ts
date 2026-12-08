@@ -3,7 +3,7 @@ import { exampleIdItems } from "../../build/checks";
 import { mergeCatalogs, type SharedCatalog } from "../../build/merge-catalogs";
 import { packageName, scopeOf } from "../../cli/project";
 import { literalOf, isLiteral, settingsDomains, widgetFolder } from "./derived-kit";
-import { isTCall, keyTableOf, onlyTReadsOf } from "./key-tables";
+import { isCatalogLookupArg, isTCall, keyTableOf, onlyTReadsOf } from "./key-tables";
 import type { RuleContext, RuleImpl } from "./engine";
 import { lineOf, plainHit } from "./project";
 import { manifestObjects } from "./sdk-syntax";
@@ -83,6 +83,13 @@ function testKeyPlan(file: SourceFile, ctx: RuleContext): Plan {
     const bare = widget ? planFor(file, ctx, widget)?.rename.get(text) : undefined;
     if (bare !== undefined) plan.edits.push({ ...renameAt(key, bare), status: "done" });
   }
+  for (const lit of file.getDescendantsOfKind(SyntaxKind.StringLiteral)) {
+    const widget = ctx.widgets.find((w) => lit.getLiteralText().startsWith(`${w}.`));
+    const bare = widget ? planFor(file, ctx, widget)?.rename.get(lit.getLiteralText()) : undefined;
+    if (bare !== undefined && isCatalogLookupArg(lit)) {
+      plan.edits.push({ ...renameAt(lit, bare), status: "done" });
+    }
+  }
   return plan;
 }
 
@@ -117,6 +124,7 @@ function planFor(file: SourceFile, ctx: RuleContext, widget: string): KeyPlan | 
       const outsideSrc = !path.startsWith(`${ctx.root}/src/`);
       for (const lit of literalsOf(source, key)) {
         if (isKeyArgument(lit) && (inside || outsideSrc)) continue;
+        if ((inside || outsideSrc) && isCatalogLookupArg(lit)) continue;
         if (inside && tableRenames(lit)) continue;
         pinned.add(key);
       }
@@ -197,6 +205,12 @@ export const bareKeys: RuleImpl = {
         if (bare === undefined || !table || !onlyTReadsOf(table)) continue;
         plan.edits.push({ ...renameAt(lit, bare), status: "done" });
         tables.add(table);
+      }
+      for (const lit of file.getDescendantsOfKind(SyntaxKind.StringLiteral)) {
+        const bare = keys.rename.get(lit.getLiteralText());
+        if (bare !== undefined && isCatalogLookupArg(lit)) {
+          plan.edits.push({ ...renameAt(lit, bare), status: "done" });
+        }
       }
       for (const table of tables) {
         const at = table.getStart();

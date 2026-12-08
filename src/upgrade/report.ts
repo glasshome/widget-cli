@@ -74,6 +74,17 @@ function namedImports(items: readonly ReportItem[]): ReadonlyMap<string, Readonl
   return named;
 }
 
+const MISSING_PART = /^TS2339: Property '(\w+)' does not exist on type 'WidgetComponent'/;
+const PART_RULES: Readonly<Record<string, string>> = { Content: "C-content", Stepper: "C-stepper" };
+
+function namesMissingPart(item: ReportItem, items: readonly ReportItem[]): boolean {
+  const rule = PART_RULES[MISSING_PART.exec(item.message)?.[1] ?? ""];
+  return (
+    rule !== undefined &&
+    items.some((o) => o.status === "fix" && o.rule === rule && o.file === item.file)
+  );
+}
+
 function namesMissingImport(
   item: ReportItem,
   named: ReadonlyMap<string, ReadonlySet<string>>,
@@ -101,7 +112,12 @@ export function toItems(hits: RuleHit[], build: CommandResult): ReportItem[] {
   );
   const named = namedImports(items);
   for (const item of build.items) {
-    if (listed.has(`${item.file}:${item.line}`) || namesMissingImport(item, named)) continue;
+    if (
+      listed.has(`${item.file}:${item.line}`) ||
+      namesMissingImport(item, named) ||
+      namesMissingPart(item, items)
+    )
+      continue;
     if (item.status === "error") items.push({ ...item, status: "fix" });
     else if (item.status === "warn") items.push({ ...item, status: "check" });
     else items.push(item);

@@ -38,7 +38,8 @@ const typeErrors = (items: readonly ReportItem[]): string[] =>
     .filter((item) => item.rule === "CHECK-types")
     .map((item) => `${item.file}:${item.line} ${item.message.split(":")[0]}`);
 
-const OPEN_GAPS = ["src/hello/index.tsx:39 TS2339"];
+// test-change-ok the Widget.Content compiler error now folds into its C-content fix line
+const OPEN_GAPS: string[] = [];
 const OPEN_ERRORS = 4;
 
 for (const name of ["scaffold-0x", "scaffold-0.15"]) {

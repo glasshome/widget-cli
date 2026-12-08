@@ -129,11 +129,20 @@ function lineMap(oldText: string, newText: string): (line: number) => number {
     } else if ((table[(i + 1) * width + j] ?? 0) >= (table[i * width + j + 1] ?? 0)) i += 1;
     else j += 1;
   }
+  const nextMatch = (index: number): number => {
+    for (let next = index + 1; next < a.length; next += 1) {
+      const hit = match.get(next);
+      if (hit !== undefined) return hit;
+    }
+    return b.length;
+  };
   return (line) => {
     const index = line - 1;
     for (let back = 0; back <= index; back += 1) {
       const hit = match.get(index - back);
-      if (hit !== undefined) return Math.min(hit + back, b.length - 1) + 1;
+      if (hit === undefined) continue;
+      const room = nextMatch(index) - hit - 1;
+      return Math.min(hit + Math.min(back, Math.max(room, 0)), b.length - 1) + 1;
     }
     return line;
   };

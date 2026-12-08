@@ -126,3 +126,24 @@ test("a project rule writing the same text again edits nothing", async () => {
   expect(first.edits).toBe(1);
   expect((await applyRules(dir, [writer])).edits).toBe(0);
 });
+
+test("a hit on a line a later project rule deletes points at the line before it", async () => {
+  const dir = fixtureRun(join(FIXTURES, "SDK-config", "before"));
+  writeFileSync(
+    join(dir, "src/w/index.tsx"),
+    "const a = 1;\nconst gone = 2;\n\nexport const b = 3;\nexport const c = 4;\n",
+  );
+  const mark = step({
+    source: (file, ctx) => [
+      siteHit(ctx, file, "SDK-config", file.getVariableDeclarationOrThrow("gone"), "fix"),
+    ],
+  });
+  const drop = step({
+    project: (_root, ctx) => {
+      ctx.write("src/w/index.tsx", "const a = 1;\n\nexport const b = 3;\nexport const c = 4;\n");
+      return [];
+    },
+  });
+  const run = await applyRules(dir, [mark, drop]);
+  expect(run.hits.map((h) => h.line)).toEqual([1]);
+});

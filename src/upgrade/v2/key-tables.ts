@@ -145,3 +145,84 @@ export function onlyTReadsOf(table: VariableDeclaration): boolean {
   proven.set(table, ok);
   return ok;
 }
+
+function isMessageUse(ref: Node): boolean {
+  const span = ref.getParent();
+  const template = Node.isTemplateSpan(span) ? span.getParent() : undefined;
+  const holder = template?.getParent();
+  return (
+    Node.isTemplateExpression(template) &&
+    Node.isNewExpression(holder) &&
+    holder.getExpression().getText() === "Error"
+  );
+}
+
+function readsCatalogFile(call: CallExpression): boolean {
+  const callee = call.getExpression();
+  if (!Node.isIdentifier(callee)) return false;
+  const symbol = callee.getSymbol();
+  const target = symbol?.getAliasedSymbol() ?? symbol;
+  return (target?.getDeclarations() ?? []).some(
+    (decl) =>
+      !decl.getSourceFile().isDeclarationFile() &&
+      decl
+        .getDescendantsOfKind(SyntaxKind.StringLiteral)
+        .some((lit) => lit.getLiteralText() === "locales"),
+  );
+}
+
+function isCatalogObject(node: Node, hops: number): boolean {
+  if (hops > MAX_HOPS) return false;
+  if (
+    Node.isParenthesizedExpression(node) ||
+    Node.isNonNullExpression(node) ||
+    Node.isAsExpression(node)
+  ) {
+    return isCatalogObject(node.getExpression(), hops);
+  }
+  if (Node.isElementAccessExpression(node) || Node.isPropertyAccessExpression(node)) {
+    return isCatalogObject(node.getExpression(), hops);
+  }
+  if (Node.isCallExpression(node)) return readsCatalogFile(node);
+  if (Node.isIdentifier(node)) {
+    return node
+      .getDefinitionNodes()
+      .some(
+        (def) =>
+          Node.isVariableDeclaration(def) &&
+          def.getInitializer() !== undefined &&
+          isCatalogObject(def.getInitializer() as Node, hops + 1),
+      );
+  }
+  return false;
+}
+
+function indexesCatalog(name: Identifier, hops: number): boolean {
+  if (hops > MAX_HOPS) return false;
+  const refs = localReferences(name).filter((ref) => ref !== name);
+  return (
+    refs.length > 0 &&
+    refs.every((ref) => {
+      const parent = ref.getParent();
+      if (Node.isElementAccessExpression(parent) && parent.getArgumentExpression() === ref) {
+        return isCatalogObject(parent.getExpression(), 0);
+      }
+      if (isMessageUse(ref)) return true;
+      if (Node.isCallExpression(parent)) {
+        const index = parent.getArguments().indexOf(ref);
+        const param = index < 0 ? undefined : calleeParameter(parent, index);
+        return param !== undefined && indexesCatalog(param, hops + 1);
+      }
+      return false;
+    })
+  );
+}
+
+/** The literal is an argument whose parameter only ever indexes a catalog read from the widget's locales folder. */
+export function isCatalogLookupArg(lit: Node): boolean {
+  const call = lit.getParent();
+  if (!Node.isCallExpression(call) || isTCall(call)) return false;
+  const index = call.getArguments().indexOf(lit);
+  const param = index < 0 ? undefined : calleeParameter(call, index);
+  return param !== undefined && indexesCatalog(param, 0);
+}
