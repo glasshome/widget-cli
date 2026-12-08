@@ -74,12 +74,12 @@ test("rules, then install at the install root, then build", async () => {
   calls.length = 0;
   const result = await runUpgrade(dir, {}, deps);
   expect(calls).toEqual([`install ${dir}`, `build ${dir}`]);
-  expect(result.summary).toMatchObject({ widgets: 1, done: 2, check: 0, fix: 0, already: false });
+  expect(result.summary).toMatchObject({ widgets: 1, done: 3, check: 0, fix: 0, already: false });
   expect(exitCode(result)).toBe(0);
 });
 
 test("a run with nothing to rewrite skips install and still builds", async () => {
-  const dir = gitCopy("one-widget");
+  const dir = gitCopy("scoped-widget");
   calls.length = 0;
   const result = await runUpgrade(dir, {}, deps);
   expect(calls).toEqual([`build ${dir}`]);

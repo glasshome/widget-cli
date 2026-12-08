@@ -1,1 +1,1 @@
-{"name":"zod-config","private":true,"workspaces":[],"devDependencies":{"@glasshome/widget-sdk":"workspace:*"}}
+{"name":"@acme/zod-config","private":true,"workspaces":[],"devDependencies":{"@glasshome/widget-sdk":"workspace:*"}}

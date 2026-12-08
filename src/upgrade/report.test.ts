@@ -131,7 +131,7 @@ test("--dry says the build did not run", () => {
 });
 
 test("a run that edits nothing prints one JSON document on stdout", () => {
-  const run = cli(gitCopy("one-widget"), ["upgrade", "--json"]);
+  const run = cli(gitCopy("scoped-widget"), ["upgrade", "--json"]);
   const json = JSON.parse(run.stdout.toString());
   expect(json.summary.already).toBe(true);
   expect(json.build.ran).toBeUndefined();

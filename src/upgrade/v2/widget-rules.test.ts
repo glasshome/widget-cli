@@ -50,6 +50,14 @@ const WIDGET_RULES = new Set<string>([
   "C-choice",
   "C-action",
   "C-widget-css",
+  "C-derived-grants",
+  "C-name-folder",
+  "C-messages",
+  "C-default-size",
+  "C-derived-example",
+  "C-bare-keys",
+  "C-example-ids",
+  "P-pkg-scope",
 ]);
 
 for (const rule of UPGRADE_RULES.filter((r) => WIDGET_RULES.has(r.id))) {

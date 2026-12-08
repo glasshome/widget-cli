@@ -4,6 +4,7 @@ import { C_CALL_RULES, C_DATA_RULES } from "./rules-data";
 import { C_CONTROL_RULES } from "./rules-controls";
 import { C_CSS_RULES } from "./rules-css";
 import { C_DEFINE_RULES } from "./rules-define";
+import { C_DERIVED_RULES, P_SCOPE_RULES } from "./rules-derived";
 import { C_DIALOG_RULES } from "./rules-dialog";
 import { C_GROUP_RULES } from "./rules-group";
 import { C_HASS_RULES } from "./rules-hass";
@@ -203,6 +204,7 @@ const P_RULES = [
 
 export const UPGRADE_RULES = [
   ...P_RULES,
+  ...P_SCOPE_RULES,
   ...SOLID_MODULE_RULES,
   ...SOLID_DOM_RULES,
   ...SDK_RULES,
@@ -225,6 +227,7 @@ export const UPGRADE_RULES = [
   ...C_HEAD_RULES,
   ...C_SHEET_PARTS_RULES,
   ...C_CSS_RULES,
+  ...C_DERIVED_RULES,
 ] as const;
 
 export type RuleId = (typeof UPGRADE_RULES)[number]["id"];

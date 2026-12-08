@@ -89,6 +89,8 @@ import {
 } from "./c-controls";
 import { actionRule, choiceRule, widgetCss } from "./c-action";
 import { cssVars } from "./c-css";
+import { defaultSize, derivedExample, derivedGrants, messagesRule, nameFolder } from "./derived";
+import { bareKeys, exampleIds, pkgScope } from "./derived-keys";
 import { sectionRows, sheetParts } from "./c-sheet-parts";
 import { migrateSteps, watchShapes, widgetProps } from "./c-define";
 import {
@@ -173,6 +175,7 @@ export const RULE_IMPLS = {
   "P-scripts": packageScriptsRule,
   "P-manifest": manifestRule,
   "P-agents": agentsRule,
+  "P-pkg-scope": pkgScope,
   "S2-imports-web": importsWeb,
   "S2-imports-store": importsStore,
   "S2-store-unwrap": storeUnwrap,
@@ -332,4 +335,11 @@ export const RULE_IMPLS = {
   "C-action": actionRule,
   "C-widget-css": widgetCss,
   "C-css-vars": cssVars,
+  "C-derived-grants": derivedGrants,
+  "C-name-folder": nameFolder,
+  "C-messages": messagesRule,
+  "C-default-size": defaultSize,
+  "C-derived-example": derivedExample,
+  "C-bare-keys": bareKeys,
+  "C-example-ids": exampleIds,
 } satisfies Record<RuleId, RuleImpl>;
