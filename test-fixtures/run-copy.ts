@@ -74,7 +74,7 @@ const PIN_TOKENS: Readonly<Record<string, string>> = {
 
 const DEFAULT_PACKAGE = JSON.stringify({
   name: "f",
-  devDependencies: { "@glasshome/widget-sdk": "^1.36.1" },
+  devDependencies: { "@glasshome/widget-sdk": SCAFFOLD_PINS["@glasshome/widget-sdk"] },
 });
 const DEFAULT_TSCONFIG = JSON.stringify({
   extends: "@glasshome/widget-sdk/tsconfig",

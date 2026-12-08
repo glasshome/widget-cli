@@ -21,6 +21,7 @@ export interface RuleContext {
   widgets: readonly string[];
   manifestIcon(widget: string): string | undefined;
   pins: Readonly<Record<string, string>>;
+  read(path: string): string | null;
   write(path: string, text: string | null): void;
 }
 
@@ -74,6 +75,10 @@ function manifestIcon(root: string, widget: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+function inlineIcon(source: string | null): string | undefined {
+  return source === null ? undefined : /\bicon:\s*["'`]([^"'`]+)["'`]/.exec(source)?.[1];
 }
 
 function lineMap(oldText: string, newText: string): (line: number) => number {
@@ -165,8 +170,14 @@ export async function applyRules(
   const ctx: RuleContext = {
     root,
     widgets,
-    manifestIcon: (widget) => manifestIcon(root, widget),
+    manifestIcon: (widget) =>
+      manifestIcon(root, widget) ?? inlineIcon(ctx.read(`src/${widget}/index.tsx`)),
     pins: options.pins ?? SCAFFOLD_PINS,
+    read(path) {
+      if (outside.has(path)) return outside.get(path) ?? null;
+      const loaded = project.getSourceFile(join(root, path));
+      return loaded && !loaded.wasForgotten() ? loaded.getFullText() : diskText(root, path);
+    },
     write(path, text) {
       const loaded = project.getSourceFile(join(root, path));
       if (!loaded) {

@@ -10,7 +10,7 @@ interface UpgradeRule {
   names: readonly { module: string; names: readonly string[] | "*" }[];
 }
 
-export const UPGRADE_RULES = [
+const SDK_RULES = [
   {
     id: "SDK-config",
     kind: "fix",
@@ -29,6 +29,91 @@ export const UPGRADE_RULES = [
     names: [{ module: "@glasshome/widget-sdk", names: ["widgetFields", "z"] }],
   },
 ] as const satisfies readonly UpgradeRule[];
+
+const NONE = [] as const;
+
+const P_RULES = [
+  {
+    id: "P-pkg",
+    kind: "mech",
+    family: "P",
+    title: "Build tools leave `package.json`",
+    before: "template package.json, or vite and its plugins",
+    after: "the SDK 2 scaffold package.json, or the unused build tools removed",
+    why: "",
+    example: {
+      lang: "json",
+      before:
+        '"devDependencies": { "vite": "^6.0.0", "vite-plugin-solid": "^2.11.0", "@types/bun": "latest" }',
+      after: '"devDependencies": {}',
+    },
+    names: NONE,
+  },
+  {
+    id: "P-deps",
+    kind: "mech",
+    family: "P",
+    title: "Dependencies move to SDK 2",
+    before: "SDK 1, Solid 1, CLI 0.x and TypeScript 5 pins",
+    after: "the SDK 2 pins in devDependencies",
+    why: "",
+    example: {
+      lang: "json",
+      before: '"peerDependencies": { "@glasshome/widget-sdk": "^1.36.1", "solid-js": "^1.9.11" }',
+      after:
+        '"devDependencies": { "@glasshome/widget-sdk": "^2.0.0", "@solidjs/web": "^2.0.3", "solid-js": "^2.0.3" }',
+    },
+    names: NONE,
+  },
+  {
+    id: "P-deps-solid1",
+    kind: "fix",
+    family: "P",
+    title: "Packages that need Solid 1",
+    before: "a dependency whose peer is solid-js 1",
+    after: "listed",
+    why: "@solid-primitives/media needs Solid 1. Remove it or move to its Solid 2 release.",
+    example: {
+      lang: "json",
+      before: '"dependencies": { "@solid-primitives/media": "^2.2.9" }',
+      after: '"dependencies": {}',
+    },
+    names: NONE,
+  },
+  {
+    id: "P-testing",
+    kind: "fix",
+    family: "P",
+    title: "Tests flush before reading",
+    before: "a write, then a read, in a test",
+    after: "testing-library 1, the read listed",
+    why: "Solid 2 applies writes on flush. Call flush() before reading.",
+    example: {
+      lang: "tsx",
+      before: 'setOn(true);\nexpect(el.dataset.on).toBe("true");',
+      after: 'setOn(true);\nflush();\nexpect(el.dataset.on).toBe("true");',
+    },
+    names: NONE,
+  },
+  {
+    id: "P-scripts",
+    kind: "fix",
+    family: "P",
+    title: "Scripts call the widget CLI",
+    before: "template scripts, retired commands and flags",
+    after: "one widget script, current commands, retired flags listed",
+    why: "The CLI builds, runs and checks the widget itself. Reach it through one widget script, as in bun widget build.",
+    example: {
+      lang: "json",
+      before:
+        '"scripts": { "build": "tsc --noEmit && vite build", "dev": "vite build --watch", "typecheck": "tsc --noEmit" }',
+      after: '"scripts": { "widget": "glasshome-widget" }',
+    },
+    names: NONE,
+  },
+] as const satisfies readonly UpgradeRule[];
+
+export const UPGRADE_RULES = [...P_RULES, ...SDK_RULES] as const;
 
 export type RuleId = (typeof UPGRADE_RULES)[number]["id"];
 

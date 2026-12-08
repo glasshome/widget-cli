@@ -1,0 +1,7 @@
+{
+  "name": "porch",
+  "private": true,
+  "dependencies": {
+    "@solid-primitives/media": "^2.2.9"
+  }
+}

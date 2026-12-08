@@ -1,7 +1,8 @@
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "bun:test";
 import { exitCode } from "../cli/report";
+import { SCAFFOLD_PINS } from "../scaffold/render";
 import { gitCopy, runCopy, treeText } from "../../test-fixtures/run-copy";
 import { runUpgrade, sdkDependencySection, type UpgradeDeps } from "./run";
 
@@ -204,4 +205,36 @@ test("finds the SDK in whichever section declares it", () => {
 
 test("returns null when the SDK is not declared", () => {
   expect(sdkDependencySection({ dependencies: { zod: "^4" } })).toBeNull();
+});
+
+test("a project on SDK 1 moves to the target range and passes the SDK 2 check", async () => {
+  const dir = gitCopy("one-widget");
+  writeJsonAndCommit(dir, "package.json", {
+    name: "z",
+    workspaces: [],
+    peerDependencies: { "@glasshome/widget-sdk": "^1.36.1", "solid-js": "^1.9.11" },
+  });
+  const pins = { solid: "2.0.3", web: "2.0.3", typescript: "7.0.2" };
+  calls.length = 0;
+  const result = await runUpgrade(dir, { to: "^2.0.0" }, { ...deps, sdkPackage: async () => pins });
+  expect(result.refusal).toBeUndefined();
+  expect(calls).toEqual([`install ${dir}`, `build ${dir}`]);
+  expect(JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).devDependencies).toEqual({
+    "@glasshome/widget-sdk": "^2.0.0",
+    "@solidjs/web": "2.0.3",
+    "solid-js": "2.0.3",
+  });
+});
+
+test("a bare upgrade writes the scaffold's SDK range into package.json", async () => {
+  const dir = gitCopy("one-widget");
+  writeJsonAndCommit(dir, "package.json", {
+    name: "z",
+    devDependencies: { "@glasshome/widget-sdk": "^1.0.0" },
+  });
+  await runUpgrade(dir, {}, deps);
+  const written = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+  expect(written.devDependencies["@glasshome/widget-sdk"]).toBe(
+    SCAFFOLD_PINS["@glasshome/widget-sdk"],
+  );
 });

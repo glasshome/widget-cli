@@ -1,0 +1,66 @@
+import { expect, test } from "bun:test";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fixtureRun } from "../../../test-fixtures/run-copy";
+import { type RuleId } from "../rules";
+import { runRules } from "./engine";
+
+function project(files: Record<string, string>): string {
+  const dir = fixtureRun(join(import.meta.dir, "fixtures", "SDK-config", "before"));
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+  return dir;
+}
+
+const read = (dir: string, path: string) => readFileSync(join(dir, path), "utf8");
+const readJson = (dir: string, path: string) => JSON.parse(read(dir, path));
+const only = (rule: RuleId) => ({ only: [rule] });
+
+test("P-deps leaves workspace and SDK 2 ranges alone", async () => {
+  const text = JSON.stringify({
+    devDependencies: { "@glasshome/widget-sdk": "workspace:*", "solid-js": "^2.1.0" },
+  });
+  const dir = project({ "package.json": text });
+  expect((await runRules(dir, only("P-deps"))).edits).toBe(0);
+  expect(read(dir, "package.json")).toBe(text);
+});
+
+test("P-pkg keeps a build tool a file still imports and a types entry still names", async () => {
+  const dir = project({
+    "package.json": JSON.stringify({
+      name: "x",
+      devDependencies: { vite: "^7.0.0", "@types/bun": "latest", "@glasshome/ui": "^1.0.0" },
+    }),
+    "vite.config.ts": 'import { defineConfig } from "vite";\nexport default defineConfig({});\n',
+    "tsconfig.json": '{ // comment\n "compilerOptions": { "types": ["bun"] } }',
+  });
+  expect((await runRules(dir, only("P-pkg"))).edits).toBe(1);
+  expect(readJson(dir, "package.json").devDependencies).toEqual({
+    vite: "^7.0.0",
+    "@types/bun": "latest",
+  });
+});
+
+test("P-scripts drops exactly the template scripts and renames them in workflows", async () => {
+  const dir = project({
+    "package.json": JSON.stringify({
+      scripts: {
+        build: "tsc --noEmit && vite build",
+        dev: "vite build --watch",
+        typecheck: "tsc --noEmit",
+        test: "bun test",
+      },
+    }),
+    ".github/workflows/ci.yml": "steps:\n  - run: bun run typecheck\n  - run: bun run test\n",
+  });
+  await runRules(dir, only("P-scripts"));
+  expect(readJson(dir, "package.json").scripts).toEqual({
+    test: "bun test",
+    widget: "glasshome-widget",
+  });
+  expect(read(dir, ".github/workflows/ci.yml")).toBe(
+    "steps:\n  - run: bun widget build\n  - run: bun run test\n",
+  );
+});
