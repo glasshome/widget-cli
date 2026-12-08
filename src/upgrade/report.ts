@@ -1,0 +1,80 @@
+import type { CommandResult, ReportItem } from "../cli/report";
+import { ruleDoc, UPGRADE_RULES } from "./rules";
+import type { RuleHit } from "./v2/engine";
+import type { UpgradeResult } from "./run";
+
+const STATUS_WIDTH = 7;
+const DONE_LINE_WIDTH = 41;
+const COUNT_WIDTH = 3;
+
+const plural = (count: number, one: string, many: string): string => (count === 1 ? one : many);
+
+function countLine(status: string, count: number, text: string): string {
+  return `${status.padEnd(STATUS_WIDTH)}${String(count).padStart(COUNT_WIDTH)} ${text}`;
+}
+
+export function formatUpgradeHead(result: UpgradeResult): string[] {
+  if (result.refusal) return [];
+  const { summary } = result;
+  if (summary.already) return ["Already on SDK 2: nothing to rewrite."];
+  const lines = [
+    `SDK 2 migration: ${summary.widgets} ${plural(summary.widgets, "widget", "widgets")}, ${summary.files} ${plural(summary.files, "file", "files")}`,
+    "",
+  ];
+  if (summary.done > 0) {
+    const text = `${plural(summary.done, "rewrite", "rewrites")} in ${summary.rewritten} ${plural(summary.rewritten, "file", "files")}`;
+    lines.push(`${countLine("done", summary.done, text).padEnd(DONE_LINE_WIDTH)}review: git diff`);
+  }
+  if (summary.check > 0) lines.push(countLine("check", summary.check, "rewritten, read each line"));
+  if (summary.fix > 0) lines.push(countLine("fix", summary.fix, "not rewritten"));
+  lines.push("");
+  return lines;
+}
+
+export function formatUpgradeTail(result: UpgradeResult): string[] {
+  if (result.refusal) return [];
+  const { summary, build } = result;
+  if (result.diff !== undefined) {
+    return [...result.diff.trimEnd().split("\n"), "", "next   bun widget upgrade"];
+  }
+  const built = build.ok
+    ? `build  ok  (bun widget build, ${build.widgets} ${plural(build.widgets, "widget", "widgets")})`
+    : `build  failed  (${build.errors} ${plural(build.errors, "error", "errors")}, listed as fix)`;
+  const lines = ["", built];
+  if (summary.already && build.ok) return lines;
+  const open = summary.check > 0 || summary.fix > 0 || !build.ok;
+  lines.push(
+    open
+      ? "next   fix each line above, then run bun widget upgrade again"
+      : "next   bun widget publish --name <widget> --bump major",
+  );
+  return lines;
+}
+
+const RULE_TITLES: ReadonlyMap<string, string> = new Map(
+  UPGRADE_RULES.map((rule) => [rule.id, rule.title]),
+);
+
+export function toItems(hits: RuleHit[], build: CommandResult): ReportItem[] {
+  const items: ReportItem[] = [];
+  for (const hit of hits) {
+    if (hit.status === "done") continue;
+    items.push({
+      status: hit.status,
+      file: hit.file,
+      line: hit.line,
+      rule: hit.rule,
+      message: hit.message ?? RULE_TITLES.get(hit.rule) ?? hit.rule,
+      ...(hit.fix !== undefined && { fix: hit.fix }),
+      doc: ruleDoc(hit.rule),
+    });
+  }
+  const listed = new Set(items.map((item) => `${item.file}:${item.line}`));
+  for (const item of build.items) {
+    if (listed.has(`${item.file}:${item.line}`)) continue;
+    if (item.status === "error") items.push({ ...item, status: "fix" });
+    else if (item.status === "warn") items.push({ ...item, status: "check" });
+    else items.push(item);
+  }
+  return items;
+}

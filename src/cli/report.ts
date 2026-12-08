@@ -46,8 +46,18 @@ export function printResult(result: CommandResult): void {
   for (const item of result.items) console.log(formatItem(item));
 }
 
-export function finish(result: CommandResult, options: { json?: boolean }): never {
+export interface FinishOptions {
+  json?: boolean;
+  head?: string[];
+  tail?: string[];
+}
+
+export function finish(result: CommandResult, options: FinishOptions): never {
   if (options.json) console.log(JSON.stringify(result));
-  else printResult(result);
+  else {
+    for (const line of options.head ?? []) console.log(line);
+    printResult(result);
+    for (const line of options.tail ?? []) console.log(line);
+  }
   process.exit(exitCode(result));
 }

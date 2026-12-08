@@ -1,0 +1,122 @@
+import { expect, test } from "bun:test";
+import { cli, gitCopy } from "../../test-fixtures/run-copy";
+import { BUILD_RULES } from "../build/rules";
+import type { CommandResult } from "../cli/report";
+import { ruleDoc } from "./rules";
+import { formatUpgradeHead, formatUpgradeTail, toItems } from "./report";
+import type { UpgradeResult } from "./run";
+
+const result = {
+  items: [],
+  summary: { widgets: 3, files: 41, done: 118, rewritten: 37, check: 6, fix: 1, already: false },
+  build: { ok: true, errors: 0, widgets: 3 },
+} satisfies UpgradeResult;
+
+test("the head counts what was rewritten and what is left", () => {
+  expect(formatUpgradeHead(result)).toEqual([
+    "SDK 2 migration: 3 widgets, 41 files",
+    "",
+    "done   118 rewrites in 37 files          review: git diff",
+    "check    6 rewritten, read each line",
+    "fix      1 not rewritten",
+    "",
+  ]);
+  expect(
+    formatUpgradeHead({
+      ...result,
+      summary: { ...result.summary, done: 0, check: 0, fix: 0, already: true },
+    }),
+  ).toEqual(["Already on SDK 2: nothing to rewrite."]);
+});
+
+test("the tail says what to do next", () => {
+  expect(formatUpgradeTail(result)).toEqual([
+    "",
+    "build  ok  (bun widget build, 3 widgets)",
+    "next   fix each line above, then run bun widget upgrade again",
+  ]);
+  expect(
+    formatUpgradeTail({ ...result, summary: { ...result.summary, check: 0, fix: 0 } }),
+  ).toEqual([
+    "",
+    "build  ok  (bun widget build, 3 widgets)",
+    "next   bun widget publish --name <widget> --bump major",
+  ]);
+  expect(
+    formatUpgradeTail({
+      ...result,
+      summary: { ...result.summary, check: 0, fix: 0 },
+      build: { ok: false, errors: 2, widgets: 3 },
+    }),
+  ).toEqual([
+    "",
+    "build  failed  (2 errors, listed as fix)",
+    "next   fix each line above, then run bun widget upgrade again",
+  ]);
+});
+
+test("a refusal prints no head or tail", () => {
+  const refused = { ...result, refusal: { code: "dirty_tree" as const, message: "x" } };
+  expect([formatUpgradeHead(refused), formatUpgradeTail(refused)]).toEqual([[], []]);
+});
+
+test("hits and build findings become one list, a rule's line winning over the build's", () => {
+  const hit = {
+    rule: "SDK-config",
+    file: "src/sensor/utils.ts",
+    line: 1,
+    status: "fix",
+    message: "$RAW is gone in Solid 2.",
+    fix: "Use snapshot(timeline) from solid-js.",
+  } as const;
+  expect(BUILD_RULES["CHECK-types"]).toBeDefined();
+  expect(BUILD_RULES["LINT-locale-compare"]).toBeDefined();
+  const build = {
+    items: [
+      {
+        status: "error",
+        file: "src/sensor/utils.ts",
+        line: 1,
+        rule: "CHECK-types",
+        message: "TS2305",
+      },
+      {
+        status: "error",
+        file: "src/clock/index.tsx",
+        line: 9,
+        rule: "CHECK-types",
+        message: "TS2322",
+      },
+      {
+        status: "warn",
+        file: "src/clock/index.css",
+        line: 3,
+        rule: "LINT-locale-compare",
+        message: "--glass-tint",
+      },
+    ],
+  } satisfies CommandResult;
+  expect(toItems([hit, { ...hit, status: "done" }], build)).toEqual([
+    {
+      status: "fix",
+      file: "src/sensor/utils.ts",
+      line: 1,
+      rule: "SDK-config",
+      message: "$RAW is gone in Solid 2.",
+      fix: "Use snapshot(timeline) from solid-js.",
+      doc: ruleDoc("SDK-config"),
+    },
+    { ...build.items[1], status: "fix" },
+    { ...build.items[2], status: "check" },
+  ]);
+});
+
+test("--json prints summary, items and build", () => {
+  const run = cli(gitCopy("zod-config"), ["upgrade", "--json", "--dry"]);
+  expect(Object.keys(JSON.parse(run.stdout.toString())).sort()).toEqual([
+    "build",
+    "diff",
+    "items",
+    "summary",
+  ]);
+});

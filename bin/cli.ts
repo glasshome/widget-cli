@@ -146,15 +146,18 @@ switch (command) {
 
   case "upgrade": {
     const { runUpgrade } = await import("../src/upgrade/run");
-    finish(
-      await runUpgrade(resolveWidgetDir(), {
-        to: str(flags.to),
-        dry: flags.dry === true,
-        json,
-        allowDirty: flags["allow-dirty"] === true,
-      }),
-      { json },
-    );
+    const { formatUpgradeHead, formatUpgradeTail } = await import("../src/upgrade/report");
+    const result = await runUpgrade(resolveWidgetDir(), {
+      to: str(flags.to),
+      dry: flags.dry === true,
+      json,
+      allowDirty: flags["allow-dirty"] === true,
+    });
+    finish(result, {
+      json,
+      head: formatUpgradeHead(result),
+      tail: formatUpgradeTail(result),
+    });
     break;
   }
 }

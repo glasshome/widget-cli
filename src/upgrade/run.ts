@@ -9,6 +9,7 @@ import { findInstallRoot, findProject } from "../cli/project";
 import type { CommandResult } from "../cli/report";
 import { SCAFFOLD_PINS } from "../scaffold/render";
 import { getInstalledSdkVersion } from "../utils/sdk-version";
+import { toItems } from "./report";
 import { runRules, type RulesRun } from "./v2/engine";
 
 const SDK_PKG = "@glasshome/widget-sdk";
@@ -24,7 +25,7 @@ export function sdkDependencySection(pkg: PackageManifest): DependencySection | 
   return sections.find((section) => pkg[section]?.[SDK_PKG] !== undefined) ?? null;
 }
 
-export interface SdkPins {
+interface SdkPins {
   solid: string;
   web: string;
   typescript: string;
@@ -43,7 +44,7 @@ export interface UpgradeOptions {
   allowDirty?: boolean;
 }
 
-export interface UpgradeSummary {
+interface UpgradeSummary {
   widgets: number;
   files: number;
   done: number;
@@ -251,8 +252,9 @@ export async function runUpgrade(
   const sdkMajor = start.sdk?.major ?? null;
 
   if (options.dry) {
+    const items = toItems(rules.hits, { items: [] });
     return {
-      items: [],
+      items,
       summary: summarize(rules, sdkMajor, 0),
       build: { ok: true, errors: 0, widgets: rules.widgets },
       diff: dryDiff(root, rules.written),
@@ -274,10 +276,11 @@ export async function runUpgrade(
 
   const built = await deps.build(root);
   const errors = built.items.filter((item) => item.status === "error").length;
+  const items = toItems(rules.hits, built);
   return {
     refusal: built.refusal,
-    items: built.items,
-    summary: summarize(rules, sdkMajor, built.items.length),
+    items,
+    summary: summarize(rules, sdkMajor, items.length),
     build: { ok: !built.refusal && errors === 0, errors, widgets: rules.widgets },
   };
 }
