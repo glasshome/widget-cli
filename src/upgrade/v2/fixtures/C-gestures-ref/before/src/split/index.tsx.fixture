@@ -1,0 +1,11 @@
+import { useWidgetGestures } from "@glasshome/widget-sdk";
+
+export default function Split(props) {
+  const g = useWidgetGestures(() => ({ tap: toggle }));
+  return (
+    <section>
+      <div ref={g.bindElement} />
+      <div onPointerDown={g.onPointerDown} />
+    </section>
+  );
+}

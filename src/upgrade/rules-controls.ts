@@ -144,7 +144,7 @@ export const C_CONTROL_RULES = [
     title: "`Carousel` becomes `Widget.Slides`",
     before: "Carousel, CarouselContent, CarouselItem, CarouselDots",
     after: "listed",
-    why: "Use <Widget.Slides items={photos()} autoplay={5000} dots>{(p) => <img src={p} />}</Widget.Slides>.",
+    why: "Use <Widget.Slides items={photos()} autoplay={5000} dots>{(p) => <img src={p} />}</Widget.Slides>. Slides does not carry opts (loop, orientation) or plugins.",
     example: {
       lang: "tsx",
       before:

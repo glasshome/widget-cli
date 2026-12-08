@@ -123,7 +123,16 @@ export const dialogSize: RuleImpl = {
           const attr = attrNamed(el, name);
           if (!attr) continue;
           const value = stringValue(attr);
-          const wide = name === "maxWidth" && value !== undefined && WIDE_WIDTH.test(value);
+          if (value === undefined) {
+            plan.edits.push({
+              ...attrRange(attr),
+              text: "",
+              status: "check",
+              message: ruleWhy("C-dialog-size"),
+            });
+            continue;
+          }
+          const wide = name === "maxWidth" && WIDE_WIDTH.test(value);
           if (wide && !attrNamed(el, "sheetSize")) {
             plan.edits.push({
               start: attr.getStart(),
@@ -215,7 +224,7 @@ export const dialogContent: RuleImpl = {
           const note = description ? attrValue(description) : undefined;
           if (description && !note) continue;
           const lead = note
-            ? `<p>${Node.isStringLiteral(note) ? note.getLiteralText() : `{${note.getText()}}`}</p>`
+            ? `<p>${Node.isStringLiteral(note) && !/[{}<>]/.test(note.getLiteralText()) ? note.getLiteralText() : `{${note.getText()}}`}</p>`
             : "";
           const text = note
             ? `sheet={() => <>${lead}${asChild(body)}</>}`
@@ -228,7 +237,8 @@ export const dialogContent: RuleImpl = {
             ...(note
               ? {}
               : {
-                  message: "The sheet draws only what the widget cannot show; check what it holds.",
+                  message:
+                    "The sheet draws only what the widget cannot show, and stays mounted between opens: onMount and onCleanup in its content run once, not per open. Check what it holds.",
                 }),
           });
           if (description) plan.edits.push({ ...attrRange(description), text: "" });
@@ -346,6 +356,14 @@ function inPress(node: Node, seen: Set<Node> = new Set()): boolean {
   return refs.length > 0 && refs.every((ref) => pressSlot(ref) || inPress(ref, seen));
 }
 
+function afterAwait(call: Node): boolean {
+  const fn = functionOf(call);
+  if (!fn) return false;
+  return fn
+    .getDescendantsOfKind(SyntaxKind.AwaitExpression)
+    .some((a) => a.getEnd() <= call.getStart() && functionOf(a) === fn);
+}
+
 function insideHold(node: Node): boolean {
   return node.getAncestors().some((a) => propertyKey(a) === "hold");
 }
@@ -370,6 +388,8 @@ const OUTSIDE_PRESS =
 const NO_SETTINGS =
   "useWidget has no call that opens settings. The SDK empty state opens them on a tap or a hold.";
 const NO_STATE = "useWidget does not report whether the sheet is open. Keep your own signal.";
+const IN_HOLD =
+  "A hold gesture cannot open the sheet in SDK 2: openSheet opens only from a press. Move the open to a tap or an onClick.";
 const NO_TABS = "The sheet has no tabs to switch.";
 const NO_NAME =
   "useWidget has no such call: use widget.openSheet() or widget.closeSheet() from a press.";
@@ -438,11 +458,11 @@ export const dialogOpen: RuleImpl = {
           }
           if (!DIALOG_STATE.has(item.key)) continue;
           for (const ref of referencesOf(item)) {
-            if (insideHold(ref)) continue;
             const call = ref.getParent();
             const isCall = Node.isCallExpression(call) && call.getExpression() === ref;
             if (!isCall) {
-              hold(ref, NO_NAME);
+              const opens = item.key === "openDialog" || item.key === "setShowDialog";
+              hold(ref, opens && insideHold(ref) ? IN_HOLD : NO_NAME);
               continue;
             }
             const args = call.getArguments();
@@ -484,7 +504,11 @@ export const dialogOpen: RuleImpl = {
               else change(call, `${widget}.closeSheet()`);
               continue;
             }
-            if (!inPress(call)) {
+            if (insideHold(call)) {
+              hold(call, IN_HOLD);
+              continue;
+            }
+            if (!inPress(call) || afterAwait(call)) {
               hold(call, OUTSIDE_PRESS);
               continue;
             }
@@ -623,7 +647,11 @@ function pageText(file: SourceFile, dialog: JsxTag): string {
   const rest = remaining(file, content);
   if (rest) fields.push(`view: () => ${rest}`);
   const lead = rest ? "Open a page from the tap" : "Open a confirm from the tap";
-  return `${lead}: widget.openSheet({ ${fields.join(", ")} }).`;
+  const loud = buttons.filter((b) => /destructive|danger/i.test(textAttr(b, "variant") ?? ""));
+  const tone = loud.length
+    ? ` SheetAction has no danger tone yet, so the destructive look of ${loud.map((b) => labelOf(b) ?? "a button").join(", ")} is dropped.`
+    : "";
+  return `${lead}: widget.openSheet({ ${fields.join(", ")} }).${tone}`;
 }
 
 function remaining(file: SourceFile, content: JsxTag): string | undefined {

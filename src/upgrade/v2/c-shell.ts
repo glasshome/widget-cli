@@ -4,6 +4,7 @@ import {
   attrNamed,
   attrRange,
   attrsOf,
+  hasSpread,
   childAsAttr,
   type JsxTag,
   meaningfulChildren,
@@ -185,7 +186,17 @@ export const gesturesRef: RuleImpl = {
           });
           continue;
         }
-        const plain = found.every((u) => u.kind !== "drop" || u.plain);
+        const owner = (node: Node) =>
+          node.getFirstAncestor(
+            (a) => Node.isJsxOpeningElement(a) || Node.isJsxSelfClosingElement(a),
+          );
+        const refEls = bound.flatMap((u) => (u.kind === "ref" ? [owner(u.attr)] : []));
+        const together = found.every((u) => {
+          const node = u.kind === "drop" ? u.node : u.kind === "touch" ? u.attr : undefined;
+          const el = node ? owner(node) : undefined;
+          return el === undefined || refEls.includes(el);
+        });
+        const plain = together && found.every((u) => u.kind !== "drop" || u.plain);
         for (const use of bound) {
           plan.edits.push({
             start: use.attr.getStart(),
@@ -272,7 +283,7 @@ function headParts(runs: { kind: Kind; el: JsxTag }[]): string | undefined {
   const kinds = runs.map((r) => r.kind).join();
   if (kinds !== "Icon,Title" && kinds !== "Icon,Title,Status") return undefined;
   const [icon, title, status] = runs.map((r) => r.el);
-  if (!icon || !title) return undefined;
+  if (!icon || !title || runs.some((r) => hasSpread(r.el))) return undefined;
   const iconAttrs = attrsOf(icon);
   const [iconAttr] = iconAttrs;
   if (iconAttrs.length !== 1 || iconAttr?.getNameNode().getText() !== "icon") return undefined;

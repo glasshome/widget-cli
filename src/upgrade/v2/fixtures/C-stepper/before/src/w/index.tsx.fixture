@@ -8,6 +8,15 @@ export default function W(props) {
         label={t("w.target")}
         onStep={(d) => target.run((target.value() ?? 0) + d * 0.5)}
       />
+      <Widget.Stepper
+        label={t("w.big")}
+        onStep={(d) => target.run((target.value() ?? 0) + d * 5)}
+      />
+      <Widget.Stepper
+        label={t("w.rest")}
+        onStep={(d) => target.run((target.value() ?? 0) + d * 0.5)}
+        {...rest}
+      />
       <WidgetStepper label={t("w.count")} onStep={(d) => setCount(count() + d)} />
     </>
   );

@@ -39,7 +39,7 @@ test("C-dialog-open leaves a hold action for the gesture rule and rewrites a pre
   );
   expect(text).toContain("hold: { action: openDialog }");
   expect(text).toContain("const more = () => widget.openSheet();");
-  expect(hits).toEqual(["done:6"]);
+  expect(hits).toEqual(["fix:5", "done:6"]);
 });
 
 test("C-dialog-open lists an open inside a timer and leaves it", async () => {

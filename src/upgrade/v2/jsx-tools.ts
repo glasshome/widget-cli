@@ -29,6 +29,9 @@ export function attrsOf(el: JsxTag): JsxAttribute[] {
   return openingOf(el).getAttributes().filter(Node.isJsxAttribute);
 }
 
+export const hasSpread = (el: JsxTag): boolean =>
+  openingOf(el).getAttributes().some(Node.isJsxSpreadAttribute);
+
 export function attrNamed(el: JsxTag, name: string): JsxAttribute | undefined {
   return attrsOf(el).find((attr) => attr.getNameNode().getText() === name);
 }

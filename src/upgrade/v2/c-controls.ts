@@ -4,6 +4,7 @@ import {
   attrNamed,
   attrsOf,
   attrValue,
+  hasSpread,
   type JsxTag,
   meaningfulChildren,
   openingOf,
@@ -71,7 +72,7 @@ function hsbArgs(
   const head = arg.getHead().getLiteralText();
   const spans = arg.getTemplateSpans();
   const [first, second] = spans;
-  if ((head !== "hsb(" && head !== "hsl(") || spans.length !== 2 || !first || !second) {
+  if (head !== "hsb(" || spans.length !== 2 || !first || !second) {
     return undefined;
   }
   if (
@@ -165,7 +166,9 @@ export const colorValue: RuleImpl = {
 };
 
 function unsafeTarget(el: JsxTag, allowed: readonly string[]): boolean {
-  return attrsOf(el).some((attr) => !allowed.includes(attr.getNameNode().getText()));
+  return (
+    hasSpread(el) || attrsOf(el).some((attr) => !allowed.includes(attr.getNameNode().getText()))
+  );
 }
 
 function attrTexts(el: JsxTag): Map<string, string> {
@@ -269,7 +272,7 @@ export const meterRule: RuleImpl = {
   },
 };
 
-const STEP = /^\(\s*(\w+)\.value\(\)\s*\?\?\s*0\s*\)\s*\+\s*(\w+)\s*\*\s*\d+(?:\.\d+)?$/;
+const STEP = /^\(\s*(\w+)\.value\(\)\s*\?\?\s*0\s*\)\s*\+\s*(\w+)\s*\*\s*(\d+(?:\.\d+)?)$/;
 
 function commandBindings(file: SourceFile): Map<string, string> {
   const found = new Map<string, string>();
@@ -283,7 +286,10 @@ function commandBindings(file: SourceFile): Map<string, string> {
   return found;
 }
 
-function stepCommand(el: JsxTag, commands: Map<string, string>): string | undefined {
+function stepCommand(
+  el: JsxTag,
+  commands: Map<string, string>,
+): { attrs: string; exact: boolean } | undefined {
   const label = attrNamed(el, "label");
   const step = attrNamed(el, "onStep");
   if (!label || !step || unsafeTarget(el, ["label", "onStep"])) return undefined;
@@ -306,7 +312,7 @@ function stepCommand(el: JsxTag, commands: Map<string, string>): string | undefi
   if (!commands.has(target) || !match || match[1] !== target || match[2] !== param.getName()) {
     return undefined;
   }
-  return `command={${target}} ${label.getText()}`;
+  return { attrs: `command={${target}} ${label.getText()}`, exact: match[3] === "0.5" };
 }
 
 export const stepperRule: RuleImpl = {
@@ -318,17 +324,23 @@ export const stepperRule: RuleImpl = {
       const widgets = localsOf(file, [SDK], "Widget").map((w) => `${w}.Stepper`);
       const flat = localsOf(file, [SDK], "WidgetStepper");
       for (const el of tagsNamed(file, [...widgets, ...flat])) {
-        const attrs = stepCommand(el, commands);
-        const widget = attrs === undefined ? undefined : imports.local("Widget", [SDK], SDK);
-        if (attrs === undefined || widget === undefined) {
+        const step = stepCommand(el, commands);
+        const widget = step === undefined ? undefined : imports.local("Widget", [SDK], SDK);
+        if (step === undefined || widget === undefined) {
           plan.held.push({ start: el.getStart(), status: "fix", message });
           continue;
         }
         plan.edits.push({
           start: el.getStart(),
           end: el.getEnd(),
-          text: `<${widget}.Control ${attrs} />`,
-          status: "done",
+          text: `<${widget}.Control ${step.attrs} />`,
+          status: step.exact ? "done" : "check",
+          ...(step.exact
+            ? {}
+            : {
+                message:
+                  "Widget.Control steps by the command's own step; check it matches your multiplier.",
+              }),
         });
         imports.prune([SDK], "WidgetStepper");
       }
@@ -365,10 +377,14 @@ export const controlRule: RuleImpl = {
         for (const el of uiTags(file, name)) {
           if (own.has(el)) continue;
           const word = commandWord(el, DEFAULT_WORD[name], commands);
+          const face =
+            word === "color"
+              ? ""
+              : ` or <Widget.Control command={${word}} label /> on the face${word === "colorTemp" ? " (it draws a stepper there, not a bar)" : ""}`;
           plan.held.push({
             start: el.getStart(),
             status: "fix",
-            message: `Use <Sheet.Control command={${word}} label /> in a sheet or <Widget.Control command={${word}} label /> on the face, with ${word} = useEntityCommand(target, "${word}"); for your own value, <Widget.Control label value onChange onCommit range />.`,
+            message: `Use <Sheet.Control command={${word}} label /> in a sheet${face}, with ${word} = useEntityCommand(target, "${word}"); for your own value, <Widget.Control label value onChange onCommit range />.`,
           });
         }
       }

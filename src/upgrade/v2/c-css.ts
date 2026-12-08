@@ -9,7 +9,7 @@ const CSS_RENAMES: Readonly<Record<string, string>> = {
 };
 
 const READ_FORMS = [/var\(\s*(--[\w-]+)/g, /["'`](--[\w-]+)/g];
-const DECLARED = [/(--[\w-]+)\s*["'`]?\s*:/g, /setProperty\(\s*["'`](--[\w-]+)/g];
+const DECLARED = [/(?:^|[{,;])\s*["'`]?(--[\w-]+)["'`]?\s*:/gm, /setProperty\(\s*["'`](--[\w-]+)/g];
 
 function sourceFiles(root: string): string[] {
   try {
@@ -46,10 +46,13 @@ function messageFor(name: string): string {
 
 function scan(ctx: RuleContext, paths: readonly string[]): RuleHit[] {
   const texts = paths.map((path) => ({ path, text: ctx.read(path) ?? "" }));
+  const widgetOf = (path: string) => path.split("/").slice(0, 2).join("/");
   const declared = new Set<string>();
-  for (const { text } of texts) {
+  for (const { path, text } of texts) {
     for (const form of DECLARED) {
-      for (const match of text.matchAll(form)) if (match[1]) declared.add(match[1]);
+      for (const match of text.matchAll(form)) {
+        if (match[1]) declared.add(`${widgetOf(path)}|${match[1]}`);
+      }
     }
   }
   const hits: RuleHit[] = [];
@@ -69,7 +72,7 @@ function scan(ctx: RuleContext, paths: readonly string[]): RuleHit[] {
     for (const form of READ_FORMS) {
       for (const match of text.matchAll(form)) {
         const name = match[1];
-        if (!name || name in CSS_RENAMES || declared.has(name)) continue;
+        if (!name || name in CSS_RENAMES || declared.has(`${widgetOf(path)}|${name}`)) continue;
         const kind = cssReadVerdict(name).kind;
         if (kind === "read" || kind === "warn") continue;
         add(name, match.index + match[0].indexOf(name));

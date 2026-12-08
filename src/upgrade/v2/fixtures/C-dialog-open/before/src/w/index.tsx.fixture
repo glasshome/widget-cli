@@ -1,10 +1,11 @@
 import { createEffect, createSignal } from "solid-js";
-import { Widget, WidgetDialog, useWidgetDialog } from "@glasshome/widget-sdk";
+import { Widget, WidgetDialog, useWidgetDialog, useWidgetGestures } from "@glasshome/widget-sdk";
 
 export default function W(props) {
   const { dialogProps, setShowDialog, openDialog, closeDialog, showDialog, activeTab } =
     useWidgetDialog();
   const [on, setOn] = createSignal(false);
+  const g = useWidgetGestures(() => ({ hold: { action: openDialog } }));
   const later = () => openDialog();
   setTimeout(later, 100);
   createEffect(() => {
@@ -18,6 +19,14 @@ export default function W(props) {
         <button onClick={() => setShowDialog(false)}>c</button>
         <button onClick={() => openDialog()}>d</button>
         <button onClick={() => openDialog("edit")}>e</button>
+        <button
+          onClick={async () => {
+            await save();
+            openDialog();
+          }}
+        >
+          g
+        </button>
         <button onClick={() => setShowDialog(on())}>f</button>
         <span>{String(showDialog())}</span>
         <span>{activeTab()}</span>

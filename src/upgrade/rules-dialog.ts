@@ -22,12 +22,12 @@ export const C_DIALOG_RULES = [
   },
   {
     id: "C-dialog-size",
-    kind: "mech",
+    kind: "check",
     family: "C",
     title: "Dialog width becomes sheet size",
     before: 'maxWidth="4xl" or size="lg" on WidgetDialog',
     after: 'the prop deleted, sheetSize="full" for a wide one',
-    why: "",
+    why: "The sheet takes sheetSize: sm, md or full. A width that is not a plain string is dropped; pick a size.",
     example: {
       lang: "tsx",
       before: '<WidgetDialog {...dialogProps} maxWidth="4xl" />',

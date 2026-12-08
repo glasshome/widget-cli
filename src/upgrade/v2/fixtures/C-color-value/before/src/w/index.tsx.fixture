@@ -11,6 +11,7 @@ export default function W(props) {
         onChangeEnd={(c) => send(c.getChannelValue("hue"), c.getChannelValue("saturation"))}
       />
       <ColorDisc value={swatch} onChangeEnd={(c) => send(c.toString("hex"))} />
+      <ColorDisc value={parseColor(`hsl(${h()}, ${s()}%, 50%)`)} />
       <b style={{ background: css() }}>{String(odd)}</b>
     </>
   );

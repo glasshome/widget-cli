@@ -20,6 +20,15 @@ export function Flat(props) {
   );
 }
 
+export function Spread(props) {
+  return (
+    <div>
+      <Widget.Icon icon="mdi:lamp" {...props.icon} />
+      <Widget.Title>{name()}</Widget.Title>
+    </div>
+  );
+}
+
 export function Odd(props) {
   return (
     <div>
