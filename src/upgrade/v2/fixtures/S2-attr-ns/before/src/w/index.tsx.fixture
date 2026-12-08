@@ -1,0 +1,11 @@
+export default function W(props) {
+  const t = "tip";
+  const h = () => true;
+  const v = () => "text";
+  return (
+    <div>
+      <i attr:title={t} bool:hidden={h()} prop:value={v()} />
+      <i attr:title={t} title="own" />
+    </div>
+  );
+}

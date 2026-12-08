@@ -1,0 +1,9 @@
+declare const flag: () => boolean;
+
+export default function W(props) {
+  return (
+    <p spellcheck="false" draggable="true" contenteditable="true" translate="no" autocorrect="off">
+      <span spellcheck={flag() ? "true" : "false"} contenteditable="plaintext-only" />
+    </p>
+  );
+}

@@ -1,0 +1,11 @@
+declare const on: () => boolean;
+declare const busy: () => boolean;
+declare const label: () => string;
+
+export default function W(props) {
+  return (
+    <div data-on={on() ? "true" : "false"} data-busy={busy() ? "true" : undefined} data-label={label()} data-fixed="true">
+      x
+    </div>
+  );
+}

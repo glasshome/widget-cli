@@ -1,0 +1,10 @@
+declare const on: () => boolean;
+declare const label: () => string;
+
+export default function W(props) {
+  return (
+    <button aria-pressed={on()} aria-label={label()} aria-hidden={false}>
+      x
+    </button>
+  );
+}

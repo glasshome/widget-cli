@@ -30,6 +30,16 @@ import {
   splitPropsRule,
   suspenseRule,
 } from "./solid-flow";
+import {
+  ariaBool,
+  attrNs,
+  boolAttr,
+  classListRule,
+  directiveRule,
+  enumAttr,
+  eventsLower,
+  eventsNs,
+} from "./solid-jsx";
 
 export const RULE_IMPLS = {
   "P-tsconfig": tsconfigRule,
@@ -58,5 +68,13 @@ export const RULE_IMPLS = {
   "S2-error-boundary": errorBoundaryRule,
   "S2-suspense": suspenseRule,
   "S2-show-keyed": showKeyedRule,
+  "S2-events-ns": eventsNs,
+  "S2-events-lower": eventsLower,
+  "S2-attr-ns": attrNs,
+  "S2-directive": directiveRule,
+  "S2-classlist": classListRule,
+  "S2-bool-attr": boolAttr,
+  "S2-aria-bool": ariaBool,
+  "S2-enum-attr": enumAttr,
   "SDK-config": sdkConfig,
 } satisfies Record<RuleId, RuleImpl>;

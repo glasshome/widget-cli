@@ -103,3 +103,26 @@ test("S2-index rewrites nested lists in one run", async () => {
   );
   expect(text).not.toContain("<Index");
 });
+
+test("S2-events-ns lists a custom event it cannot name and keeps the handler", async () => {
+  const source = ["export function W(go) {", "  return <b on:my-event={go} />;", "}", ""].join(
+    "\n",
+  );
+  const { text, hits } = await rewrite("S2-events-ns", source);
+  expect(text).toBe(source);
+  expect(hits).toEqual(["fix:2"]);
+});
+
+test("S2-bool-attr leaves a nullable boolean and a string alone", async () => {
+  const source = [
+    "declare const maybe: () => boolean | undefined;",
+    "declare const word: () => string;",
+    "export function W() {",
+    "  return <b data-a={maybe()} data-b={word()} />;",
+    "}",
+    "",
+  ].join("\n");
+  const { text, hits } = await rewrite("S2-bool-attr", source);
+  expect(text).toBe(source);
+  expect(hits).toEqual([]);
+});

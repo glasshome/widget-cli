@@ -198,3 +198,14 @@ export function jsxElementsOf(
     ...file.getDescendantsOfKind(SyntaxKind.JsxSelfClosingElement),
   ].filter(named);
 }
+
+const LOOSE_OPERATOR = /^(?:,|(?:\*\*|<<|>>>?|&&|\|\||\?\?|[-+*/%&|^])?=)$/;
+
+export function asCondition(expr: Node): string {
+  const loose =
+    Node.isConditionalExpression(expr) ||
+    Node.isArrowFunction(expr) ||
+    Node.isYieldExpression(expr) ||
+    (Node.isBinaryExpression(expr) && LOOSE_OPERATOR.test(expr.getOperatorToken().getText()));
+  return loose ? `(${expr.getText()})` : expr.getText();
+}
