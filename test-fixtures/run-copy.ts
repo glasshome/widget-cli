@@ -1,4 +1,5 @@
 import { cpSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const FIXTURES = import.meta.dir;
@@ -29,4 +30,14 @@ export function setPackageName(dir: string, name: string): void {
 
 export function copyWidget(dir: string, from: string, to: string): void {
   cpSync(join(dir, "src", from), join(dir, "src", to), { recursive: true });
+}
+
+const BIN = join(FIXTURES, "../bin/cli.ts");
+
+export function cli(dir: string, argv: string[]) {
+  return Bun.spawnSync(["bun", BIN, ...argv], {
+    cwd: dir,
+    env: { ...process.env, HOME: join(tmpdir(), "glasshome-cli-home"), CI: "1" },
+    stdin: "ignore",
+  });
 }

@@ -18,8 +18,10 @@ const HELP = `
 glasshome-widget [--dir <path>] [--json] <command> [options]
 
 Commands:
-  create                 Create a new widget project (default when no project found)
-  add                    Add a new widget to the project (prompts, or --name <widget> [--description <text>])
+  create                 Create a widget project (default when no project found)
+                         --name <widget> --description <text> [--scope <scope>] [--dir <folder>] [--yes]
+                         --dir is the new folder (./<name> by default); --yes installs and runs git init
+  add                    Add a widget to the project: --name <widget> --description <text>
   build [name...]        Typecheck, build and check widgets into dist/<widget>/
                          --json prints the result as JSON
   dev [name...]          Rebuild on every save; with --dash <url> also upload to a running dashboard
@@ -51,7 +53,7 @@ Commands:
 
 Examples:
   glasshome-widget                              Create a new widget project
-  glasshome-widget create                       Create a new widget project
+  glasshome-widget create --name porch --description "Porch lights" --scope ada --yes
   glasshome-widget add
   glasshome-widget add --name plant --description "How thirsty the plant is"
   glasshome-widget build
@@ -77,6 +79,7 @@ const { values: flags, positionals } = parseArgs({
   options: {
     dir: { type: "string" },
     json: { type: "boolean" },
+    yes: { type: "boolean" },
     name: { type: "string" },
     description: { type: "string" },
     bump: { type: "string" },
@@ -136,18 +139,28 @@ if (!json) {
 switch (effectiveCommand) {
   case "create": {
     const { runCreate } = await import("../src/commands/create");
-    await runCreate();
-    outro("Happy building!");
+    finish(
+      await runCreate(process.cwd(), {
+        name: str(flags.name),
+        description: str(flags.description),
+        scope: str(flags.scope),
+        yes: flags.yes === true,
+        dir: explicitDir,
+      }),
+      { json },
+    );
     break;
   }
 
   case "add": {
     const { runAdd } = await import("../src/commands/add");
-    await runAdd(resolveWidgetDir(), {
-      name: str(flags.name),
-      description: str(flags.description),
-    });
-    outro("Done");
+    finish(
+      await runAdd(resolveWidgetDir(), {
+        name: str(flags.name),
+        description: str(flags.description),
+      }),
+      { json },
+    );
     break;
   }
 

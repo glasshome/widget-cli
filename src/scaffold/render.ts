@@ -11,7 +11,6 @@ export interface ScaffoldInput {
   name: string;
   description: string;
   scope?: string;
-  project?: string;
 }
 
 function templateFiles(dir: string = TEMPLATE_DIR): string[] {
@@ -45,10 +44,9 @@ function fill(content: string, values: Record<string, string>): string {
 }
 
 export function renderScaffold(input: ScaffoldInput): Record<string, string> {
-  const project = input.project ?? input.name;
-  const packageName = input.scope ? `@${input.scope}/${project}` : project;
+  const packageName = input.scope ? `@${input.scope}/${input.name}` : input.name;
   const values = {
-    PROJECT_NAME: project,
+    PROJECT_NAME: input.name,
     PROJECT_DESCRIPTION: input.description,
     WIDGET_NAME: pascalName(input.name),
     WIDGET_TITLE: titleName(input.name),

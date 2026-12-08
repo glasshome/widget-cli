@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { runCopy } from "../../test-fixtures/run-copy";
-import { findProject, scopeOf } from "./project";
+import { findInstallRoot, findProject, scopeOf } from "./project";
 
 const made: string[] = [];
 
@@ -60,4 +60,17 @@ test("a peer or plain dependency on the SDK counts", () => {
 test("the scope is the part of a scoped package name before the slash", () => {
   expect(scopeOf("@ada/widgets")).toBe("ada");
   expect(scopeOf("widgets")).toBeNull();
+});
+
+test("the install root is the nearest ancestor that declares workspaces", () => {
+  const root = tempDirWith({
+    "package.json": JSON.stringify({ workspaces: ["apps/*"] }),
+    "apps/w/package.json": JSON.stringify({ name: "w" }),
+  });
+  expect(findInstallRoot(join(root, "apps/w"))).toEqual({ root, workspace: true });
+});
+
+test("a lone project installs at itself", () => {
+  const root = tempDirWith({ "package.json": JSON.stringify({ name: "w" }), "src/a.ts": "" });
+  expect(findInstallRoot(join(root, "src"))).toEqual({ root, workspace: false });
 });

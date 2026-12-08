@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { log, spinner } from "@clack/prompts";
 import semver from "semver";
 import { installedGuide, writeAgentStubs } from "../utils/agent-guide";
@@ -7,26 +7,8 @@ import { buildSdkVersion } from "@glasshome/widget-contract/sdk-version";
 import { discoverWidgets, readManifest, writeManifest } from "../utils/manifest";
 import { getInstalledSdkVersion } from "../utils/sdk-version";
 import { runBuild } from "../build/run-build";
+import { findInstallRoot } from "../cli/project";
 import { exitCode, printResult } from "../cli/report";
-
-/** Walk up from cwd looking for a package.json with a `workspaces` field. */
-function findMonorepoRoot(from: string): string | null {
-  let dir = resolve(from);
-  const root = (dir.match(/^[A-Za-z]:\\/) ?? ["/"])[0];
-  while (true) {
-    const pkgPath = join(dir, "package.json");
-    if (existsSync(pkgPath)) {
-      try {
-        const pkg = JSON.parse(readFileSync(pkgPath, "utf-8"));
-        if (pkg.workspaces) return dir;
-      } catch {}
-    }
-    const parent = dirname(dir);
-    if (parent === dir || parent === root) break;
-    dir = parent;
-  }
-  return null;
-}
 
 /** Find @glasshome/widget-sdk version from workspace resolution or node_modules. */
 function findWorkspaceSdkVersion(monorepoRoot: string): string | null {
@@ -140,7 +122,8 @@ export async function runUpgrade(cwd: string, options: UpgradeOptions = {}): Pro
 
   log.info(`Current @glasshome/widget-sdk version: ${currentVersion}`);
 
-  const monorepoRoot = findMonorepoRoot(cwd);
+  const install = findInstallRoot(cwd);
+  const monorepoRoot = install.workspace ? install.root : null;
 
   if (monorepoRoot) {
     // Workspace mode: read SDK version from workspace, sync with bun install

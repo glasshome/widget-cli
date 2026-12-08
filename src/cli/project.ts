@@ -55,6 +55,23 @@ export function findProject(
   };
 }
 
+function declaresWorkspaces(packageJson: unknown): boolean {
+  return typeof packageJson === "object" && packageJson !== null && "workspaces" in packageJson;
+}
+
+export function findInstallRoot(dir: string): { root: string; workspace: boolean } {
+  let current = resolve(dir);
+  while (true) {
+    if (declaresWorkspaces(readJson(join(current, "package.json")))) {
+      return { root: current, workspace: true };
+    }
+    const parent = dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  return { root: nearestPackageDir(dir) ?? resolve(dir), workspace: false };
+}
+
 const SCOPED_NAME = /^@([a-z0-9][a-z0-9-]*)\//;
 
 export function scopeOf(pkgName: string): string | null {
