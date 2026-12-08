@@ -215,7 +215,7 @@ export const fieldOn: RuleImpl = {
       const plan: Plan = { edits: [], held: [] };
       for (const call of importedCalls(file, DATA_MODULES, ACTIVE)) {
         const [arg] = call.getArguments();
-        if (!arg || call.getArguments().length !== 1 || !viewOf(arg)) continue;
+        if (!arg || call.getArguments().length !== 1) continue;
         const kind = viewOf(arg)?.kind;
         const careful = kind !== undefined && CAREFUL_KINDS.has(kind);
         plan.edits.push({

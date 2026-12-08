@@ -83,7 +83,9 @@ function memberKind(type: Type): { named: boolean; kind?: string } {
 }
 
 export function viewOf(node: Node): ViewOf | undefined {
-  return viewOfType(node.getType());
+  const own = viewOfType(node.getType());
+  if (own || !Node.isCallExpression(node) || node.getArguments().length) return own;
+  return viewOfType(node.getExpression().getType());
 }
 
 export function viewOfType(whole: Type): ViewOf | undefined {

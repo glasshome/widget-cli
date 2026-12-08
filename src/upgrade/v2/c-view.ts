@@ -165,7 +165,7 @@ export const attributeReadRule: RuleImpl = {
       const hoister = new Hoister(file, imports);
       for (const call of importedCalls(file, DATA_MODULES, "getEntityAttribute")) {
         const [entity, key, fallback] = call.getArguments();
-        if (!entity || !key || call.getArguments().length > 3 || !viewOf(entity)) continue;
+        if (!entity || !key || call.getArguments().length > 3) continue;
         const kind = viewOf(entity)?.kind;
         const literal = Node.isStringLiteral(key) ? key.getLiteralText() : undefined;
         const row = literal === undefined ? undefined : fieldRow(kind, literal);
