@@ -14,6 +14,7 @@ interface Registered {
   manifestJson: string;
 }
 
+const TOKEN_EXPIRES = Date.UTC(2100, 0, 1);
 const cleanup: string[] = [];
 let server: ReturnType<typeof Bun.serve> | undefined;
 let home: string;
@@ -64,8 +65,7 @@ function fixtureDash(options: { deviceAuth: 200 | 401 }) {
     },
   });
   const url = `http://localhost:${server.port}`;
-  if (options.deviceAuth === 200)
-    storeHostToken(`localhost:${server.port}`, "tok", Date.now() + 3_600_000);
+  if (options.deviceAuth === 200) storeHostToken(`localhost:${server.port}`, "tok", TOKEN_EXPIRES);
   return { url, registered };
 }
 
