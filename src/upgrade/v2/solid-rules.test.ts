@@ -117,7 +117,6 @@ test("S2-events-ns lists a custom event it cannot name and keeps the handler", a
   expect(hits).toEqual(["fix:2"]);
 });
 
-// test-change-ok: review decision, a boolean | undefined value is rewritten and listed check
 test("S2-bool-attr rewrites a nullable boolean as check and leaves a string alone", async () => {
   const source = [
     "declare const maybe: () => boolean | undefined;",
