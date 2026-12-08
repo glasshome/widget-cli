@@ -61,7 +61,7 @@ export const C_COMMAND_RULES = [
     title: "`useToggle` and friends become commands",
     before: "useTurnOn, useTurnOff, useToggle, useService().turnOn",
     after: "entity.run(true), entity.run(false), entity.run(!entity.value())",
-    why: 'The entity id is read inside the handler. Hoist useEntityCommand(target, "power") into the component body and call run(false).',
+    why: "The entity id is read inside the handler. Hoist useEntityCommand(target, command) into the component body, with the command its kind takes: power for a light or switch, press for a scene or script. Then call run(true), run(false) or run(!entity.value()), or run() for press.",
     example: {
       lang: "tsx",
       before:

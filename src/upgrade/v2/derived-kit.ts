@@ -57,7 +57,7 @@ export function authoredGrants(file: SourceFile): Authored | undefined {
     for (const p of el.getProperties()) {
       if (!Node.isPropertyAssignment(p)) return undefined;
       const init = p.getInitializer();
-      const key = p.getName();
+      const key = p.getName().replace(/^["']|["']$/g, "");
       if ((key === "domain" || key === "access") && init && Node.isStringLiteral(init)) {
         Object.assign(grant, { [key]: init.getLiteralText() });
       } else if (key === "services" || key === "entities") {

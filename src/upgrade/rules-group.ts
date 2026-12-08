@@ -66,7 +66,7 @@ export const C_GROUP_RULES = [
       before:
         'const settings = { title: field.title(), entities: field.entities("light") };\n<h2>{props.config.title}</h2>',
       after:
-        'const settings = { entities: field.entities("light") };\nconst widget = useWidget();\n<h2>{widget.name()}</h2>',
+        'const settings = { entities: field.entities("light") };\nconst widget = useWidget();\n<h2>{widget.name()}</h2>\nmigrate: { 2: ({ title, ...config }) => config },',
     },
     names: NONE,
   },

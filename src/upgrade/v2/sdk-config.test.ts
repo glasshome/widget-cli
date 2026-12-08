@@ -1,4 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runRules } from "./engine";
 import { migrateConfigSource } from "./sdk-config";
 
 function migrate(body: string) {
@@ -135,4 +139,21 @@ describe("migrateConfigSource, report and skip (never drop validation)", () => {
     expect(r.changed).toBe(false);
     expect(r.code).toBe(`export const x = 1;\n`);
   });
+});
+
+test("SDK-config lists nothing for a setting a helper builds from field.*", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sdk-config-helper-"));
+  mkdirSync(join(dir, "src/w"), { recursive: true });
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "w" }));
+  writeFileSync(
+    join(dir, "src/w/index.tsx"),
+    [
+      'import { defineConfig, field } from "@glasshome/widget-sdk";',
+      'const energy = (title: string) => field.entity("sensor", { title, deviceClass: "energy" });',
+      'export const configSchema = defineConfig({ solar: energy("Solar"), grid: energy("Grid") });',
+      "",
+    ].join("\n"),
+  );
+  const run = await runRules(dir, { only: ["SDK-config"] });
+  expect(run.hits).toEqual([]);
 });

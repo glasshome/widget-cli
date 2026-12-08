@@ -64,6 +64,21 @@ export function scopeFunction(node: Node): ScopeFunction | undefined {
   return found;
 }
 
+/** Every name `expr` reads is bound in `scope` itself or outside it, so a hoist to `scope` keeps it in reach. */
+export function readsVisibleIn(expr: Node, scope: ScopeFunction): boolean {
+  const ids = Node.isIdentifier(expr) ? [expr] : expr.getDescendantsOfKind(SyntaxKind.Identifier);
+  return ids.filter(isReference).every((id) =>
+    (id.getSymbol()?.getDeclarations() ?? []).every((decl) => {
+      const owner = decl.getFirstAncestor(isScopeFunction);
+      return (
+        owner === undefined ||
+        owner === scope ||
+        !scope.containsRange(owner.getPos(), owner.getEnd())
+      );
+    }),
+  );
+}
+
 export function isReference(id: Identifier): boolean {
   const parent = id.getParent();
   if (Node.isPropertyAccessExpression(parent)) return parent.getNameNode() !== id;

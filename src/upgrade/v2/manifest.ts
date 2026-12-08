@@ -3,6 +3,7 @@ import semver from "semver";
 import { Node, type ObjectLiteralExpression, type SourceFile, SyntaxKind } from "ts-morph";
 import { planAgentStubs } from "../../utils/agent-guide";
 import { siteHit } from "./ast";
+import { literalOf, sameValue } from "./derived-kit";
 import type { RuleContext, RuleHit, RuleImpl } from "./engine";
 import { isRecord, plainHit } from "./project";
 
@@ -26,8 +27,21 @@ function defineWidgetArgument(file: SourceFile): ObjectLiteralExpression | undef
   return Node.isObjectLiteralExpression(arg) ? arg : undefined;
 }
 
+const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
+
+function tsLiteral(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(tsLiteral).join(", ")}]`;
+  if (typeof value === "object" && value !== null) {
+    const entries = Object.entries(value).map(
+      ([key, item]) => `${IDENTIFIER.test(key) ? key : JSON.stringify(key)}: ${tsLiteral(item)}`,
+    );
+    return entries.length ? `{ ${entries.join(", ")} }` : "{}";
+  }
+  return JSON.stringify(value);
+}
+
 function manifestLiteral(entries: readonly [string, unknown][]): string {
-  return `{ ${entries.map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join(", ")} }`;
+  return tsLiteral(Object.fromEntries(entries));
 }
 
 function insertManifest(args: ObjectLiteralExpression, literal: string) {
@@ -40,13 +54,6 @@ function insertManifest(args: ObjectLiteralExpression, literal: string) {
       .getPropertyOrThrow("manifest");
   }
   return args.insertPropertyAssignment(0, { name: "manifest", initializer: literal });
-}
-
-function sameValue(initializer: Node | undefined, value: unknown): boolean {
-  if (Node.isStringLiteral(initializer) || Node.isNoSubstitutionTemplateLiteral(initializer)) {
-    return initializer.getLiteralText() === value;
-  }
-  return initializer?.getText() === JSON.stringify(value);
 }
 
 function readManifest(ctx: RuleContext, widget: string): Record<string, unknown> | null {
@@ -99,10 +106,9 @@ function mergeInto(
   for (const [key, value] of entries) {
     const existing = object.getProperty(key);
     if (!existing && opaque) merge.unmerged.push({ key });
-    else if (!existing)
-      object.addPropertyAssignment({ name: key, initializer: JSON.stringify(value) });
+    else if (!existing) object.addPropertyAssignment({ name: key, initializer: tsLiteral(value) });
     else if (!Node.isPropertyAssignment(existing)) merge.unmerged.push({ key, at: existing });
-    else if (!sameValue(existing.getInitializer(), value)) {
+    else if (!sameValue(literalOf(existing.getInitializer()), value)) {
       const said = `${key}: manifest.json said ${JSON.stringify(value)}; the TypeScript value stays.`;
       merge.conflicts.push(siteHit(ctx, file, "P-manifest", existing, "check", said));
     }

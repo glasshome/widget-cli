@@ -48,7 +48,7 @@ export const C_DIALOG_RULES = [
       before:
         "<WidgetDialog {...dialogProps} configSchema={configSchema} config={props.config} onConfigSave={save} />",
       after:
-        'const check = (config: { entities: readonly string[] }) =>\n  config.entities.length > 0 ? [] : [{ field: "entities" as const, issue: "none" }];\nexport default defineWidget({ manifest, settings, check, component: Porch });',
+        'const settings = { entities: field.entities("light", { issues: { none: "Pick at least one light." } }) };\nconst check = (config: { entities: readonly string[] }) =>\n  config.entities.length > 0 ? [] : [{ field: "entities" as const, issue: "none" }];\nexport default defineWidget({ manifest, settings, check, component: Porch });',
     },
     names: NONE,
   },
@@ -59,7 +59,7 @@ export const C_DIALOG_RULES = [
     title: "Dialog content becomes the sheet",
     before: "controlsContent, editContent and the other dialog tabs",
     after: "sheet={() => ...}, the edit tabs listed",
-    why: "The settings view draws itself from defineWidget({ settings }).",
+    why: "The settings view draws itself from defineWidget({ settings }). Carry what your own form showed onto the fields: labels for option words, when for a setting that only some values use.",
     example: {
       lang: "tsx",
       before:

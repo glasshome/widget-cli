@@ -28,7 +28,7 @@ export const C_SHEET_PARTS_RULES = [
     title: "Entity rows become `rows`",
     before: "PanelRows and PanelEntityRow in a section",
     after: "rows on the section, the wrappers gone",
-    why: "PanelEntityRow is gone. Put the id in a Sheet.Section's rows.",
+    why: "PanelEntityRow is gone. Put the id in a Sheet.Section's rows. The sheet already lists the first entity field's entities when it holds two or more, so delete a section that lists only those.",
     example: {
       lang: "tsx",
       before:

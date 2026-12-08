@@ -247,8 +247,9 @@ export const widgetGestures: RuleImpl = {
         plan.edits.push({ ...lineRange(statement), text: "" });
         for (const cleanup of cleanups) plan.edits.push({ ...lineRange(cleanup), text: "" });
         imports.prune([SDK], "useWidgetGestures");
+        const opensStill = [...openers].some((n) => new RegExp(`\\b${n}\\b`).test(text));
         plan.edits.push(
-          ...retireHooks(hooks, [statement], new Set(["openDialog"]), (n) =>
+          ...retireHooks(hooks, [statement], new Set(opensStill ? [] : ["openDialog"]), (n) =>
             imports.prune([SDK], n),
           ),
         );

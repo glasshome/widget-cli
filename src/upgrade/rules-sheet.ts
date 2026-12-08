@@ -28,7 +28,7 @@ export const C_SHEET_RULES = [
     title: "The sheet moves onto `<Widget>`",
     before: "<WidgetDialog> beside <Widget>",
     after: "sheet, sheetSize, empty and debug on <Widget>",
-    why: "A sheet on <Widget> has no custom tabs. Move each tab's content into a Sheet.Section.",
+    why: "A sheet on <Widget> has no custom tabs. Move each tab's content into a Sheet.Section. The sheet lists the first entity field's entities itself when it holds two or more, and holding one narrows sheet={(scope) => ...} to it: drop your own member rows and read scope.",
     example: {
       lang: "tsx",
       before:

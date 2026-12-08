@@ -353,6 +353,7 @@ function leftoverReason(propText: string): string {
 function leftovers(shape: ObjectLiteralExpression): Node[] {
   return shape.getProperties().flatMap((prop) => {
     const init = Node.isPropertyAssignment(prop) ? prop.getInitializer() : undefined;
+    if (init && !/\b(z|widgetFields)\./.test(init.getText())) return [];
     if (!init || !Node.isCallExpression(init)) return [prop];
     const callee = init.getExpression().getText();
     if (!callee.startsWith("field.")) return [prop];

@@ -27,13 +27,13 @@ export const C_SETTINGS_RULES = [
     title: "Cross-field checks move to `check`",
     before: ".refine, .superRefine or .check on a shape",
     after: "listed",
-    why: 'Move cross-field checks to defineWidget({ check: (c) => (c.a < c.b ? [] : [{ field: "b", issue: "<widget>.b-above-a" }]) }).',
+    why: "Move cross-field checks to defineWidget({ check }). Each issue id names its text in the field's issues, or the form shows the bare id.",
     example: {
       lang: "tsx",
       before:
         "const configSchema = defineConfig({ a: field.number(), b: field.number() }).refine((c) => c.a < c.b);",
       after:
-        'export default defineWidget({ manifest, settings: { a: field.number(), b: field.number() }, component,\n  check: (c) => (c.a < c.b ? [] : [{ field: "b", issue: "range.b-above-a" }]) });',
+        'const settings = {\n  a: field.number({ title: "A" }),\n  b: field.number({ title: "B", issues: { "b-above-a": "B must be above A." } }),\n};\nexport default defineWidget({ manifest, settings, component,\n  check: (c) => (c.a < c.b ? [] : [{ field: "b", issue: "b-above-a" }]) });',
     },
     names: [{ module: SDK, names: ["defineConfig"] }],
   },

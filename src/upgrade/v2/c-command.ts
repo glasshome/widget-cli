@@ -30,7 +30,7 @@ import {
   type ScopeFunction,
   SDK,
 } from "./sdk-kit";
-import { SERVICE_COMMANDS } from "./service-commands";
+import { SERVICE_COMMANDS, type ServiceCommand } from "./service-commands";
 import { lineRange } from "./sdk-syntax";
 import { type Edit, type Plan, rewriteFile } from "./solid-edit";
 import { ruleWhy } from "./solid-kit";
@@ -233,11 +233,24 @@ const SHORTCUTS: Record<string, "on" | "off" | "toggle"> = {
   toggle: "toggle",
 };
 
+const SHORTCUT_RUN: Record<"on" | "off" | "toggle", string> = {
+  on: "run(true)",
+  off: "run(false)",
+  toggle: "run(!entity.value())",
+};
+
+function shortcutWhy(action: "on" | "off" | "toggle", row: ServiceCommand | undefined): string {
+  if (!row) {
+    return `The entity id is read inside the handler. Hoist useEntityCommand(target, command) into the component body, with the command its kind takes: power for a light or switch, press for a scene or script. Then call ${SHORTCUT_RUN[action]}, or run() for press.`;
+  }
+  const run = row.value === undefined && !row.toggle ? "run()" : SHORTCUT_RUN[action];
+  return `The entity id is read inside the handler. Hoist useEntityCommand(target, "${row.command}") into the component body and call ${run}.`;
+}
+
 export const serviceShortcuts: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-service-shortcuts", (_f, imports) => {
       const plan = emptyPlan();
-      const why = ruleWhy("C-service-shortcuts");
       const bound = new Bound(file, imports);
       const replaced: CallExpression[] = [];
       const spent = new Map<Node, { binding: Binding; calls: CallExpression[] }>();
@@ -287,23 +300,24 @@ export const serviceShortcuts: RuleImpl = {
       for (const { call, action, binding } of sites) {
         const arg = call.getArguments()[0];
         const scope = scopeFunction(call);
-        if (!arg || !scope || call.getArguments().length !== 1 || !targetOk(arg, scope)) {
-          plan.held.push({ start: call.getStart(), status: "fix", message: why });
-          continue;
-        }
-        const kind = kindOfTarget(file, arg);
+        const kind = arg ? kindOfTarget(file, arg) : undefined;
         const service = action === "on" ? "turn_on" : action === "off" ? "turn_off" : "toggle";
         const found = kind
           ? SERVICE_COMMANDS[`${kind}.${service}`]?.find((r) => r.data === undefined)
           : undefined;
+        const held = shortcutWhy(action, found);
+        if (!arg || !scope || call.getArguments().length !== 1 || !targetOk(arg, scope)) {
+          plan.held.push({ start: call.getStart(), status: "fix", message: held });
+          continue;
+        }
         if (!found) {
-          plan.held.push({ start: call.getStart(), status: "fix", message: why });
+          plan.held.push({ start: call.getStart(), status: "fix", message: held });
           continue;
         }
         const row = { row: found, keys: new Map<string, Node>() };
         const made = bound.bind(call, { match: row, target: arg, scope });
         if (!made) {
-          plan.held.push({ start: call.getStart(), status: "fix", message: why });
+          plan.held.push({ start: call.getStart(), status: "fix", message: held });
           continue;
         }
         plan.edits.push({

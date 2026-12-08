@@ -6,6 +6,7 @@ import {
   Hoister,
   importedCalls,
   localsOf,
+  readsVisibleIn,
   scopeFunction,
   SDK,
   translation,
@@ -312,11 +313,14 @@ export const cameraRule: RuleImpl = {
           ? element.getOpeningElement().getAttributes()
           : element.getAttributes();
         const target = cameraTarget(attrs);
-        const kept = target ? cameraAttributes(attrs) : undefined;
+        const scope = scopeFunction(element);
+        const reachable =
+          target !== undefined && scope !== undefined && readsVisibleIn(target, scope);
+        const kept = reachable ? cameraAttributes(attrs) : undefined;
         const local = imports.local("Widget", [SDK], SDK);
         const bound =
           target && kept && Node.isJsxSelfClosingElement(element)
-            ? hoister.bind(element, entityHoist(target))
+            ? hoister.bind(element, entityHoist(target.getText()))
             : undefined;
         if (!kept || bound === undefined || local === undefined) {
           plan.held.push({ start: element.getStart(), status: "fix", message });
@@ -339,15 +343,14 @@ export const cameraRule: RuleImpl = {
   },
 };
 
-function cameraTarget(attrs: readonly Node[]): string | undefined {
+function cameraTarget(attrs: readonly Node[]): Node | undefined {
   const attr = attrs.find(
     (a) => Node.isJsxAttribute(a) && a.getNameNode().getText() === "entityId",
   );
   if (!attr || !Node.isJsxAttribute(attr)) return undefined;
   const init = attr.getInitializer();
-  if (init && Node.isStringLiteral(init)) return init.getText();
-  const expr = init && Node.isJsxExpression(init) ? init.getExpression() : undefined;
-  return expr?.getText();
+  if (init && Node.isStringLiteral(init)) return init;
+  return init && Node.isJsxExpression(init) ? init.getExpression() : undefined;
 }
 
 function cameraAttributes(attrs: readonly Node[]): string[] | undefined {

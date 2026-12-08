@@ -1,3 +1,4 @@
+import { Show } from "solid-js";
 import { CameraStream, Widget, useCamera } from "@glasshome/widget-sdk";
 
 export default function W(props) {
@@ -8,6 +9,7 @@ export default function W(props) {
       <CameraStream entityId={props.config.camera} muted />
       <CameraStream entityId={id} kind="hls" muted={false} />
       {String(stream)}
+      <Show when={props.player()}>{(attempt) => <CameraStream entityId={attempt().entityId} />}</Show>
     </Widget>
   );
 }
