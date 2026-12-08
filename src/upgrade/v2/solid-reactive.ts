@@ -1,4 +1,11 @@
-import { type CallExpression, Node, type SourceFile, SyntaxKind } from "ts-morph";
+import {
+  type BindingElement,
+  type CallExpression,
+  Node,
+  type SourceFile,
+  SyntaxKind,
+  type VariableDeclaration,
+} from "ts-morph";
 import { typeNameIs } from "./ast";
 import { isComponentFunction } from "./solid-kit";
 
@@ -11,22 +18,29 @@ interface Binding {
   index: number;
 }
 
+function destructuredBinding(decl: BindingElement): Binding | undefined {
+  const pattern = decl.getParent();
+  const owner = pattern.getParent();
+  const init = Node.isVariableDeclaration(owner) ? owner.getInitializer() : undefined;
+  const callee = init && Node.isCallExpression(init) ? init.getExpression() : undefined;
+  if (!Node.isArrayBindingPattern(pattern) || !callee || !Node.isIdentifier(callee)) {
+    return undefined;
+  }
+  return { maker: callee.getText(), index: pattern.getElements().indexOf(decl) };
+}
+
+function plainBinding(decl: VariableDeclaration): Binding | undefined {
+  const init = decl.getInitializer();
+  const callee = init && Node.isCallExpression(init) ? init.getExpression() : undefined;
+  return callee && Node.isIdentifier(callee) ? { maker: callee.getText(), index: -1 } : undefined;
+}
+
 function bindingOf(node: Node): Binding | undefined {
   for (const decl of node.getSymbol()?.getDeclarations() ?? []) {
-    if (Node.isBindingElement(decl)) {
-      const pattern = decl.getParent();
-      const owner = pattern.getParent();
-      const init = Node.isVariableDeclaration(owner) ? owner.getInitializer() : undefined;
-      const callee = init && Node.isCallExpression(init) ? init.getExpression() : undefined;
-      if (Node.isArrayBindingPattern(pattern) && callee && Node.isIdentifier(callee)) {
-        return { maker: callee.getText(), index: pattern.getElements().indexOf(decl) };
-      }
-    }
-    if (Node.isVariableDeclaration(decl)) {
-      const init = decl.getInitializer();
-      const callee = init && Node.isCallExpression(init) ? init.getExpression() : undefined;
-      if (callee && Node.isIdentifier(callee)) return { maker: callee.getText(), index: -1 };
-    }
+    const found = Node.isBindingElement(decl) ? destructuredBinding(decl) : undefined;
+    if (found) return found;
+    const plain = Node.isVariableDeclaration(decl) ? plainBinding(decl) : undefined;
+    if (plain) return plain;
   }
   return undefined;
 }
@@ -70,21 +84,26 @@ export function isStoreOrProps(node: Node): boolean {
   });
 }
 
+function signalPair(decl: VariableDeclaration): [string, string] | undefined {
+  const pattern = decl.getNameNode();
+  const init = decl.getInitializer();
+  const callee = init && Node.isCallExpression(init) ? init.getExpression() : undefined;
+  if (!Node.isArrayBindingPattern(pattern) || !callee || !SIGNAL_MAKERS.has(callee.getText())) {
+    return undefined;
+  }
+  const [value, setter] = pattern.getElements();
+  const valueName = value && Node.isBindingElement(value) ? value.getNameNode() : undefined;
+  const setterName = setter && Node.isBindingElement(setter) ? setter.getNameNode() : undefined;
+  return valueName && setterName && Node.isIdentifier(valueName) && Node.isIdentifier(setterName)
+    ? [setterName.getText(), valueName.getText()]
+    : undefined;
+}
+
 export function setterGetters(file: SourceFile): Map<string, string> {
   const pairs = new Map<string, string>();
   for (const decl of file.getDescendantsOfKind(SyntaxKind.VariableDeclaration)) {
-    const pattern = decl.getNameNode();
-    const init = decl.getInitializer();
-    const callee = init && Node.isCallExpression(init) ? init.getExpression() : undefined;
-    if (!Node.isArrayBindingPattern(pattern) || !callee || !SIGNAL_MAKERS.has(callee.getText())) {
-      continue;
-    }
-    const [value, setter] = pattern.getElements();
-    const valueName = value && Node.isBindingElement(value) ? value.getNameNode() : undefined;
-    const setterName = setter && Node.isBindingElement(setter) ? setter.getNameNode() : undefined;
-    if (valueName && setterName && Node.isIdentifier(valueName) && Node.isIdentifier(setterName)) {
-      pairs.set(setterName.getText(), valueName.getText());
-    }
+    const pair = signalPair(decl);
+    if (pair) pairs.set(pair[0], pair[1]);
   }
   return pairs;
 }

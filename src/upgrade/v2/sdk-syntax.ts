@@ -19,7 +19,7 @@ import {
   scopeFunction,
   SDK,
 } from "./sdk-kit";
-import { type Plan, rewriteFile } from "./solid-edit";
+import { type Edit, type Plan, rewriteFile } from "./solid-edit";
 import { ruleWhy } from "./solid-kit";
 
 export function importedReads(
@@ -86,6 +86,48 @@ export function manifestObjects(file: SourceFile): ObjectLiteralExpression[] {
   });
 }
 
+function renameSpecifier(
+  file: SourceFile,
+  spec: ImportSpecifier,
+  move: { from: string; to: string },
+  plan: Plan,
+): void {
+  const alias = spec.getAliasNode();
+  const taken = file.getLocal(move.to);
+  const merged = spec
+    .getImportDeclaration()
+    .getNamedImports()
+    .some((other) => other !== spec && other.getName() === move.to && !other.getAliasNode());
+  if (!alias && taken && taken !== file.getLocal(move.from) && !merged) {
+    plan.held.push({
+      start: spec.getStart(),
+      status: "fix",
+      message: `${move.to} is already a name here. Rename ${move.from} by hand.`,
+    });
+    return;
+  }
+  const nameNode = spec.getNameNode();
+  if (merged && !alias) {
+    const { start, end } = removeSpecifier(spec);
+    plan.edits.push({ start, end, text: "", status: "done" });
+  } else {
+    plan.edits.push({
+      start: nameNode.getStart(),
+      end: nameNode.getEnd(),
+      text: move.to,
+      status: "done",
+    });
+  }
+  if (alias) return;
+  for (const id of file.getDescendantsOfKind(SyntaxKind.Identifier)) {
+    if (id.getText() !== move.from || id.getFirstAncestorByKind(SyntaxKind.ImportDeclaration)) {
+      continue;
+    }
+    if (!isReference(id)) continue;
+    plan.edits.push({ start: id.getStart(), end: id.getEnd(), text: move.to });
+  }
+}
+
 export function renameImported(
   ctx: RuleContext,
   file: SourceFile,
@@ -99,45 +141,11 @@ export function renameImported(
       .filter((d) => move.modules.includes(d.getModuleSpecifierValue()))
       .flatMap((d) => d.getNamedImports())
       .filter((spec) => spec.getName() === move.from);
-    for (const spec of specs) {
-      const alias = spec.getAliasNode();
-      const taken = file.getLocal(move.to);
-      const merged = spec
-        .getImportDeclaration()
-        .getNamedImports()
-        .some((other) => other !== spec && other.getName() === move.to && !other.getAliasNode());
-      if (!alias && taken && taken !== file.getLocal(move.from) && !merged) {
-        plan.held.push({
-          start: spec.getStart(),
-          status: "fix",
-          message: `${move.to} is already a name here. Rename ${move.from} by hand.`,
-        });
-        continue;
-      }
-      const nameNode = spec.getNameNode();
-      if (merged && !alias) {
-        const { start, end } = removeSpecifier(spec);
-        plan.edits.push({ start, end, text: "", status: "done" });
-      } else {
-        plan.edits.push({
-          start: nameNode.getStart(),
-          end: nameNode.getEnd(),
-          text: move.to,
-          status: "done",
-        });
-      }
-      if (alias) continue;
-      for (const id of file.getDescendantsOfKind(SyntaxKind.Identifier)) {
-        if (id.getText() !== move.from || id.getFirstAncestorByKind(SyntaxKind.ImportDeclaration)) {
-          continue;
-        }
-        if (!isReference(id)) continue;
-        plan.edits.push({ start: id.getStart(), end: id.getEnd(), text: move.to });
-      }
-    }
+    for (const spec of specs) renameSpecifier(file, spec, move, plan);
     return plan;
   });
 }
+
 function needsParens(node: Node): boolean {
   const parent = node.getParent();
   if (!parent) return false;
@@ -203,6 +211,43 @@ interface CallSpec {
   held?: boolean;
 }
 
+type PlanImports = Parameters<Parameters<typeof rewriteFile>[3]>[1];
+
+/** The edit for one call of a retired hook, or undefined when it stays (held calls land in `plan`). */
+function callEdit(
+  spec: CallSpec,
+  call: CallExpression,
+  hoister: Hoister,
+  imports: PlanImports,
+  plan: Plan,
+): Edit | undefined {
+  const node = call.getExpression();
+  const bound = spec.door ? hoister.bind(call, spec.door) : undefined;
+  const renamed = spec.rename ? imports.local(spec.rename, [SDK], SDK) : undefined;
+  if (spec.door && bound === undefined) {
+    if (spec.held && !scopeFunction(call)) {
+      plan.held.push({ start: call.getStart(), status: "fix", message: ruleWhy(spec.rule) });
+    }
+    return undefined;
+  }
+  if (spec.rename && renamed === undefined) return undefined;
+  const swap = { status: "done" as const };
+  if (spec.text && bound !== undefined) {
+    return {
+      start: call.getStart(),
+      end: call.getEnd(),
+      text: spec.text(call, bound),
+      ...swap,
+    };
+  }
+  if (spec.callee && bound !== undefined) {
+    return { start: node.getStart(), end: node.getEnd(), text: spec.callee(bound), ...swap };
+  }
+  return renamed === undefined
+    ? undefined
+    : { start: node.getStart(), end: node.getEnd(), text: renamed, ...swap };
+}
+
 export function callRule(spec: CallSpec): RuleImpl {
   const modules = spec.modules ?? [SDK];
   return {
@@ -212,38 +257,8 @@ export function callRule(spec: CallSpec): RuleImpl {
         const hoister = new Hoister(file, imports);
         for (const call of importedCalls(file, modules, spec.hook)) {
           if (spec.accept && !spec.accept(call)) continue;
-          const node = call.getExpression();
-          const bound = spec.door ? hoister.bind(call, spec.door) : undefined;
-          const renamed = spec.rename ? imports.local(spec.rename, [SDK], SDK) : undefined;
-          if (spec.door && bound === undefined) {
-            if (spec.held && !scopeFunction(call)) {
-              plan.held.push({
-                start: call.getStart(),
-                status: "fix",
-                message: ruleWhy(spec.rule),
-              });
-            }
-            continue;
-          }
-          if (spec.rename && renamed === undefined) continue;
-          const swap = { status: "done" as const };
-          if (spec.text && bound !== undefined) {
-            plan.edits.push({
-              start: call.getStart(),
-              end: call.getEnd(),
-              text: spec.text(call, bound),
-              ...swap,
-            });
-          } else if (spec.callee && bound !== undefined) {
-            plan.edits.push({
-              start: node.getStart(),
-              end: node.getEnd(),
-              text: spec.callee(bound),
-              ...swap,
-            });
-          } else if (renamed !== undefined) {
-            plan.edits.push({ start: node.getStart(), end: node.getEnd(), text: renamed, ...swap });
-          }
+          const edit = callEdit(spec, call, hoister, imports, plan);
+          if (edit) plan.edits.push(edit);
         }
         plan.edits.push(...hoister.edits());
         if (plan.edits.length) imports.prune(modules, spec.hook);

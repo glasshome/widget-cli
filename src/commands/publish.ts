@@ -208,18 +208,27 @@ async function build(
   return { ok: true, value: built, items };
 }
 
-async function publishBuilt(
-  built: BuiltWidget,
-  target: { hubUrl: string; scope: string; bump: Bump; floor: string; clock?: Clock },
-  asHub: ReturnType<typeof renewingCaller>,
-  say: (line: string) => void,
-): Promise<CliRefusal | null> {
-  const { hubUrl, scope, bump, floor, clock } = target;
+interface Payload {
+  bundle: Buffer;
+  sheet: Buffer | null;
+  sidecars: ReturnType<typeof walkSidecars>;
+}
+
+function payloadOf(built: BuiltWidget): Payload {
   const paths = pathsOf(built);
-  const bundle = readFileSync(paths.js);
-  const sheetPath = paths.css;
-  const sheet = existsSync(sheetPath) ? readFileSync(sheetPath) : null;
-  const sidecars = walkSidecars(dirname(built.dir), built.name);
+  return {
+    bundle: readFileSync(paths.js),
+    sheet: existsSync(paths.css) ? readFileSync(paths.css) : null,
+    sidecars: walkSidecars(dirname(built.dir), built.name),
+  };
+}
+
+function requestOf(
+  built: BuiltWidget,
+  payload: Payload,
+  target: { scope: string; bump: Bump; floor: string },
+): PublishRequest | CliRefusal {
+  const { bundle, sheet, sidecars } = payload;
   const refused = refusedSidecars(sidecars);
   if (refused.length > 0) {
     return { code: "invalid_files", message: `Refused sidecar files: ${refused.join(", ")}` };
@@ -229,20 +238,50 @@ async function publishBuilt(
     ...(sheet && sheet.byteLength > 0 ? [entryOf("index.css", sheet)] : []),
     ...entries(sidecars),
   ];
-  const candidate = {
+  const parsed = PublishRequestSchema.safeParse({
     action: "request",
-    scope,
+    scope: target.scope,
     name: built.name,
     displayName: built.manifest.name,
-    manifest: { ...built.manifest, sdkVersion: floor },
+    manifest: { ...built.manifest, sdkVersion: target.floor },
     files,
-    bump,
-  };
-  const parsed = PublishRequestSchema.safeParse(candidate);
-  if (!parsed.success) {
-    return { code: "invalid_request", message: formatSchemaError(parsed.error) };
+    bump: target.bump,
+  });
+  return parsed.success
+    ? parsed.data
+    : { code: "invalid_request", message: formatSchemaError(parsed.error) };
+}
+
+async function uploadPayload(
+  answer: Awaited<ReturnType<typeof requestPublish>>,
+  payload: Payload,
+  clock: Clock | undefined,
+): Promise<CliRefusal | null> {
+  const { bundle, sheet, sidecars } = payload;
+  try {
+    await uploadToR2(answer.uploadUrl, bundle, undefined, clock);
+    if (sheet && sheet.byteLength > 0) {
+      if (!answer.cssUploadUrl) throw new Error("the Hub returned no stylesheet upload URL");
+      await uploadToR2(answer.cssUploadUrl, sheet, "text/css", clock);
+    }
+    await uploadSidecars(answer.uploads, sidecars, clock);
+    return null;
+  } catch (err) {
+    if (err instanceof HubTimeout) return timeoutRefusal(err);
+    return { code: "upload_failed", message: err instanceof Error ? err.message : String(err) };
   }
-  const request: PublishRequest = parsed.data;
+}
+
+async function publishBuilt(
+  built: BuiltWidget,
+  target: { hubUrl: string; scope: string; bump: Bump; floor: string; clock?: Clock },
+  asHub: ReturnType<typeof renewingCaller>,
+  say: (line: string) => void,
+): Promise<CliRefusal | null> {
+  const { hubUrl, scope, clock } = target;
+  const payload = payloadOf(built);
+  const request = requestOf(built, payload, target);
+  if ("code" in request) return request;
 
   let answer: Awaited<ReturnType<typeof requestPublish>>;
   try {
@@ -251,28 +290,19 @@ async function publishBuilt(
     return failure(err);
   }
   if (answer.notice) log.warn(answer.notice);
-  const unsupported = missingSidecarSupport(sidecars, answer.uploads);
+  const unsupported = missingSidecarSupport(payload.sidecars, answer.uploads);
   if (unsupported) return { code: "upload_failed", message: unsupported };
   if (!answer.version) {
     return { code: "hub_refused", message: "The Hub did not say which version it assigned." };
   }
 
   say(`Uploading ${built.name}`);
-  try {
-    await uploadToR2(answer.uploadUrl, bundle, undefined, clock);
-    if (sheet && sheet.byteLength > 0) {
-      if (!answer.cssUploadUrl) throw new Error("the Hub returned no stylesheet upload URL");
-      await uploadToR2(answer.cssUploadUrl, sheet, "text/css", clock);
-    }
-    await uploadSidecars(answer.uploads, sidecars, clock);
-  } catch (err) {
-    if (err instanceof HubTimeout) return timeoutRefusal(err);
-    return { code: "upload_failed", message: err instanceof Error ? err.message : String(err) };
-  }
+  const uploadFailed = await uploadPayload(answer, payload, clock);
+  if (uploadFailed) return uploadFailed;
 
   try {
     const confirmed = await asHub((token) =>
-      confirmPublish(hubUrl, token, answer.versionId, entries(sidecars), clock),
+      confirmPublish(hubUrl, token, answer.versionId, entries(payload.sidecars), clock),
     );
     say(`Published ${scope}/${built.name}@${answer.version}`);
     say(`CDN: ${confirmed.bundleUrl}`);

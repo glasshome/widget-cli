@@ -46,6 +46,34 @@ function computeOf(deps: Node | undefined): string | undefined {
   return `() => [${reads.join(", ")}]`;
 }
 
+/** The `on(deps, fn, opts)` call an effect wraps, rewritten to the compute and apply pair, when its shape allows. */
+function onEdit(
+  call: CallExpression,
+  onLocals: readonly string[],
+): { only: Node; edit: Edit } | undefined {
+  const [only, ...more] = call.getArguments();
+  if (more.length || !only || !Node.isCallExpression(only)) return undefined;
+  if (!onLocals.includes(only.getExpression().getText())) return undefined;
+  const [deps, fn, opts, ...extra] = only.getArguments();
+  const compute = computeOf(deps);
+  const arity = isFunctionNode(fn) ? fn.getParameters().length : 0;
+  const returns =
+    isFunctionNode(fn) &&
+    fn
+      .getDescendantsOfKind(SyntaxKind.ReturnStatement)
+      .some((ret) => ret.getExpression() && enclosingFunction(ret) === fn);
+  if (compute === undefined || !fn || extra.length || arity > 2 || returns) return undefined;
+  return {
+    only,
+    edit: {
+      start: only.getStart(),
+      end: only.getEnd(),
+      text: [compute, fn.getText(), ...(opts ? [opts.getText()] : [])].join(", "),
+      status: "done",
+    },
+  };
+}
+
 export const effectOn: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "S2-effect-on", (_file, imports) => {
@@ -54,25 +82,10 @@ export const effectOn: RuleImpl = {
       if (!onLocals.length) return plan;
       const handled = new Set<Node>();
       for (const call of effectCalls(file, EFFECT_NAMES)) {
-        const [only, ...more] = call.getArguments();
-        if (more.length || !only || !Node.isCallExpression(only)) continue;
-        if (!onLocals.includes(only.getExpression().getText())) continue;
-        const [deps, fn, opts, ...extra] = only.getArguments();
-        const compute = computeOf(deps);
-        const arity = isFunctionNode(fn) ? fn.getParameters().length : 0;
-        const returns =
-          isFunctionNode(fn) &&
-          fn
-            .getDescendantsOfKind(SyntaxKind.ReturnStatement)
-            .some((ret) => ret.getExpression() && enclosingFunction(ret) === fn);
-        if (compute === undefined || !fn || extra.length || arity > 2 || returns) continue;
-        handled.add(only);
-        plan.edits.push({
-          start: only.getStart(),
-          end: only.getEnd(),
-          text: [compute, fn.getText(), ...(opts ? [opts.getText()] : [])].join(", "),
-          status: "done",
-        });
+        const found = onEdit(call, onLocals);
+        if (!found) continue;
+        handled.add(found.only);
+        plan.edits.push(found.edit);
       }
       for (const call of callsOf(file, onLocals)) {
         if (!handled.has(call)) {
@@ -190,33 +203,53 @@ interface Analysis {
   unknown: string[];
 }
 
+/** The store or props read a member access makes, when the access is the whole chain and not a call or a write. */
+function trackedAccess(node: Node): string | undefined {
+  const parent = node.getParent();
+  const inner =
+    (Node.isPropertyAccessExpression(parent) || Node.isElementAccessExpression(parent)) &&
+    parent.getExpression() === node;
+  const callee = Node.isCallExpression(parent) && parent.getExpression() === node;
+  const target = Node.isBinaryExpression(parent) && parent.getLeft() === node;
+  let root: Node = node;
+  while (Node.isPropertyAccessExpression(root) || Node.isElementAccessExpression(root)) {
+    root = root.getExpression();
+  }
+  return !inner && !callee && !target && isStoreOrProps(root) ? node.getText() : undefined;
+}
+
+type Seen = { read: string } | { unknown: string } | undefined;
+
+function seenAt(node: Node, cleanups: readonly string[]): Seen {
+  if (Node.isCallExpression(node)) {
+    if (cleanups.includes(node.getExpression().getText())) return undefined;
+    if (isAccessorCall(node)) return { read: `${node.getExpression().getText()}()` };
+    return isSafeCall(node) ? undefined : { unknown: node.getExpression().getText() };
+  }
+  if (Node.isPropertyAccessExpression(node) || Node.isElementAccessExpression(node)) {
+    const text = trackedAccess(node);
+    return text === undefined ? undefined : { read: text };
+  }
+  return undefined;
+}
+
 function analyze(fn: FunctionNode, cleanups: readonly string[]): Analysis {
   const reads: Read[] = [];
   const unknown: string[] = [];
   const seen = new Set<string>();
-  const push = (node: Node, text: string) => {
-    if (seen.has(text)) return;
-    seen.add(text);
-    reads.push({ text, conditional: isConditional(node, fn), nested: isNested(node, fn) });
-  };
   for (const node of fn.getBody().getDescendants()) {
     if (inCleanup(node, fn, cleanups)) continue;
-    if (Node.isCallExpression(node)) {
-      if (cleanups.includes(node.getExpression().getText())) continue;
-      if (isAccessorCall(node)) push(node, `${node.getExpression().getText()}()`);
-      else if (!isSafeCall(node)) unknown.push(node.getExpression().getText());
-    } else if (Node.isPropertyAccessExpression(node) || Node.isElementAccessExpression(node)) {
-      const parent = node.getParent();
-      const inner =
-        (Node.isPropertyAccessExpression(parent) || Node.isElementAccessExpression(parent)) &&
-        parent.getExpression() === node;
-      const callee = Node.isCallExpression(parent) && parent.getExpression() === node;
-      const target = Node.isBinaryExpression(parent) && parent.getLeft() === node;
-      let root: Node = node;
-      while (Node.isPropertyAccessExpression(root) || Node.isElementAccessExpression(root)) {
-        root = root.getExpression();
-      }
-      if (!inner && !callee && !target && isStoreOrProps(root)) push(node, node.getText());
+    const found = seenAt(node, cleanups);
+    if (!found) continue;
+    if ("unknown" in found) {
+      unknown.push(found.unknown);
+    } else if (!seen.has(found.read)) {
+      seen.add(found.read);
+      reads.push({
+        text: found.read,
+        conditional: isConditional(node, fn),
+        nested: isNested(node, fn),
+      });
     }
   }
   return { reads, unknown };
@@ -263,6 +296,50 @@ function applyText(fn: FunctionNode, cleanup: CallExpression | undefined): strin
   );
 }
 
+function splitMessage(
+  always: boolean,
+  sure: boolean,
+  unknown: readonly string[],
+  stray: boolean,
+): string | undefined {
+  if (always) return ruleWhy("S2-effect-render");
+  if (sure) return undefined;
+  if (unknown.length) {
+    return `Split into compute and apply. ${unknown[0]} now runs untracked; if a signal it reads should re-run this, read it in the compute step.`;
+  }
+  return stray
+    ? "Split into compute and apply. Return the cleanup from the apply step instead of calling onCleanup."
+    : "Split into compute and apply. A read inside a branch or a nested function is not tracked the way it was; read it in the compute step.";
+}
+
+function splitEdit(
+  fn: FunctionNode,
+  cleanups: readonly string[],
+  always: boolean,
+): { edit: Edit; cleanup: CallExpression | undefined } {
+  const { reads, unknown } = analyze(fn, cleanups);
+  const cleanup = cleanupStatement(fn, cleanups);
+  const stray =
+    cleanups.length > 0 &&
+    !cleanup &&
+    fn
+      .getDescendantsOfKind(SyntaxKind.CallExpression)
+      .some((c) => cleanups.includes(c.getExpression().getText()));
+  const sure =
+    !always && !unknown.length && !stray && reads.every((r) => !r.conditional && !r.nested);
+  const message = splitMessage(always, sure, unknown, stray);
+  return {
+    cleanup,
+    edit: {
+      start: fn.getStart(),
+      end: fn.getEnd(),
+      text: `() => [${reads.map((r) => r.text).join(", ")}], ${applyText(fn, cleanup)}`,
+      status: sure ? "done" : "check",
+      ...(message === undefined ? {} : { message }),
+    },
+  };
+}
+
 function splitEffects(
   rule: "S2-effect-split" | "S2-effect-render",
   names: readonly string[],
@@ -287,33 +364,9 @@ function splitEffects(
             });
             continue;
           }
-          const { reads, unknown } = analyze(fn, cleanups);
-          const cleanup = cleanupStatement(fn, cleanups);
-          const stray =
-            cleanups.length > 0 &&
-            !cleanup &&
-            fn
-              .getDescendantsOfKind(SyntaxKind.CallExpression)
-              .some((c) => cleanups.includes(c.getExpression().getText()));
-          const sure =
-            !always && !unknown.length && !stray && reads.every((r) => !r.conditional && !r.nested);
-          let message: string | undefined;
-          if (always) message = ruleWhy("S2-effect-render");
-          else if (!sure) {
-            message = unknown.length
-              ? `Split into compute and apply. ${unknown[0]} now runs untracked; if a signal it reads should re-run this, read it in the compute step.`
-              : stray
-                ? "Split into compute and apply. Return the cleanup from the apply step instead of calling onCleanup."
-                : "Split into compute and apply. A read inside a branch or a nested function is not tracked the way it was; read it in the compute step.";
-          }
+          const { edit, cleanup } = splitEdit(fn, cleanups, always);
           if (cleanup) imports.prune([CORE], "onCleanup");
-          plan.edits.push({
-            start: fn.getStart(),
-            end: fn.getEnd(),
-            text: `() => [${reads.map((r) => r.text).join(", ")}], ${applyText(fn, cleanup)}`,
-            status: sure ? "done" : "check",
-            ...(message === undefined ? {} : { message }),
-          });
+          plan.edits.push(edit);
         }
         return plan;
       });

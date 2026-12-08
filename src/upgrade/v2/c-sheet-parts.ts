@@ -48,6 +48,42 @@ function falseLiteral(el: JsxTag, attr: string): boolean {
   return expr !== undefined && expr.getText() === "false";
 }
 
+type PlanImports = Parameters<Parameters<typeof rewriteFile>[3]>[1];
+
+function rowAttrEdits(el: JsxTag): Edit[] {
+  const edits: Edit[] = [];
+  for (const attr of attrsOf(el)) {
+    const name = attr.getNameNode().getText();
+    if (name === "on" && falseLiteral(el, "on")) {
+      edits.push({ ...attrRange(attr), text: "" });
+    } else if (ROW_ATTRS[name] !== name) {
+      const node = attr.getNameNode();
+      edits.push({ start: node.getStart(), end: node.getEnd(), text: ROW_ATTRS[name] ?? name });
+    }
+  }
+  return edits;
+}
+
+function partEdits(el: JsxTag, part: string, to: string, sheet: string, plan: Plan): void {
+  if (hasSpread(el)) {
+    plan.held.push({ start: el.getStart(), status: "fix", message: SPREAD });
+    return;
+  }
+  const unknown = attrsOf(el).find(
+    (a) => part === "PanelRow" && !(a.getNameNode().getText() in ROW_ATTRS),
+  );
+  if (unknown) {
+    plan.held.push({
+      start: unknown.getStart(),
+      status: "fix",
+      message: UNKNOWN_ATTR(unknown.getNameNode().getText()),
+    });
+    return;
+  }
+  plan.edits.push(...renameTags(el, `${sheet}.${to}`, "done"));
+  if (part === "PanelRow") plan.edits.push(...rowAttrEdits(el));
+}
+
 export const sheetParts: RuleImpl = {
   source(file, ctx) {
     const hits = rewriteFile(ctx, file, "C-sheet-parts", (_file, imports) => {
@@ -55,37 +91,7 @@ export const sheetParts: RuleImpl = {
       for (const [part, to] of Object.entries(PARTS)) {
         for (const el of named(file, part)) {
           const sheet = imports.local("Sheet", [SDK], SDK);
-          if (sheet === undefined) continue;
-          if (hasSpread(el)) {
-            plan.held.push({ start: el.getStart(), status: "fix", message: SPREAD });
-            continue;
-          }
-          const unknown = attrsOf(el).find(
-            (a) => part === "PanelRow" && !(a.getNameNode().getText() in ROW_ATTRS),
-          );
-          if (unknown) {
-            plan.held.push({
-              start: unknown.getStart(),
-              status: "fix",
-              message: UNKNOWN_ATTR(unknown.getNameNode().getText()),
-            });
-            continue;
-          }
-          plan.edits.push(...renameTags(el, `${sheet}.${to}`, "done"));
-          if (part !== "PanelRow") continue;
-          for (const attr of attrsOf(el)) {
-            const name = attr.getNameNode().getText();
-            if (name === "on" && falseLiteral(el, "on")) {
-              plan.edits.push({ ...attrRange(attr), text: "" });
-            } else if (ROW_ATTRS[name] !== name) {
-              const node = attr.getNameNode();
-              plan.edits.push({
-                start: node.getStart(),
-                end: node.getEnd(),
-                text: ROW_ATTRS[name] ?? name,
-              });
-            }
-          }
+          if (sheet !== undefined) partEdits(el, part, to, sheet, plan);
         }
       }
       if (plan.edits.length) for (const name of Object.keys(PARTS)) imports.prune(UI_AND_SDK, name);
@@ -123,14 +129,23 @@ interface RowList {
   within: boolean;
 }
 
-function listRows(rows: JsxTag, file: SourceFile): RowList | undefined {
+function singleFor(rows: JsxTag, file: SourceFile): JsxTag | undefined {
   const kids = meaningfulChildren(rows);
   const [only] = kids;
   if (kids.length !== 1 || !only) return undefined;
   const el = Node.isJsxElement(only) || Node.isJsxSelfClosingElement(only) ? only : undefined;
   if (!el || !localsOf(file, ["solid-js"], "For").includes(tagText(el))) return undefined;
-  const attrs = attrsOf(el);
-  if (attrs.some((a) => !["each", "keyed"].includes(a.getNameNode().getText()))) return undefined;
+  const own = attrsOf(el).every((a) => ["each", "keyed"].includes(a.getNameNode().getText()));
+  return own ? el : undefined;
+}
+
+/** The single `For` of `PanelEntityRow`s a rows holder wraps: its list, the item parameter and the row. */
+function forRows(
+  rows: JsxTag,
+  file: SourceFile,
+): { list: Node; param: string; body: JsxTag } | undefined {
+  const el = singleFor(rows, file);
+  if (!el) return undefined;
   const each = attrNamed(el, "each")?.getInitializer();
   const list = each && Node.isJsxExpression(each) ? each.getExpression() : undefined;
   const [child] = meaningfulChildren(el);
@@ -141,13 +156,21 @@ function listRows(rows: JsxTag, file: SourceFile): RowList | undefined {
   if (!param || expr.getParameters().length !== 1 || !body || !Node.isJsxSelfClosingElement(body)) {
     return undefined;
   }
-  if (!named(file, "PanelEntityRow").includes(body)) return undefined;
+  return named(file, "PanelEntityRow").includes(body)
+    ? { list, param: param.getName(), body }
+    : undefined;
+}
+
+function listRows(rows: JsxTag, file: SourceFile): RowList | undefined {
+  const found = forRows(rows, file);
+  if (!found) return undefined;
+  const { list, param, body } = found;
   const props = attrsOf(body);
   const id = attrNamed(body, "entityId")?.getInitializer();
   const value = id && Node.isJsxExpression(id) ? id.getExpression() : undefined;
   const within = attrNamed(body, "within");
   const extra = props.filter((a) => a !== within);
-  if (extra.length !== 1 || props.length > 2 || !value || !itemId(param.getName(), value.getText()))
+  if (extra.length !== 1 || props.length > 2 || !value || !itemId(param, value.getText()))
     return undefined;
   return { list: list.getText(), within: within !== undefined };
 }
@@ -166,9 +189,45 @@ function sectionOf(section: JsxElement, { list, within }: RowList): Edit {
   };
 }
 
+function rowsWrapper(rows: JsxTag, file: SourceFile, isSection: SectionTest, plan: Plan): void {
+  const parent = rows.getParent();
+  if (!isSection(parent) || !Node.isJsxElement(parent)) {
+    plan.held.push({ start: rows.getStart(), status: "fix", message: ROWS_GONE });
+    return;
+  }
+  const found = listRows(rows, file);
+  const alone = meaningfulChildren(parent).length === 1;
+  if (found && alone && !attrNamed(parent, "rows")) {
+    plan.edits.push(sectionOf(parent, found));
+    return;
+  }
+  const inner = unwrapped(rows);
+  if (inner !== undefined) {
+    plan.edits.push({ start: rows.getStart(), end: rows.getEnd(), text: inner, status: "done" });
+  }
+}
+
+function actionsWrapper(file: SourceFile, isSection: SectionTest, plan: Plan): void {
+  for (const el of tagsNamed(file, ["div"])) {
+    const cls = attrNamed(el, "class")?.getInitializer();
+    const isActions =
+      attrsOf(el).length === 1 &&
+      cls &&
+      Node.isStringLiteral(cls) &&
+      cls.getLiteralText() === "glasshome-sheet-actions" &&
+      isSection(el.getParent());
+    const inner = isActions ? unwrapped(el) : undefined;
+    if (inner !== undefined) {
+      plan.edits.push({ start: el.getStart(), end: el.getEnd(), text: inner, status: "done" });
+    }
+  }
+}
+
+type SectionTest = (el: Node | undefined) => el is JsxTag & Node;
+
 export const sectionRows: RuleImpl = {
   source(file, ctx) {
-    return rewriteFile(ctx, file, "C-section-rows", (_file, imports) => {
+    return rewriteFile(ctx, file, "C-section-rows", (_file, imports: PlanImports) => {
       const plan: Plan = { edits: [], held: [] };
       const sheet = localsOf(file, [SDK], "Sheet")[0];
       const isSection = (el: Node | undefined): el is JsxTag & Node =>
@@ -176,55 +235,14 @@ export const sectionRows: RuleImpl = {
         Node.isJsxElement(el) &&
         sheet !== undefined &&
         tagText(el) === `${sheet}.Section`;
-      for (const rows of named(file, "PanelRows")) {
-        const parent = rows.getParent();
-        if (!isSection(parent) || !Node.isJsxElement(parent)) {
-          plan.held.push({ start: rows.getStart(), status: "fix", message: ROWS_GONE });
-          continue;
-        }
-        const found = listRows(rows, file);
-        const alone = meaningfulChildren(parent).length === 1;
-        if (found && alone && !attrNamed(parent, "rows")) {
-          plan.edits.push(sectionOf(parent, found));
-          continue;
-        }
-        const inner = unwrapped(rows);
-        if (inner !== undefined) {
-          plan.edits.push({
-            start: rows.getStart(),
-            end: rows.getEnd(),
-            text: inner,
-            status: "done",
-          });
-        }
-      }
+      for (const rows of named(file, "PanelRows")) rowsWrapper(rows, file, isSection, plan);
       for (const section of tagsNamed(file, [`${sheet}.Section`])) {
         const found = Node.isJsxElement(section) ? listRows(section, file) : undefined;
         if (found && Node.isJsxElement(section) && !attrNamed(section, "rows")) {
           plan.edits.push(sectionOf(section, found));
         }
       }
-      for (const el of tagsNamed(file, ["div"])) {
-        const cls = attrNamed(el, "class")?.getInitializer();
-        const parent = el.getParent();
-        if (
-          attrsOf(el).length === 1 &&
-          cls &&
-          Node.isStringLiteral(cls) &&
-          cls.getLiteralText() === "glasshome-sheet-actions" &&
-          isSection(parent)
-        ) {
-          const inner = unwrapped(el);
-          if (inner !== undefined) {
-            plan.edits.push({
-              start: el.getStart(),
-              end: el.getEnd(),
-              text: inner,
-              status: "done",
-            });
-          }
-        }
-      }
+      actionsWrapper(file, isSection, plan);
       for (const row of named(file, "PanelEntityRow")) {
         plan.held.push({ start: row.getStart(), status: "fix", message: ENTITY_ROW_GONE });
       }

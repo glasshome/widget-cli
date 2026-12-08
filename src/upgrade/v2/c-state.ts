@@ -1,8 +1,14 @@
-import { Node, SyntaxKind } from "ts-morph";
+import {
+  type BinaryExpression,
+  type CallExpression,
+  Node,
+  type SourceFile,
+  SyntaxKind,
+} from "ts-morph";
 import type { RuleImpl } from "./engine";
 import { DATA_MODULES, importedCalls } from "./sdk-kit";
 import { wrapped } from "./sdk-syntax";
-import { type Plan, rewriteFile } from "./solid-edit";
+import { type Edit, type Plan, rewriteFile } from "./solid-edit";
 import { asOperand } from "./solid-kit";
 import { literalText, paren, viewOf, viewOfType } from "./view-kit";
 import { unwrapParens } from "./widget-kit";
@@ -66,6 +72,28 @@ interface Pair {
   to: Node;
 }
 
+/** The adjacent operands of one `&&` or `||` chain that test the same subject against both words. */
+function chainPairs(bin: BinaryExpression, op: SyntaxKind): Pair[] {
+  const found: Pair[] = [];
+  const operands = chainOf(bin, op);
+  for (let i = 0; i + 1 < operands.length; i += 1) {
+    const a = operands[i];
+    const b = operands[i + 1];
+    const first = a && checkOf(a);
+    const second = b && checkOf(b);
+    if (!a || !b || !first || !second) continue;
+    const together =
+      first.equal === second.equal &&
+      first.equal === (op === SyntaxKind.BarBarToken) &&
+      first.word !== second.word &&
+      first.subject.getText() === second.subject.getText();
+    if (!together) continue;
+    found.push({ first, second, from: a, to: b });
+    i += 1;
+  }
+  return found;
+}
+
 function pairsIn(root: Node): Pair[] {
   const found: Pair[] = [];
   for (const bin of root.getDescendantsOfKind(SyntaxKind.BinaryExpression)) {
@@ -73,22 +101,7 @@ function pairsIn(root: Node): Pair[] {
     if (op !== SyntaxKind.AmpersandAmpersandToken && op !== SyntaxKind.BarBarToken) continue;
     const parent = bin.getParent();
     if (Node.isBinaryExpression(parent) && parent.getOperatorToken().getKind() === op) continue;
-    const operands = chainOf(bin, op);
-    for (let i = 0; i + 1 < operands.length; i += 1) {
-      const a = operands[i];
-      const b = operands[i + 1];
-      const first = a && checkOf(a);
-      const second = b && checkOf(b);
-      if (!a || !b || !first || !second) continue;
-      const together =
-        first.equal === second.equal &&
-        first.equal === (op === SyntaxKind.BarBarToken) &&
-        first.word !== second.word &&
-        first.subject.getText() === second.subject.getText();
-      if (!together) continue;
-      found.push({ first, second, from: a, to: b });
-      i += 1;
-    }
+    found.push(...chainPairs(bin, op));
   }
   return found;
 }
@@ -106,52 +119,59 @@ function simpleSubject(node: Node): boolean {
   );
 }
 
+function pairEdits(file: Node, plan: Plan): void {
+  for (const pair of pairsIn(file)) {
+    const state = viewState(pair.first.subject);
+    if (state) {
+      plan.edits.push({
+        start: pair.from.getStart(),
+        end: pair.to.getEnd(),
+        text: `${pair.first.subject.getText()} ${pair.first.equal ? "===" : "!=="} null`,
+        status: "done",
+      });
+    } else {
+      plan.held.push({ start: pair.from.getStart(), status: "fix", message: LIVE_HELD });
+    }
+  }
+}
+
+function includesEdit(call: CallExpression, plan: Plan): void {
+  const callee = call.getExpression();
+  const list = Node.isPropertyAccessExpression(callee)
+    ? unwrapParens(callee.getExpression())
+    : undefined;
+  const [arg] = call.getArguments();
+  if (!list || !arg || !Node.isArrayLiteralExpression(list)) return;
+  if (!Node.isPropertyAccessExpression(callee) || callee.getName() !== "includes") return;
+  const words = list
+    .getElements()
+    .map((el) => (Node.isStringLiteral(el) ? el.getLiteralText() : ""));
+  if (!words.some((w) => WORDS.has(w))) return;
+  const state = viewState(arg);
+  const both = words.length === 2 && words.every((w) => WORDS.has(w)) && words[0] !== words[1];
+  if (state && both) {
+    plan.edits.push({
+      start: call.getStart(),
+      end: call.getEnd(),
+      text: paren(call, `${arg.getText()} === null`),
+      status: "done",
+    });
+  } else {
+    plan.held.push({
+      start: call.getStart(),
+      status: "fix",
+      message: both ? LIVE_HELD : REACH_HELD,
+    });
+  }
+}
+
 export const fieldLive: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-entity-field-live", () => {
       const plan: Plan = { edits: [], held: [] };
-      for (const pair of pairsIn(file)) {
-        const state = viewState(pair.first.subject);
-        if (state) {
-          plan.edits.push({
-            start: pair.from.getStart(),
-            end: pair.to.getEnd(),
-            text: `${pair.first.subject.getText()} ${pair.first.equal ? "===" : "!=="} null`,
-            status: "done",
-          });
-        } else {
-          plan.held.push({ start: pair.from.getStart(), status: "fix", message: LIVE_HELD });
-        }
-      }
+      pairEdits(file, plan);
       for (const call of file.getDescendantsOfKind(SyntaxKind.CallExpression)) {
-        const callee = call.getExpression();
-        const list = Node.isPropertyAccessExpression(callee)
-          ? unwrapParens(callee.getExpression())
-          : undefined;
-        const [arg] = call.getArguments();
-        if (!list || !arg || !Node.isArrayLiteralExpression(list)) continue;
-        if (!Node.isPropertyAccessExpression(callee) || callee.getName() !== "includes") continue;
-        const words = list
-          .getElements()
-          .map((el) => (Node.isStringLiteral(el) ? el.getLiteralText() : ""));
-        if (!words.some((w) => WORDS.has(w))) continue;
-        const state = viewState(arg);
-        const both =
-          words.length === 2 && words.every((w) => WORDS.has(w)) && words[0] !== words[1];
-        if (state && both) {
-          plan.edits.push({
-            start: call.getStart(),
-            end: call.getEnd(),
-            text: paren(call, `${arg.getText()} === null`),
-            status: "done",
-          });
-        } else {
-          plan.held.push({
-            start: call.getStart(),
-            status: "fix",
-            message: both ? LIVE_HELD : REACH_HELD,
-          });
-        }
+        includesEdit(call, plan);
       }
       return plan;
     });
@@ -172,6 +192,25 @@ function lone(file: Node): Check[] {
     .filter((c): c is Check => c !== undefined && !skip.has(c.node) && !ownWords(c.subject));
 }
 
+function reachEdit(check: Check): Edit | undefined {
+  const state = viewState(check.subject);
+  if (!state || !Node.isPropertyAccessExpression(state) || !simpleSubject(state)) return undefined;
+  const owner = `${state.getExpression().getText()}${state.hasQuestionDotToken() ? "?." : "."}`;
+  const op = check.equal ? "===" : "!==";
+  const text =
+    check.word === "unavailable"
+      ? `${owner}reach ${op} "offline"`
+      : check.equal
+        ? paren(check.node, `${state.getText()} === null && ${owner}reach !== "offline"`)
+        : paren(check.node, `${state.getText()} !== null || ${owner}reach === "offline"`);
+  return {
+    start: check.node.getStart(),
+    end: check.node.getEnd(),
+    text: check.word === "unavailable" ? wrapped(check.node, text) : text,
+    status: "done",
+  };
+}
+
 export const fieldReach: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-entity-field-reach", () => {
@@ -180,25 +219,9 @@ export const fieldReach: RuleImpl = {
       for (const check of lone(file)) {
         if (handled.has(check.node)) continue;
         handled.add(check.node);
-        const state = viewState(check.subject);
-        if (!state || !Node.isPropertyAccessExpression(state) || !simpleSubject(state)) {
-          plan.held.push({ start: check.node.getStart(), status: "fix", message: REACH_HELD });
-          continue;
-        }
-        const owner = `${state.getExpression().getText()}${state.hasQuestionDotToken() ? "?." : "."}`;
-        const op = check.equal ? "===" : "!==";
-        const text =
-          check.word === "unavailable"
-            ? `${owner}reach ${op} "offline"`
-            : check.equal
-              ? paren(check.node, `${state.getText()} === null && ${owner}reach !== "offline"`)
-              : paren(check.node, `${state.getText()} !== null || ${owner}reach === "offline"`);
-        plan.edits.push({
-          start: check.node.getStart(),
-          end: check.node.getEnd(),
-          text: check.word === "unavailable" ? wrapped(check.node, text) : text,
-          status: "done",
-        });
+        const edit = reachEdit(check);
+        if (edit) plan.edits.push(edit);
+        else plan.held.push({ start: check.node.getStart(), status: "fix", message: REACH_HELD });
       }
       for (const stmt of file.getDescendantsOfKind(SyntaxKind.SwitchStatement)) {
         const cased = stmt
@@ -215,38 +238,45 @@ export const fieldReach: RuleImpl = {
 const ACTIVE = "isEntityActive";
 const COUNT = "countActiveEntities";
 
+const carefulNote = (careful: boolean) =>
+  careful ? { status: "check" as const, message: ON_CAREFUL } : { status: "done" as const };
+
+function activeEdits(file: SourceFile, plan: Plan): void {
+  for (const call of importedCalls(file, DATA_MODULES, ACTIVE)) {
+    const [arg] = call.getArguments();
+    if (!arg || call.getArguments().length !== 1) continue;
+    const kind = viewOf(arg)?.kind;
+    plan.edits.push({
+      start: call.getStart(),
+      end: call.getEnd(),
+      text: `(${asOperand(arg)}?.on ?? false)`,
+      ...carefulNote(kind !== undefined && CAREFUL_KINDS.has(kind)),
+    });
+  }
+}
+
+function countEdits(file: SourceFile, plan: Plan): void {
+  for (const call of importedCalls(file, DATA_MODULES, COUNT)) {
+    const [arg] = call.getArguments();
+    const element = arg?.getType().getNonNullableType().getArrayElementType();
+    const view = element && viewOfType(element);
+    if (!arg || call.getArguments().length !== 1 || !view) continue;
+    const param = /\be\b/.test(arg.getText()) ? "entity" : "e";
+    plan.edits.push({
+      start: call.getStart(),
+      end: call.getEnd(),
+      text: `${asOperand(arg)}.filter((${param}) => ${param}.on).length`,
+      ...carefulNote(view.kind !== undefined && CAREFUL_KINDS.has(view.kind)),
+    });
+  }
+}
+
 export const fieldOn: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-entity-field-on", (_file, imports) => {
       const plan: Plan = { edits: [], held: [] };
-      for (const call of importedCalls(file, DATA_MODULES, ACTIVE)) {
-        const [arg] = call.getArguments();
-        if (!arg || call.getArguments().length !== 1) continue;
-        const kind = viewOf(arg)?.kind;
-        const careful = kind !== undefined && CAREFUL_KINDS.has(kind);
-        plan.edits.push({
-          start: call.getStart(),
-          end: call.getEnd(),
-          text: `(${asOperand(arg)}?.on ?? false)`,
-          status: careful ? "check" : "done",
-          ...(careful ? { message: ON_CAREFUL } : {}),
-        });
-      }
-      for (const call of importedCalls(file, DATA_MODULES, COUNT)) {
-        const [arg] = call.getArguments();
-        const element = arg?.getType().getNonNullableType().getArrayElementType();
-        const view = element && viewOfType(element);
-        if (!arg || call.getArguments().length !== 1 || !view) continue;
-        const param = /\be\b/.test(arg.getText()) ? "entity" : "e";
-        const careful = view.kind !== undefined && CAREFUL_KINDS.has(view.kind);
-        plan.edits.push({
-          start: call.getStart(),
-          end: call.getEnd(),
-          text: `${asOperand(arg)}.filter((${param}) => ${param}.on).length`,
-          status: careful ? "check" : "done",
-          ...(careful ? { message: ON_CAREFUL } : {}),
-        });
-      }
+      activeEdits(file, plan);
+      countEdits(file, plan);
       if (plan.edits.length) {
         imports.prune(DATA_MODULES, ACTIVE);
         imports.prune(DATA_MODULES, COUNT);

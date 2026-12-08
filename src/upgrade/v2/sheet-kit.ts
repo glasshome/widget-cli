@@ -3,6 +3,7 @@ import {
   type Identifier,
   type JsxFragment,
   Node,
+  type JsxAttribute,
   type ObjectBindingPattern,
   type SourceFile,
   SyntaxKind,
@@ -57,6 +58,51 @@ export type Classified =
 const MOVED = new Set(["sheet", "sheetSize", "empty"]);
 const TABS = new Set(["tabs", "headerActions"]);
 
+type SpreadKind = "props" | "moved" | undefined;
+
+/** Whether a spread is the hook's dialogProps, a sheet-absent spread to move, or neither. */
+function spreadKind(expr: Node, hooks: readonly DialogHook[]): SpreadKind {
+  const bound = Node.isIdentifier(expr)
+    ? hooks.some((h) =>
+        h.items.some((i) => i.key === "dialogProps" && i.name.getText() === expr.getText()),
+      )
+    : false;
+  if (bound) return "props";
+  return sheetAbsentShape(expr) ? "moved" : undefined;
+}
+
+/** What a `title` attribute means: dead when it repeats the Head's name or the manifest name, else a tabs reason. */
+function titleDead(attr: JsxAttribute, headName: string | undefined, widgetName?: string): boolean {
+  const value = attrValue(attr);
+  const literal = Node.isStringLiteral(value) ? value.getLiteralText() : undefined;
+  return (
+    (headName !== undefined && value?.getText() === headName) ||
+    (widgetName !== undefined && literal === widgetName)
+  );
+}
+
+type Attrs = { moved: string[]; dead: Node[] };
+
+/** Sorts one dialog attribute into `moved` or `dead`; the reason it blocks the move, when it does. */
+function classifyAttribute(
+  attr: JsxAttribute,
+  into: Attrs,
+  headName: string | undefined,
+  widgetName: string | undefined,
+): "tabs" | "other" | undefined {
+  const name = attr.getNameNode().getText();
+  if (MOVED.has(name)) {
+    into.moved.push(attr.getText());
+  } else if (name === "debugData") {
+    const init = attr.getInitializer();
+    into.moved.push(init ? `debug=${init.getText()}` : "debug");
+  } else if (name === "title") {
+    if (!titleDead(attr, headName, widgetName)) return "tabs";
+    into.dead.push(attr);
+  } else return TABS.has(name) ? "tabs" : "other";
+  return undefined;
+}
+
 export function classifyDialog(
   dialog: JsxTag,
   hooks: readonly DialogHook[],
@@ -64,43 +110,25 @@ export function classifyDialog(
   widgetName?: string,
 ): Classified {
   if (Node.isJsxElement(dialog)) return { ok: false, reason: "other" };
-  const moved: string[] = [];
-  const dead: Node[] = [];
+  const into: Attrs = { moved: [], dead: [] };
   let props: Node | undefined;
   for (const attr of openingOf(dialog).getAttributes()) {
     if (Node.isJsxSpreadAttribute(attr)) {
-      const expr = attr.getExpression();
-      const bound = Node.isIdentifier(expr)
-        ? hooks.some((h) =>
-            h.items.some((i) => i.key === "dialogProps" && i.name.getText() === expr.getText()),
-          )
-        : false;
-      if (bound) {
-        dead.push(attr);
+      const kind = spreadKind(attr.getExpression(), hooks);
+      if (kind === "props") {
+        into.dead.push(attr);
         props = attr;
-      } else if (sheetAbsentShape(expr)) moved.push(attr.getText());
+      } else if (kind === "moved") into.moved.push(attr.getText());
       else return { ok: false, reason: "other" };
       continue;
     }
     if (!Node.isJsxAttribute(attr)) return { ok: false, reason: "other" };
-    const name = attr.getNameNode().getText();
-    if (MOVED.has(name)) moved.push(attr.getText());
-    else if (name === "debugData") {
-      const init = attr.getInitializer();
-      moved.push(init ? `debug=${init.getText()}` : "debug");
-    } else if (name === "title") {
-      const value = attrValue(attr);
-      const literal = Node.isStringLiteral(value) ? value.getLiteralText() : undefined;
-      if (
-        (headName !== undefined && value?.getText() === headName) ||
-        (widgetName !== undefined && literal === widgetName)
-      ) {
-        dead.push(attr);
-      } else return { ok: false, reason: "tabs" };
-    } else if (TABS.has(name)) return { ok: false, reason: "tabs" };
-    else return { ok: false, reason: "other" };
+    const reason = classifyAttribute(attr, into, headName, widgetName);
+    if (reason) return { ok: false, reason };
   }
-  return props ? { ok: true, moved, dead, props } : { ok: false, reason: "other" };
+  return props
+    ? { ok: true, moved: into.moved, dead: into.dead, props }
+    : { ok: false, reason: "other" };
 }
 
 export function movedNames(moved: readonly string[]): string[] {

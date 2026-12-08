@@ -2,7 +2,7 @@ import { COMMANDS } from "@glasshome/widget-contract";
 import { Node } from "ts-morph";
 import { authoredGrants, type Grant } from "./derived-kit";
 import type { RuleImpl } from "./engine";
-import { SERVICE_COMMANDS } from "./service-commands";
+import { SERVICE_COMMANDS, type ServiceCommand } from "./service-commands";
 import { type Plan, rewriteFile } from "./solid-edit";
 
 const JOIN_MESSAGE = (word: string, mapped: readonly string[]) =>
@@ -29,6 +29,12 @@ function mapServices(grant: Grant): { next: string[]; unmapped: string[] } {
 const WIDER = (word: string, entries: readonly string[]) =>
   `${entries.join(", ")} covers one direction of ${word}, and the command word covers both, which would widen this grant's consent. Add the opposite service to map it, or write ${word} by hand if the wider consent is meant.`;
 
+function directionsOf(row: ServiceCommand): string[] {
+  return row.toggle || (row.value !== true && row.value !== false)
+    ? ["on", "off"]
+    : [row.value ? "on" : "off"];
+}
+
 function widened(grant: Grant): { word: string; entries: string[] }[] {
   const seen = new Map<string, { dirs: Set<string>; entries: string[] }>();
   for (const entry of grant.services ?? []) {
@@ -38,10 +44,7 @@ function widened(grant: Grant): { word: string; entries: string[] }[] {
       const held = seen.get(word) ?? { dirs: new Set<string>(), entries: [] };
       seen.set(word, held);
       if (!held.entries.includes(entry)) held.entries.push(entry);
-      if (row.toggle || (row.value !== true && row.value !== false)) {
-        held.dirs.add("on");
-        held.dirs.add("off");
-      } else held.dirs.add(row.value ? "on" : "off");
+      for (const dir of directionsOf(row)) held.dirs.add(dir);
     }
   }
   return [...seen]

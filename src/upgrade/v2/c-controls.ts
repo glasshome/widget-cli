@@ -1,4 +1,10 @@
-import { type Node as MorphNode, Node, type SourceFile, SyntaxKind } from "ts-morph";
+import {
+  type CallExpression,
+  type Node as MorphNode,
+  Node,
+  type SourceFile,
+  SyntaxKind,
+} from "ts-morph";
 import { localReferences } from "./ast";
 import type { RuleImpl } from "./engine";
 import {
@@ -100,25 +106,66 @@ function handlerEdits(attr: MorphNode | undefined): Edit[] | undefined {
     .getDescendantsOfKind(SyntaxKind.Identifier)
     .filter((id) => id.getText() === name.getText() && id !== name);
   for (const read of reads) {
-    const access = read.getParent();
-    const call = access?.getParent();
-    if (
-      !Node.isPropertyAccessExpression(access) ||
-      access.getName() !== "getChannelValue" ||
-      !Node.isCallExpression(call)
-    ) {
-      return undefined;
-    }
-    const [channel, extra] = call.getArguments();
-    const target =
-      channel && Node.isStringLiteral(channel) ? CHANNELS[channel.getLiteralText()] : undefined;
-    if (extra || !target) return undefined;
-    edits.push({ start: call.getStart(), end: call.getEnd(), text: `${name.getText()}.${target}` });
+    const edit = channelEdit(read, name.getText());
+    if (!edit) return undefined;
+    edits.push(edit);
   }
   return edits;
 }
 
+function channelEdit(read: MorphNode, local: string): Edit | undefined {
+  const access = read.getParent();
+  const call = access?.getParent();
+  if (
+    !Node.isPropertyAccessExpression(access) ||
+    access.getName() !== "getChannelValue" ||
+    !Node.isCallExpression(call)
+  ) {
+    return undefined;
+  }
+  const [channel, extra] = call.getArguments();
+  const target =
+    channel && Node.isStringLiteral(channel) ? CHANNELS[channel.getLiteralText()] : undefined;
+  if (extra || !target) return undefined;
+  return { start: call.getStart(), end: call.getEnd(), text: `${local}.${target}` };
+}
+
 const COLOR_READS = new Set(["toString", "toFormat", "toHexInt"]);
+
+type PlanImports = Parameters<Parameters<typeof rewriteFile>[3]>[1];
+
+function discPlan(el: JsxTag, inDisc: MorphNode[], plan: Plan, imports: PlanImports): void {
+  const valueAttr = attrNamed(el, "value");
+  const value = valueAttr ? attrValue(valueAttr) : undefined;
+  if (!valueAttr || !value) return;
+  if (Node.isCallExpression(value)) inDisc.push(value);
+  const parsed = hsbArgs(value);
+  const handlers = ["onChange", "onChangeEnd"].map((n) => handlerEdits(attrNamed(el, n)));
+  if (!parsed || handlers.some((h) => h === undefined)) {
+    plan.held.push({ start: el.getStart(), status: "fix", message: ruleWhy("C-color-value") });
+    return;
+  }
+  plan.edits.push({
+    start: valueAttr.getStart(),
+    end: valueAttr.getEnd(),
+    text: `value={{ h: ${parsed.h}, s: ${parsed.s} }}`,
+    status: "done",
+  });
+  for (const list of handlers) plan.edits.push(...(list ?? []));
+  imports.prune(MODULES, "parseColor");
+}
+
+function looseColorReads(call: CallExpression, plan: Plan, message: string): void {
+  const decl = call.getParent();
+  const name = Node.isVariableDeclaration(decl) ? decl.getNameNode() : undefined;
+  if (!name || !Node.isIdentifier(name)) return;
+  for (const ref of localReferences(name)) {
+    const access = ref.getParent();
+    if (Node.isPropertyAccessExpression(access) && COLOR_READS.has(access.getName())) {
+      plan.held.push({ start: access.getStart(), status: "fix", message });
+    }
+  }
+}
 
 export const colorValue: RuleImpl = {
   source(file, ctx) {
@@ -126,40 +173,13 @@ export const colorValue: RuleImpl = {
       const plan = emptyPlan();
       const message = ruleWhy("C-color-value");
       const inDisc: MorphNode[] = [];
-      for (const el of uiTags(file, "ColorDisc")) {
-        const valueAttr = attrNamed(el, "value");
-        const value = valueAttr ? attrValue(valueAttr) : undefined;
-        if (!valueAttr || !value) continue;
-        if (Node.isCallExpression(value)) inDisc.push(value);
-        const parsed = hsbArgs(value);
-        const handlers = ["onChange", "onChangeEnd"].map((n) => handlerEdits(attrNamed(el, n)));
-        if (!parsed || handlers.some((h) => h === undefined)) {
-          plan.held.push({ start: el.getStart(), status: "fix", message });
-          continue;
-        }
-        plan.edits.push({
-          start: valueAttr.getStart(),
-          end: valueAttr.getEnd(),
-          text: `value={{ h: ${parsed.h}, s: ${parsed.s} }}`,
-          status: "done",
-        });
-        for (const list of handlers) plan.edits.push(...(list ?? []));
-        imports.prune(MODULES, "parseColor");
-      }
+      for (const el of uiTags(file, "ColorDisc")) discPlan(el, inDisc, plan, imports);
       for (const call of importedCalls(file, MODULES, "parseColor")) {
         if (inDisc.includes(call)) continue;
         const [arg] = call.getArguments();
         const known = arg && Node.isTemplateExpression(arg) && hsbArgs(call) !== undefined;
         if (!known) plan.held.push({ start: call.getStart(), status: "fix", message });
-        const decl = call.getParent();
-        const name = Node.isVariableDeclaration(decl) ? decl.getNameNode() : undefined;
-        if (!name || !Node.isIdentifier(name)) continue;
-        for (const ref of localReferences(name)) {
-          const access = ref.getParent();
-          if (Node.isPropertyAccessExpression(access) && COLOR_READS.has(access.getName())) {
-            plan.held.push({ start: access.getStart(), status: "fix", message });
-          }
-        }
+        looseColorReads(call, plan, message);
       }
       return plan;
     });
@@ -176,6 +196,29 @@ function attrTexts(el: JsxTag): Map<string, string> {
   return new Map(attrsOf(el).map((attr) => [attr.getNameNode().getText(), attr.getText()]));
 }
 
+function chipPlan(el: JsxTag, name: string, lead: string, plan: Plan, imports: PlanImports) {
+  const allowed = name === "Badge" ? ["tone"] : [];
+  if (unsafeTarget(el, allowed)) {
+    plan.held.push({
+      start: el.getStart(),
+      status: "fix",
+      message: "Widget.Chip takes icon and tone and children. Draw this one by hand.",
+    });
+    return;
+  }
+  const widget = imports.local("Widget", [SDK], SDK);
+  if (widget === undefined) return;
+  const tag = `${widget}.Chip`;
+  const open = openingOf(el).getTagNameNode();
+  const text = attrNamed(el, "tone") || !lead ? tag : `${tag}${lead}`;
+  plan.edits.push({ start: open.getStart(), end: open.getEnd(), text, status: "done" });
+  if (Node.isJsxElement(el)) {
+    const close = el.getClosingElement().getTagNameNode();
+    plan.edits.push({ start: close.getStart(), end: close.getEnd(), text: tag });
+  }
+  imports.prune(MODULES, name);
+}
+
 export const chipRule: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-chip", (_file, imports) => {
@@ -186,27 +229,7 @@ export const chipRule: RuleImpl = {
         ["CountPill", ""],
       ] as const) {
         for (const el of uiTags(file, name)) {
-          if (own.has(el)) continue;
-          const allowed = name === "Badge" ? ["tone"] : [];
-          if (unsafeTarget(el, allowed)) {
-            plan.held.push({
-              start: el.getStart(),
-              status: "fix",
-              message: "Widget.Chip takes icon and tone and children. Draw this one by hand.",
-            });
-            continue;
-          }
-          const widget = imports.local("Widget", [SDK], SDK);
-          if (widget === undefined) continue;
-          const tag = `${widget}.Chip`;
-          const open = openingOf(el).getTagNameNode();
-          const text = attrNamed(el, "tone") || !lead ? tag : `${tag}${lead}`;
-          plan.edits.push({ start: open.getStart(), end: open.getEnd(), text, status: "done" });
-          if (Node.isJsxElement(el)) {
-            const close = el.getClosingElement().getTagNameNode();
-            plan.edits.push({ start: close.getStart(), end: close.getEnd(), text: tag });
-          }
-          imports.prune(MODULES, name);
+          if (!own.has(el)) chipPlan(el, name, lead, plan, imports);
         }
       }
       return plan;
@@ -222,51 +245,56 @@ function numeric(el: JsxTag, name: string): string | undefined {
   return value && NUMBER.test(value.getText()) ? value.getText() : undefined;
 }
 
+function meterParts(el: JsxTag, range: string | undefined): string[] {
+  const texts = attrTexts(el);
+  let placed = false;
+  const parts: string[] = [];
+  for (const attr of attrsOf(el)) {
+    const key = attr.getNameNode().getText();
+    if (key === "minValue" || key === "maxValue") {
+      if (!placed && range) parts.push(range);
+      placed = true;
+    } else parts.push(texts.get(key) ?? "");
+  }
+  return parts;
+}
+
+function meterPlan(el: JsxTag, plan: Plan, imports: PlanImports): void {
+  const min = numeric(el, "minValue");
+  const max = numeric(el, "maxValue");
+  const ranged = [attrNamed(el, "minValue"), attrNamed(el, "maxValue")].filter(Boolean);
+  const bad =
+    unsafeTarget(el, ["value", "minValue", "maxValue", "tone"]) ||
+    meaningfulChildren(el).length > 0 ||
+    (attrNamed(el, "minValue") !== undefined && min === undefined) ||
+    (attrNamed(el, "maxValue") !== undefined && max === undefined);
+  if (bad) {
+    plan.held.push({
+      start: el.getStart(),
+      status: "fix",
+      message: "Widget.Meter takes value, range and tone. Draw this one by hand.",
+    });
+    return;
+  }
+  const widget = imports.local("Widget", [SDK], SDK);
+  if (widget === undefined) return;
+  const range = ranged.length ? `range={{ min: ${min ?? "0"}, max: ${max ?? "100"} }}` : undefined;
+  plan.edits.push({
+    start: el.getStart(),
+    end: el.getEnd(),
+    text: [`<${widget}.Meter`, ...meterParts(el, range), "/>"].join(" "),
+    status: "done",
+  });
+  imports.prune(MODULES, "Progress");
+}
+
 export const meterRule: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-meter", (_file, imports) => {
       const plan = emptyPlan();
       const own = new Set<JsxTag>(ownSites(file));
       for (const el of uiTags(file, "Progress")) {
-        if (own.has(el)) continue;
-        const min = numeric(el, "minValue");
-        const max = numeric(el, "maxValue");
-        const ranged = [attrNamed(el, "minValue"), attrNamed(el, "maxValue")].filter(Boolean);
-        const bad =
-          unsafeTarget(el, ["value", "minValue", "maxValue", "tone"]) ||
-          meaningfulChildren(el).length > 0 ||
-          (attrNamed(el, "minValue") !== undefined && min === undefined) ||
-          (attrNamed(el, "maxValue") !== undefined && max === undefined);
-        if (bad) {
-          plan.held.push({
-            start: el.getStart(),
-            status: "fix",
-            message: "Widget.Meter takes value, range and tone. Draw this one by hand.",
-          });
-          continue;
-        }
-        const widget = imports.local("Widget", [SDK], SDK);
-        if (widget === undefined) continue;
-        const texts = attrTexts(el);
-        const range = ranged.length
-          ? `range={{ min: ${min ?? "0"}, max: ${max ?? "100"} }}`
-          : undefined;
-        let placed = false;
-        const parts: string[] = [];
-        for (const attr of attrsOf(el)) {
-          const key = attr.getNameNode().getText();
-          if (key === "minValue" || key === "maxValue") {
-            if (!placed && range) parts.push(range);
-            placed = true;
-          } else parts.push(texts.get(key) ?? "");
-        }
-        plan.edits.push({
-          start: el.getStart(),
-          end: el.getEnd(),
-          text: [`<${widget}.Meter`, ...parts, "/>"].join(" "),
-          status: "done",
-        });
-        imports.prune(MODULES, "Progress");
+        if (!own.has(el)) meterPlan(el, plan, imports);
       }
       return plan;
     });
@@ -287,6 +315,12 @@ function commandBindings(file: SourceFile): Map<string, string> {
   return found;
 }
 
+function singleExpression(body: MorphNode): MorphNode | undefined {
+  if (!Node.isBlock(body)) return body;
+  const [only, more] = body.getStatements();
+  return !only || more || !Node.isExpressionStatement(only) ? undefined : only.getExpression();
+}
+
 function stepCommand(
   el: JsxTag,
   commands: Map<string, string>,
@@ -297,11 +331,7 @@ function stepCommand(
   const fn = attrValue(step);
   if (!fn || !Node.isArrowFunction(fn)) return undefined;
   const [param, extra] = fn.getParameters();
-  let body: MorphNode | undefined = fn.getBody();
-  if (Node.isBlock(body)) {
-    const [only, more] = body.getStatements();
-    body = !only || more || !Node.isExpressionStatement(only) ? undefined : only.getExpression();
-  }
+  const body = singleExpression(fn.getBody());
   if (!param || extra || !body || !Node.isCallExpression(body)) return undefined;
   const callee = body.getExpression();
   const [arg, rest] = body.getArguments();

@@ -1,4 +1,5 @@
 import {
+  type ArrayBindingPattern,
   type Identifier,
   type JsxElement,
   type JsxSelfClosingElement,
@@ -114,6 +115,31 @@ interface SplitShape {
   names: Identifier[];
 }
 
+/** The string-literal groups a `splitProps` call names after its source, undefined for any other argument. */
+function splitGroups(groupArgs: readonly Node[]): string[][] | undefined {
+  const groups: string[][] = [];
+  for (const arg of groupArgs) {
+    if (!Node.isArrayLiteralExpression(arg)) return undefined;
+    const names = arg.getElements().map((el) => (Node.isStringLiteral(el) ? el.getText() : ""));
+    if (names.some((n) => !n)) return undefined;
+    groups.push(names);
+  }
+  return groups;
+}
+
+/** The plain identifiers an array pattern binds, undefined for a rest, a default or a nested pattern. */
+function plainNames(pattern: ArrayBindingPattern): Identifier[] | undefined {
+  const names: Identifier[] = [];
+  for (const el of pattern.getElements()) {
+    if (!Node.isBindingElement(el) || el.getDotDotDotToken() || el.getInitializer())
+      return undefined;
+    const name = el.getNameNode();
+    if (!Node.isIdentifier(name)) return undefined;
+    names.push(name);
+  }
+  return names;
+}
+
 function splitShape(
   statement: VariableStatement,
   locals: readonly string[],
@@ -129,22 +155,9 @@ function splitShape(
   if (!Node.isIdentifier(callee) || !locals.includes(callee.getText())) return undefined;
   const [source, ...groupArgs] = init.getArguments();
   if (!source || !Node.isIdentifier(source) || !groupArgs.length) return undefined;
-  const groups: string[][] = [];
-  for (const arg of groupArgs) {
-    if (!Node.isArrayLiteralExpression(arg)) return undefined;
-    const names = arg.getElements().map((el) => (Node.isStringLiteral(el) ? el.getText() : ""));
-    if (names.some((n) => !n)) return undefined;
-    groups.push(names);
-  }
-  const elements = pattern.getElements();
-  const names: Identifier[] = [];
-  for (const el of elements) {
-    if (!Node.isBindingElement(el) || el.getDotDotDotToken() || el.getInitializer())
-      return undefined;
-    const name = el.getNameNode();
-    if (!Node.isIdentifier(name)) return undefined;
-    names.push(name);
-  }
+  const groups = splitGroups(groupArgs);
+  const names = plainNames(pattern);
+  if (!groups || !names) return undefined;
   if (names.length !== groups.length + 1 || hasComment(statement)) return undefined;
   return { source, groups, names };
 }
@@ -158,6 +171,71 @@ function getterObject(names: readonly string[], source: string): string {
     return `get ${plain ? key : lit}() { return ${source}${plain ? `.${key}` : `[${lit}]`}; }`;
   });
   return `{ ${members.join(", ")} }`;
+}
+
+/** The group member a read of `ref` names, when it is a property or a string-keyed element access. */
+function memberRead(ref: Node): string | undefined {
+  const parent = ref.getParent();
+  if (Node.isPropertyAccessExpression(parent) && parent.getExpression() === ref) {
+    return parent.getName();
+  }
+  if (
+    Node.isElementAccessExpression(parent) &&
+    parent.getExpression() === ref &&
+    Node.isStringLiteral(parent.getArgumentExpression())
+  ) {
+    return parent.getArgumentExpression()?.getText().slice(1, -1) ?? "";
+  }
+  return undefined;
+}
+
+function splitEdit(
+  statement: VariableStatement,
+  shape: SplitShape,
+  omit: string,
+): { edits: Edit[] } {
+  const source = shape.source.getText();
+  const kind = statement.getDeclarationKind();
+  const rest = shape.names.at(-1);
+  const lines = [
+    `${kind} ${rest?.getText() ?? "rest"} = ${omit}(${source}, ${shape.groups.flat().join(", ")});`,
+  ];
+  const whole: string[] = [];
+  const reads: Edit[] = [];
+  shape.groups.forEach((group, index) => {
+    const local = shape.names[index];
+    if (!local) return;
+    const keys = new Set(group.map(unquoted));
+    let all = true;
+    for (const ref of localReferences(local)) {
+      const member = memberRead(ref);
+      if (member !== undefined && keys.has(member)) {
+        reads.push({ start: ref.getStart(), end: ref.getEnd(), text: source });
+      } else {
+        all = false;
+      }
+    }
+    if (!all) {
+      whole.push(local.getText());
+      lines.push(`${kind} ${local.getText()} = ${getterObject(group, source)};`);
+    }
+  });
+  return {
+    edits: [
+      {
+        start: statement.getStart(),
+        end: statement.getEnd(),
+        text: lines.join(`\n${indentOf(statement)}`),
+        status: whole.length ? "check" : "done",
+        ...(whole.length
+          ? {
+              message: `${whole.join(", ")} passed whole becomes an object of getters. Read the props from ${source} where you can.`,
+            }
+          : {}),
+      },
+      ...reads,
+    ],
+  };
 }
 
 export const splitPropsRule: RuleImpl = {
@@ -182,54 +260,7 @@ export const splitPropsRule: RuleImpl = {
           });
           continue;
         }
-        const source = shape.source.getText();
-        const kind = statement.getDeclarationKind();
-        const rest = shape.names.at(-1);
-        const flat = shape.groups.flat();
-        const lines = [
-          `${kind} ${rest?.getText() ?? "rest"} = ${omit}(${source}, ${flat.join(", ")});`,
-        ];
-        const whole: string[] = [];
-        const reads: Edit[] = [];
-        shape.groups.forEach((group, index) => {
-          const local = shape.names[index];
-          if (!local) return;
-          const keys = new Set(group.map(unquoted));
-          let all = true;
-          for (const ref of localReferences(local)) {
-            const parent = ref.getParent();
-            const member =
-              Node.isPropertyAccessExpression(parent) && parent.getExpression() === ref
-                ? parent.getName()
-                : Node.isElementAccessExpression(parent) &&
-                    parent.getExpression() === ref &&
-                    Node.isStringLiteral(parent.getArgumentExpression())
-                  ? (parent.getArgumentExpression()?.getText().slice(1, -1) ?? "")
-                  : undefined;
-            if (member !== undefined && keys.has(member)) {
-              reads.push({ start: ref.getStart(), end: ref.getEnd(), text: source });
-            } else {
-              all = false;
-            }
-          }
-          if (!all) {
-            whole.push(local.getText());
-            lines.push(`${kind} ${local.getText()} = ${getterObject(group, source)};`);
-          }
-        });
-        const indent = indentOf(statement);
-        plan.edits.push({
-          start: statement.getStart(),
-          end: statement.getEnd(),
-          text: lines.join(`\n${indent}`),
-          status: whole.length ? "check" : "done",
-          ...(whole.length
-            ? {
-                message: `${whole.join(", ")} passed whole becomes an object of getters. Read the props from ${source} where you can.`,
-              }
-            : {}),
-        });
-        plan.edits.push(...reads);
+        plan.edits.push(...splitEdit(statement, shape, omit).edits);
         imports.prune([CORE], "splitProps");
       }
       return plan;

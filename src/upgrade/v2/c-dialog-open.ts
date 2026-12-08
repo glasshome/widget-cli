@@ -5,7 +5,7 @@ import type { RuleImpl } from "./engine";
 import { allTags, attrNamed, attrValue, propertyKey, tagText } from "./jsx-tools";
 import { Hoister, importedCalls, localsOf, scopeFunction, SDK, WIDGET } from "./sdk-kit";
 import { lineRange, wrapped } from "./sdk-syntax";
-import { type Edit, type Held, rewriteFile } from "./solid-edit";
+import { type Edit, type Held, type Plan, rewriteFile } from "./solid-edit";
 
 const PRESS_ATTR = /^on(Click|Pointer[A-Za-z]*)$/;
 const DIALOG_STATE = new Set([
@@ -137,6 +137,92 @@ function referencesOf(item: DialogBinding): Identifier[] {
   );
 }
 
+interface OpenSite {
+  file: SourceFile;
+  plan: Plan;
+  hoister: Hoister;
+  names: ReadonlyMap<string, string>;
+}
+
+type Intent = { skip: true } | { hold: string } | { open: string | undefined; close: boolean };
+
+function hold(site: OpenSite, node: Node, message: string): void {
+  site.plan.held.push({ start: node.getStart(), status: "fix", message } satisfies Held);
+}
+
+function change(site: OpenSite, node: Node, text: string, extra: Partial<Edit> = {}): void {
+  site.plan.edits.push({
+    start: node.getStart(),
+    end: node.getEnd(),
+    text: wrapped(node, text),
+    status: "done",
+    ...extra,
+  });
+}
+
+function setterIntent(args: readonly Node[], site: OpenSite): Intent {
+  const [arg] = args;
+  if (args.length !== 1 || !arg) return { skip: true };
+  const text = arg.getText();
+  if (text === "false") return { open: undefined, close: true };
+  if (text === "true") return { open: "open", close: false };
+  const readsState = arg
+    .getDescendantsOfKind(SyntaxKind.Identifier)
+    .some((id) => site.names.has(id.getText()));
+  return readsState ? { hold: NO_STATE } : { open: text, close: false };
+}
+
+function intentOf(key: string, args: readonly Node[], site: OpenSite): Intent {
+  if (key === "showDialog" || key === "activeTab") return { hold: NO_STATE };
+  if (key === "setActiveTab") return { hold: NO_TABS };
+  if (key === "closeDialog") return { open: undefined, close: true };
+  if (key === "openDialog")
+    return args.length ? { hold: NO_SETTINGS } : { open: "open", close: false };
+  return setterIntent(args, site);
+}
+
+function applyIntent(site: OpenSite, call: CallExpression, intent: Intent): void {
+  if ("skip" in intent) return;
+  if ("hold" in intent) return hold(site, call, intent.hold);
+  if (intent.close) {
+    const widget = site.hoister.bind(call, WIDGET);
+    if (widget === undefined) hold(site, call, NO_NAME);
+    else change(site, call, `${widget}.closeSheet()`);
+    return;
+  }
+  if (insideHold(call)) return hold(site, call, IN_HOLD);
+  if (!inPress(call) || afterAwait(call)) return hold(site, call, OUTSIDE_PRESS);
+  const widget = site.hoister.bind(call, WIDGET);
+  if (widget === undefined || intent.open === undefined) return hold(site, call, NO_NAME);
+  const text =
+    intent.open === "open"
+      ? `${widget}.openSheet()`
+      : `${intent.open} ? ${widget}.openSheet() : ${widget}.closeSheet()`;
+  const sheet = plainSheet(site.file, call);
+  change(site, call, text, sheet ? {} : { status: "check", message: NO_SHEET });
+}
+
+function stateReference(site: OpenSite, item: DialogBinding, ref: Identifier): void {
+  const call = ref.getParent();
+  if (!Node.isCallExpression(call) || call.getExpression() !== ref) {
+    const opens = item.key === "openDialog" || item.key === "setShowDialog";
+    hold(site, ref, opens && insideHold(ref) ? IN_HOLD : NO_NAME);
+    return;
+  }
+  applyIntent(site, call, intentOf(item.key, call.getArguments(), site));
+}
+
+function bindingItem(site: OpenSite, item: DialogBinding): void {
+  if (item.key === "dialogProps") {
+    for (const ref of referencesOf(item)) {
+      if (Node.isPropertyAccessExpression(ref.getParent())) hold(site, ref, NO_STATE);
+    }
+    return;
+  }
+  if (!DIALOG_STATE.has(item.key)) return;
+  for (const ref of referencesOf(item)) stateReference(site, item, ref);
+}
+
 export const dialogOpen: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-dialog-open", (_file, imports) => {
@@ -146,94 +232,9 @@ export const dialogOpen: RuleImpl = {
       for (const group of bindingsOf(file)) {
         for (const item of group.items) names.set(item.name.getText(), item.key);
       }
-      const hold = (node: Node, message: string) =>
-        plan.held.push({ start: node.getStart(), status: "fix", message } satisfies Held);
-      const change = (node: Node, text: string, extra: Partial<Edit> = {}) =>
-        plan.edits.push({
-          start: node.getStart(),
-          end: node.getEnd(),
-          text: wrapped(node, text),
-          status: "done",
-          ...extra,
-        });
-
+      const site: OpenSite = { file, plan, hoister, names };
       for (const group of bindingsOf(file)) {
-        for (const item of group.items) {
-          if (item.key === "dialogProps") {
-            for (const ref of referencesOf(item)) {
-              if (Node.isPropertyAccessExpression(ref.getParent())) hold(ref, NO_STATE);
-            }
-            continue;
-          }
-          if (!DIALOG_STATE.has(item.key)) continue;
-          for (const ref of referencesOf(item)) {
-            const call = ref.getParent();
-            const isCall = Node.isCallExpression(call) && call.getExpression() === ref;
-            if (!isCall) {
-              const opens = item.key === "openDialog" || item.key === "setShowDialog";
-              hold(ref, opens && insideHold(ref) ? IN_HOLD : NO_NAME);
-              continue;
-            }
-            const args = call.getArguments();
-            if (item.key === "showDialog" || item.key === "activeTab") {
-              hold(call, NO_STATE);
-              continue;
-            }
-            if (item.key === "setActiveTab") {
-              hold(call, NO_TABS);
-              continue;
-            }
-            let open: string | undefined;
-            let close = false;
-            if (item.key === "closeDialog") close = true;
-            else if (item.key === "openDialog") {
-              if (args.length) {
-                hold(call, NO_SETTINGS);
-                continue;
-              }
-              open = "open";
-            } else {
-              const [arg] = args;
-              if (args.length !== 1 || !arg) continue;
-              const text = arg.getText();
-              if (text === "false") close = true;
-              else if (text === "true") open = "open";
-              else if (
-                arg
-                  .getDescendantsOfKind(SyntaxKind.Identifier)
-                  .some((id) => names.has(id.getText()))
-              ) {
-                hold(call, NO_STATE);
-                continue;
-              } else open = text;
-            }
-            if (close) {
-              const widget = hoister.bind(call, WIDGET);
-              if (widget === undefined) hold(call, NO_NAME);
-              else change(call, `${widget}.closeSheet()`);
-              continue;
-            }
-            if (insideHold(call)) {
-              hold(call, IN_HOLD);
-              continue;
-            }
-            if (!inPress(call) || afterAwait(call)) {
-              hold(call, OUTSIDE_PRESS);
-              continue;
-            }
-            const widget = hoister.bind(call, WIDGET);
-            if (widget === undefined || open === undefined) {
-              hold(call, NO_NAME);
-              continue;
-            }
-            const sheet = plainSheet(file, call);
-            const text =
-              open === "open"
-                ? `${widget}.openSheet()`
-                : `${open} ? ${widget}.openSheet() : ${widget}.closeSheet()`;
-            change(call, text, sheet ? {} : { status: "check", message: NO_SHEET });
-          }
-        }
+        for (const item of group.items) bindingItem(site, item);
       }
       plan.edits.push(...hoister.edits());
       plan.edits.push(...unusedState(file, imports));

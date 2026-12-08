@@ -1,7 +1,9 @@
 import {
   type CallExpression,
+  type ElementAccessExpression,
   type Identifier,
   Node,
+  type PropertyAccessExpression,
   SyntaxKind,
   type VariableDeclaration,
   VariableDeclarationKind,
@@ -70,36 +72,65 @@ function iteratorParameter(call: CallExpression, access: Node): Identifier | und
   return Node.isIdentifier(name) ? name : undefined;
 }
 
+/** The wider expression a value stays part of as it moves toward a t() call, when `parent` only wraps it. */
+function widening(parent: Node, cur: Node): Node | undefined {
+  if (PASS_THROUGH.has(parent.getKind())) return parent;
+  if (
+    Node.isBinaryExpression(parent) &&
+    ["??", "||"].includes(parent.getOperatorToken().getText())
+  ) {
+    return parent;
+  }
+  return Node.isConditionalExpression(parent) && parent.getCondition() !== cur ? parent : undefined;
+}
+
+/** Whether a member read of `cur` ends in a t() key: an iterator callback's item must, any other read widens. */
+function memberFlow(
+  parent: PropertyAccessExpression | ElementAccessExpression,
+  hops: number,
+): boolean | Node {
+  const call = parent.getParent();
+  if (Node.isCallExpression(call) && call.getExpression() === parent) {
+    const item = iteratorParameter(call, parent);
+    return item !== undefined && readsOnlyKeys(item, hops + 1);
+  }
+  return parent;
+}
+
+/** Whether a call or declaration that takes the value ends in a t() key. */
+function takenBy(parent: Node, cur: Node, hops: number): boolean {
+  if (Node.isCallExpression(parent)) {
+    if (isTCall(parent)) return parent.getArguments()[0] === cur;
+    const index = parent.getArguments().indexOf(cur);
+    const param = index < 0 ? undefined : calleeParameter(parent, index);
+    return param !== undefined && readsOnlyKeys(param, hops + 1);
+  }
+  if (Node.isVariableDeclaration(parent) && parent.getInitializer() === cur) {
+    const name = parent.getNameNode();
+    return Node.isIdentifier(name) && readsOnlyKeys(name, hops + 1);
+  }
+  return false;
+}
+
 /** The value at `start`, or a slice of it, ends as the key of a t() call on every path. */
 function flowsToT(start: Node, hops: number): boolean {
   let cur = start;
   for (let parent = cur.getParent(); parent; parent = cur.getParent()) {
-    if (PASS_THROUGH.has(parent.getKind())) cur = parent;
-    else if (
-      Node.isBinaryExpression(parent) &&
-      ["??", "||"].includes(parent.getOperatorToken().getText())
-    )
-      cur = parent;
-    else if (Node.isConditionalExpression(parent) && parent.getCondition() !== cur) cur = parent;
-    else if (
+    const wider = widening(parent, cur);
+    if (wider) {
+      cur = wider;
+      continue;
+    }
+    if (
       (Node.isElementAccessExpression(parent) || Node.isPropertyAccessExpression(parent)) &&
       parent.getExpression() === cur
     ) {
-      const call = parent.getParent();
-      if (Node.isCallExpression(call) && call.getExpression() === parent) {
-        const item = iteratorParameter(call, parent);
-        return item !== undefined && readsOnlyKeys(item, hops + 1);
-      }
-      cur = parent;
-    } else if (Node.isCallExpression(parent)) {
-      if (isTCall(parent)) return parent.getArguments()[0] === cur;
-      const index = parent.getArguments().indexOf(cur);
-      const param = index < 0 ? undefined : calleeParameter(parent, index);
-      return param !== undefined && readsOnlyKeys(param, hops + 1);
-    } else if (Node.isVariableDeclaration(parent) && parent.getInitializer() === cur) {
-      const name = parent.getNameNode();
-      return Node.isIdentifier(name) && readsOnlyKeys(name, hops + 1);
-    } else return false;
+      const next = memberFlow(parent, hops);
+      if (typeof next === "boolean") return next;
+      cur = next;
+      continue;
+    }
+    return takenBy(parent, cur, hops);
   }
   return false;
 }
@@ -108,6 +139,15 @@ function readsOnlyKeys(name: Identifier, hops: number): boolean {
   if (hops > MAX_HOPS) return false;
   const refs = localReferences(name).filter((ref) => ref !== name);
   return refs.length > 0 && refs.every((ref) => isMembershipTest(ref) || flowsToT(ref, hops));
+}
+
+function constTable(parent: Node, cur: Node, lit: Node): VariableDeclaration | undefined {
+  if (!Node.isVariableDeclaration(parent) || parent.getInitializer() !== cur) return undefined;
+  if (cur === lit) return undefined;
+  const statement = parent.getVariableStatement();
+  if (statement?.getDeclarationKind() !== VariableDeclarationKind.Const) return undefined;
+  if (statement.isExported()) return undefined;
+  return Node.isIdentifier(parent.getNameNode()) ? parent : undefined;
 }
 
 /** The const table a string literal is a value of, at any depth of object and array literals. */
@@ -124,12 +164,7 @@ export function keyTableOf(lit: Node): VariableDeclaration | undefined {
       cur = parent;
       continue;
     }
-    if (!Node.isVariableDeclaration(parent) || parent.getInitializer() !== cur) return undefined;
-    if (cur === lit) return undefined;
-    const statement = parent.getVariableStatement();
-    if (statement?.getDeclarationKind() !== VariableDeclarationKind.Const) return undefined;
-    if (statement.isExported()) return undefined;
-    return Node.isIdentifier(parent.getNameNode()) ? parent : undefined;
+    return constTable(parent, cur, lit);
   }
   return undefined;
 }

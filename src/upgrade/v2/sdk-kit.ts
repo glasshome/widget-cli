@@ -274,6 +274,61 @@ export class Hoister {
     return this.inserts;
   }
 
+  private freshName(
+    scope: ScopeFunction,
+    hoist: Hoist,
+    keys: ReadonlyMap<string, string>,
+    options: BindOptions,
+  ): string {
+    const used = new Set(keys.values());
+    let name = hoist.name;
+    for (
+      let n = 2;
+      takenInScope(scope, this.file, name, options.shadow) || used.has(name);
+      n += 1
+    ) {
+      name = `${hoist.name}${n}`;
+    }
+    return name;
+  }
+
+  /** The edit that declares `line` at the top of the scope's body, or before the statement holding `site`. */
+  private insertion(
+    site: Node,
+    hoist: Hoist,
+    scope: ScopeFunction,
+    line: string,
+    marked: Partial<Edit>,
+  ): Edit | undefined {
+    const body = scope.getBody();
+    if (!body) return undefined;
+    const holder = hoist.beforeSite
+      ? site.getAncestors().find((a) => a.getParent() === body)
+      : undefined;
+    if (Node.isBlock(body) && holder) {
+      return {
+        start: holder.getStart(),
+        end: holder.getStart(),
+        text: `${line}\n${indentIn(holder)}`,
+        ...marked,
+      };
+    }
+    if (Node.isBlock(body)) {
+      const first = body.getStatements()[0];
+      const open = body.getStart() + 1;
+      if (first === undefined || first.getStart() === open) return undefined;
+      return { start: open, end: open, text: `\n${indentIn(first)}${line}`, ...marked };
+    }
+    const pad = indentIn(scope);
+    const inner = `${pad}  `;
+    return {
+      start: body.getStart(),
+      end: body.getEnd(),
+      text: `{\n${inner}${line}\n${inner}return (${body.getText()});\n${pad}}`,
+      ...marked,
+    };
+  }
+
   bind(site: Node, hoist: Hoist, options: BindOptions = {}): string | undefined {
     const scope = scopeFunction(site);
     const body = scope?.getBody();
@@ -287,50 +342,14 @@ export class Hoister {
     if (have) return have;
     const hook = this.imports.local(hoist.hook.name, [hoist.hook.module], hoist.hook.module);
     if (hook === undefined) return undefined;
-    const used = new Set(keys.values());
-    let name = hoist.name;
-    for (
-      let n = 2;
-      takenInScope(scope, this.file, name, options.shadow) || used.has(name);
-      n += 1
-    ) {
-      name = `${hoist.name}${n}`;
-    }
-    const line = hoist.statement(name, hook);
+    const name = this.freshName(scope, hoist, keys, options);
     const marked = {
       ...(options.status ? { status: options.status } : {}),
       ...(options.message === undefined ? {} : { message: options.message }),
     };
-    const holder = hoist.beforeSite
-      ? site.getAncestors().find((a) => a.getParent() === body)
-      : undefined;
-    if (Node.isBlock(body) && holder) {
-      this.inserts.push({
-        start: holder.getStart(),
-        end: holder.getStart(),
-        text: `${line}\n${indentIn(holder)}`,
-        ...marked,
-      });
-    } else if (Node.isBlock(body)) {
-      const first = body.getStatements()[0];
-      const open = body.getStart() + 1;
-      if (first === undefined || first.getStart() === open) return undefined;
-      this.inserts.push({
-        start: open,
-        end: open,
-        text: `\n${indentIn(first)}${line}`,
-        ...marked,
-      });
-    } else {
-      const pad = indentIn(scope);
-      const inner = `${pad}  `;
-      this.inserts.push({
-        start: body.getStart(),
-        end: body.getEnd(),
-        text: `{\n${inner}${line}\n${inner}return (${body.getText()});\n${pad}}`,
-        ...marked,
-      });
-    }
+    const edit = this.insertion(site, hoist, scope, hoist.statement(name, hook), marked);
+    if (!edit) return undefined;
+    this.inserts.push(edit);
     keys.set(hoist.key, name);
     return name;
   }

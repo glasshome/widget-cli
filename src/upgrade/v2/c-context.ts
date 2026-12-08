@@ -1,4 +1,4 @@
-import { Node, type SourceFile, SyntaxKind } from "ts-morph";
+import { type JsxAttribute, Node, type SourceFile, SyntaxKind } from "ts-morph";
 import { UPGRADE_RULES } from "../rules";
 import type { RuleImpl } from "./engine";
 import {
@@ -353,20 +353,21 @@ function cameraTarget(attrs: readonly Node[]): Node | undefined {
   return init && Node.isJsxExpression(init) ? init.getExpression() : undefined;
 }
 
+function keptCameraAttribute(attr: JsxAttribute): string | undefined {
+  const name = attr.getNameNode().getText();
+  const init = attr.getInitializer();
+  const expr = init && Node.isJsxExpression(init) ? init.getExpression()?.getText() : undefined;
+  if (name === "entityId") return undefined;
+  if (name === "muted" && (init === undefined || expr === "true")) return undefined;
+  return name === "kind" ? attr.getText().replace(/^kind/, "via") : attr.getText();
+}
+
 function cameraAttributes(attrs: readonly Node[]): string[] | undefined {
   const kept: string[] = [];
   for (const attr of attrs) {
     if (!Node.isJsxAttribute(attr)) return undefined;
-    const name = attr.getNameNode().getText();
-    const init = attr.getInitializer();
-    const expr = init && Node.isJsxExpression(init) ? init.getExpression()?.getText() : undefined;
-    if (name === "entityId") continue;
-    if (name === "muted") {
-      if (init === undefined || expr === "true") continue;
-      kept.push(attr.getText());
-    } else if (name === "kind") {
-      kept.push(attr.getText().replace(/^kind/, "via"));
-    } else kept.push(attr.getText());
+    const text = keptCameraAttribute(attr);
+    if (text !== undefined) kept.push(text);
   }
   return kept;
 }

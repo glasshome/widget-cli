@@ -1,4 +1,11 @@
-import { Node, type SourceFile, SyntaxKind } from "ts-morph";
+import {
+  type JsxAttribute,
+  type JsxSpreadAttribute,
+  Node,
+  type SourceFile,
+  SyntaxKind,
+  type VariableDeclaration,
+} from "ts-morph";
 import { debugMemoOf } from "./debug-memo";
 import { emptyPlan } from "./dialog-kit";
 import type { RuleImpl } from "./engine";
@@ -7,16 +14,74 @@ import {
   attrRange,
   attrValue,
   isJsxValue,
+  type JsxTag,
   openingOf,
   stringValue,
   tagsNamed,
 } from "./jsx-tools";
 import { localsOf, SDK } from "./sdk-kit";
 import { lineRange } from "./sdk-syntax";
-import { rewriteFile } from "./solid-edit";
+import { type Plan, rewriteFile } from "./solid-edit";
 import { ruleWhy } from "./solid-kit";
 
 import { dialogTags, UI_AND_SDK } from "./dialog-kit";
+
+type PlanImports = Parameters<Parameters<typeof rewriteFile>[3]>[1];
+
+function dropBagDeclaration(
+  file: SourceFile,
+  decl: VariableDeclaration,
+  keys: readonly string[],
+  imports: PlanImports,
+  plan: Plan,
+): void {
+  const name = decl.getName();
+  const statement = decl.getVariableStatement();
+  const reads = file
+    .getDescendantsOfKind(SyntaxKind.Identifier)
+    .filter((id) => id.getText() === name && id !== decl.getNameNode());
+  const onlySpreads = reads.every((id) => {
+    const parent = id.getParent();
+    return (
+      Node.isJsxSpreadAttribute(parent) &&
+      dialogTags(file).some((tag) => openingOf(tag) === parent.getParent()?.getParent())
+    );
+  });
+  if (statement && statement.getDeclarations().length === 1 && onlySpreads) {
+    const { start, end } = lineRange(statement);
+    plan.edits.push({ start, end, text: "" });
+    for (const key of keys) imports.prune(UI_AND_SDK, key);
+  }
+}
+
+function bagSpread(
+  file: SourceFile,
+  spread: JsxSpreadAttribute,
+  message: string,
+  imports: PlanImports,
+  plan: Plan,
+): void {
+  const expr = spread.getExpression();
+  if (!Node.isIdentifier(expr)) return;
+  const name = expr.getText();
+  const range = attrRange(spread);
+  const decl = file.getVariableDeclaration(name);
+  if (decl) {
+    const keys = bagKeys(file, decl.getInitializer());
+    if (!keys) return;
+    plan.edits.push({ ...range, text: "", status: "done" });
+    dropBagDeclaration(file, decl, keys, imports, plan);
+    return;
+  }
+  const spec = file
+    .getImportDeclarations()
+    .filter((d) => d.getModuleSpecifierValue().startsWith("."))
+    .flatMap((d) => d.getNamedImports())
+    .find((n) => (n.getAliasNode()?.getText() ?? n.getName()) === name);
+  if (!spec) return;
+  plan.edits.push({ ...range, text: "", status: "check", message });
+  imports.prune([spec.getImportDeclaration().getModuleSpecifierValue()], spec.getName());
+}
 
 export const dialogBag: RuleImpl = {
   source(file, ctx) {
@@ -25,41 +90,7 @@ export const dialogBag: RuleImpl = {
       const message = ruleWhy("C-dialog-bag");
       for (const el of dialogTags(file)) {
         for (const spread of openingOf(el).getAttributes().filter(Node.isJsxSpreadAttribute)) {
-          const expr = spread.getExpression();
-          if (!Node.isIdentifier(expr)) continue;
-          const name = expr.getText();
-          const range = attrRange(spread);
-          const decl = file.getVariableDeclaration(name);
-          if (decl) {
-            const keys = bagKeys(file, decl.getInitializer());
-            if (!keys) continue;
-            plan.edits.push({ ...range, text: "", status: "done" });
-            const statement = decl.getVariableStatement();
-            const reads = file
-              .getDescendantsOfKind(SyntaxKind.Identifier)
-              .filter((id) => id.getText() === name && id !== decl.getNameNode());
-            const onlySpreads = reads.every((id) => {
-              const parent = id.getParent();
-              return (
-                Node.isJsxSpreadAttribute(parent) &&
-                dialogTags(file).some((tag) => openingOf(tag) === parent.getParent()?.getParent())
-              );
-            });
-            if (statement && statement.getDeclarations().length === 1 && onlySpreads) {
-              const { start, end } = lineRange(statement);
-              plan.edits.push({ start, end, text: "" });
-              for (const key of keys) imports.prune(UI_AND_SDK, key);
-            }
-            continue;
-          }
-          const spec = file
-            .getImportDeclarations()
-            .filter((d) => d.getModuleSpecifierValue().startsWith("."))
-            .flatMap((d) => d.getNamedImports())
-            .find((n) => (n.getAliasNode()?.getText() ?? n.getName()) === name);
-          if (!spec) continue;
-          plan.edits.push({ ...range, text: "", status: "check", message });
-          imports.prune([spec.getImportDeclaration().getModuleSpecifierValue()], spec.getName());
+          bagSpread(file, spread, message, imports, plan);
         }
       }
       return plan;
@@ -185,6 +216,31 @@ function asChild(node: Node): string {
   return isJsxValue(node) ? node.getText() : `{${node.getText()}}`;
 }
 
+const SHEET_NOTE =
+  "The sheet draws only what the widget cannot show, and stays mounted between opens: onMount and onCleanup in its content run once, not per open. Check what it holds.";
+
+/** Turns `controlsContent` (and a `description` above it) into a `sheet`; false when the description cannot be read. */
+function contentToSheet(el: JsxTag, content: JsxAttribute, body: Node, plan: Plan): boolean {
+  const description = attrNamed(el, "description");
+  const note = description ? attrValue(description) : undefined;
+  if (description && !note) return false;
+  const lead = note
+    ? `<p>${Node.isStringLiteral(note) && !/[{}<>]/.test(note.getLiteralText()) ? note.getLiteralText() : `{${note.getText()}}`}</p>`
+    : "";
+  const text = note
+    ? `sheet={() => <>${lead}${asChild(body)}</>}`
+    : `sheet={() => ${body.getText()}}`;
+  plan.edits.push({
+    start: content.getStart(),
+    end: content.getEnd(),
+    text,
+    status: "check",
+    message: SHEET_NOTE,
+  });
+  if (description) plan.edits.push({ ...attrRange(description), text: "" });
+  return true;
+}
+
 export const dialogContent: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-dialog-content", () => {
@@ -194,24 +250,7 @@ export const dialogContent: RuleImpl = {
         const content = attrNamed(el, "controlsContent");
         const body = content ? attrValue(content) : undefined;
         if (content && body && !attrNamed(el, "sheet")) {
-          const description = attrNamed(el, "description");
-          const note = description ? attrValue(description) : undefined;
-          if (description && !note) continue;
-          const lead = note
-            ? `<p>${Node.isStringLiteral(note) && !/[{}<>]/.test(note.getLiteralText()) ? note.getLiteralText() : `{${note.getText()}}`}</p>`
-            : "";
-          const text = note
-            ? `sheet={() => <>${lead}${asChild(body)}</>}`
-            : `sheet={() => ${body.getText()}}`;
-          plan.edits.push({
-            start: content.getStart(),
-            end: content.getEnd(),
-            text,
-            status: "check",
-            message:
-              "The sheet draws only what the widget cannot show, and stays mounted between opens: onMount and onCleanup in its content run once, not per open. Check what it holds.",
-          });
-          if (description) plan.edits.push({ ...attrRange(description), text: "" });
+          if (!contentToSheet(el, content, body, plan)) continue;
         } else if (content) {
           plan.held.push({ start: content.getStart(), status: "fix", message });
         }

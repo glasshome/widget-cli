@@ -1,4 +1,4 @@
-import { Node, type SourceFile, SyntaxKind } from "ts-morph";
+import { type Identifier, type JsxAttribute, Node, type SourceFile, SyntaxKind } from "ts-morph";
 import type { RuleImpl } from "./engine";
 import { Hoister, importedCalls, localsOf, scopeFunction, SDK, WIDGET } from "./sdk-kit";
 import { callRule, lineRange, wrapped } from "./sdk-syntax";
@@ -107,6 +107,59 @@ function attributeRange(attr: Node): { start: number; end: number } {
   return { start, end: attr.getEnd() };
 }
 
+type Signal = NonNullable<ReturnType<typeof signalPattern>>;
+
+const onShellElement = (file: SourceFile, el: Node | undefined): boolean => {
+  const tag =
+    el && (Node.isJsxOpeningElement(el) || Node.isJsxSelfClosingElement(el))
+      ? el.getTagNameNode().getText()
+      : "";
+  const root = el && Node.isJsxOpeningElement(el) ? el.getParent() : el;
+  return localsOf(file, [SDK], "Widget").includes(tag) || (root !== undefined && isRoot(root));
+};
+
+/** The ref attributes a pause signal is read through, or undefined when it is read any other way. */
+function signalRefs(file: SourceFile, arg: Identifier, signal: Signal): JsxAttribute[] | undefined {
+  const reads = file
+    .getDescendantsOfKind(SyntaxKind.Identifier)
+    .filter(
+      (id) =>
+        [arg.getText(), signal.setter].includes(id.getText()) &&
+        id !== arg &&
+        id.getFirstAncestorByKind(SyntaxKind.BindingElement) === undefined &&
+        !isTagName(id),
+    );
+  const refs = reads.flatMap((id) => {
+    const attr = id.getParent()?.getParent();
+    return Node.isJsxAttribute(attr) && attr.getNameNode().getText() === "ref" ? [attr] : [];
+  });
+  return reads.length === refs.length ? refs : undefined;
+}
+
+/** What replaces a `createSignal` pause: its refs and declaration go, and the call stays quiet when every ref sat on the shell. */
+function pauseSignal(
+  file: SourceFile,
+  arg: Identifier,
+  signal: Signal,
+): { status: Edit["status"]; extra: Edit[] } {
+  const refs = signalRefs(file, arg, signal);
+  if (!refs) return { status: "check", extra: [] };
+  const elements = refs.map((attr) =>
+    attr.getFirstAncestor((a) => Node.isJsxOpeningElement(a) || Node.isJsxSelfClosingElement(a)),
+  );
+  const extra: Edit[] = [];
+  const statement = signal.decl.getFirstAncestorByKind(SyntaxKind.VariableStatement);
+  if (statement?.getDeclarations().length === 1) {
+    const { start, end } = lineRange(statement);
+    extra.push({ start, end, text: "" });
+  }
+  for (const attr of refs) extra.push({ ...attributeRange(attr), text: "" });
+  return {
+    status: elements.every((el) => onShellElement(file, el)) ? "done" : "check",
+    extra,
+  };
+}
+
 export const useIntersection: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-use-widget-intersection", (_file, imports) => {
@@ -116,59 +169,18 @@ export const useIntersection: RuleImpl = {
       for (const call of importedCalls(file, [SDK], "useIntersectionPause")) {
         const bound = hoister.bind(call, WIDGET);
         if (bound === undefined) continue;
-        const arrow = `() => !${bound}.visible()`;
         const arg = call.getArguments()[0];
         const signal =
           arg && Node.isIdentifier(arg) ? signalPattern(file, arg.getText()) : undefined;
-        let status: Edit["status"] = "check";
-        const extra: Edit[] = [];
-        if (arg && Node.isIdentifier(arg) && signal) {
-          const reads = file
-            .getDescendantsOfKind(SyntaxKind.Identifier)
-            .filter(
-              (id) =>
-                [arg.getText(), signal.setter].includes(id.getText()) &&
-                id !== arg &&
-                id.getFirstAncestorByKind(SyntaxKind.BindingElement) === undefined &&
-                !isTagName(id),
-            );
-          const refs = reads.flatMap((id) => {
-            const attr = id.getParent()?.getParent();
-            return Node.isJsxAttribute(attr) && attr.getNameNode().getText() === "ref"
-              ? [attr]
-              : [];
-          });
-          if (reads.length === refs.length) {
-            const elements = refs.map((attr) =>
-              attr.getFirstAncestor(
-                (a) => Node.isJsxOpeningElement(a) || Node.isJsxSelfClosingElement(a),
-              ),
-            );
-            const onShell = elements.every((el) => {
-              const tag =
-                el && (Node.isJsxOpeningElement(el) || Node.isJsxSelfClosingElement(el))
-                  ? el.getTagNameNode().getText()
-                  : "";
-              const root = el && Node.isJsxOpeningElement(el) ? el.getParent() : el;
-              return (
-                localsOf(file, [SDK], "Widget").includes(tag) ||
-                (root !== undefined && isRoot(root))
-              );
-            });
-            if (onShell) status = "done";
-            const statement = signal.decl.getFirstAncestorByKind(SyntaxKind.VariableStatement);
-            if (statement?.getDeclarations().length === 1) {
-              const { start, end } = lineRange(statement);
-              extra.push({ start, end, text: "" });
-            }
-            for (const attr of refs) extra.push({ ...attributeRange(attr), text: "" });
-          }
-        }
+        const { status, extra } =
+          arg && Node.isIdentifier(arg) && signal
+            ? pauseSignal(file, arg, signal)
+            : { status: "check" as Edit["status"], extra: [] as Edit[] };
         plan.edits.push(
           {
             start: call.getStart(),
             end: call.getEnd(),
-            text: wrapped(call, arrow),
+            text: wrapped(call, `() => !${bound}.visible()`),
             status,
             ...(status === "check" ? { message } : {}),
           },

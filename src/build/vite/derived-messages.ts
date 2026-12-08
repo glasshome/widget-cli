@@ -22,21 +22,25 @@ function sharedFoldersWithEnglish(srcDir: string): string[] {
 
 const SHARED_SPECIFIER = /["']\.\.\/(common|_[^/"']+)/g;
 
+function sharedSpecifiers(srcDir: string, folder: string): string[] {
+  const dir = join(srcDir, folder);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((file) => /\.tsx?$/.test(file))
+    .flatMap((file) => [...readFileSync(join(dir, file), "utf8").matchAll(SHARED_SPECIFIER)])
+    .flatMap(([, next]) => (next ? [next] : []));
+}
+
 /** Whether the widget's folder, or a shared folder it names, names a shared folder with English. */
 function reachesSharedEnglish(srcDir: string, widget: string): boolean {
   const seen = new Set<string>();
   const queue = [widget];
   for (let folder = queue.pop(); folder !== undefined; folder = queue.pop()) {
-    const dir = join(srcDir, folder);
-    if (!existsSync(dir)) continue;
-    for (const file of readdirSync(dir, { recursive: true, encoding: "utf8" })) {
-      if (!/\.tsx?$/.test(file)) continue;
-      for (const [, next] of readFileSync(join(dir, file), "utf8").matchAll(SHARED_SPECIFIER)) {
-        if (!next || seen.has(next)) continue;
-        if (hasEnglish(join(srcDir, next))) return true;
-        seen.add(next);
-        queue.push(next);
-      }
+    for (const next of sharedSpecifiers(srcDir, folder)) {
+      if (seen.has(next)) continue;
+      if (hasEnglish(join(srcDir, next))) return true;
+      seen.add(next);
+      queue.push(next);
     }
   }
   return false;

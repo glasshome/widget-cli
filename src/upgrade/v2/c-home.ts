@@ -1,8 +1,15 @@
-import { Node, type SourceFile, SyntaxKind, type VariableDeclaration } from "ts-morph";
+import {
+  type CallExpression,
+  Node,
+  type PropertyAccessExpression,
+  type SourceFile,
+  SyntaxKind,
+  type VariableDeclaration,
+} from "ts-morph";
 import type { RuleImpl } from "./engine";
 import { DATA_MODULES, HOME, Hoister, importedCalls } from "./sdk-kit";
 import { callRule, importedReads, lineRange, wrapped } from "./sdk-syntax";
-import { type Plan, rewriteFile } from "./solid-edit";
+import { type Edit, type Plan, rewriteFile } from "./solid-edit";
 
 export const homeDaylight = callRule({
   rule: "C-home-daylight",
@@ -66,31 +73,35 @@ function areasRead(file: SourceFile) {
   });
 }
 
+function areasEdit(access: PropertyAccessExpression, hoister: Hoister): Edit | undefined {
+  const parent = access.getParent();
+  const values =
+    Node.isCallExpression(parent) &&
+    parent.getArguments()[0] === access &&
+    parent.getArguments().length === 1 &&
+    parent.getExpression().getText() === "Object.values";
+  const keyed = Node.isElementAccessExpression(parent) && parent.getExpression() === access;
+  if (!(values || keyed)) return undefined;
+  const bound = hoister.bind(parent, HOME);
+  if (bound === undefined) return undefined;
+  const arg = keyed ? parent.getArgumentExpression() : undefined;
+  if (keyed && !arg) return undefined;
+  return {
+    start: parent.getStart(),
+    end: parent.getEnd(),
+    text: keyed ? `${bound}().area(${arg?.getText()})` : `${bound}().areas`,
+    status: "done",
+  };
+}
+
 export const homeAreas: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-home-areas", (_file, imports) => {
       const plan: Plan = { edits: [], held: [] };
       const hoister = new Hoister(file, imports);
       for (const access of areasRead(file)) {
-        const parent = access.getParent();
-        const values =
-          Node.isCallExpression(parent) &&
-          parent.getArguments()[0] === access &&
-          parent.getArguments().length === 1 &&
-          parent.getExpression().getText() === "Object.values";
-        const keyed = Node.isElementAccessExpression(parent) && parent.getExpression() === access;
-        const site = values ? parent : keyed ? parent : undefined;
-        if (!site) continue;
-        const bound = hoister.bind(site, HOME);
-        if (bound === undefined) continue;
-        const arg = keyed ? parent.getArgumentExpression() : undefined;
-        if (keyed && !arg) continue;
-        plan.edits.push({
-          start: site.getStart(),
-          end: site.getEnd(),
-          text: keyed ? `${bound}().area(${arg?.getText()})` : `${bound}().areas`,
-          status: "done",
-        });
+        const edit = areasEdit(access, hoister);
+        if (edit) plan.edits.push(edit);
       }
       plan.edits.push(...hoister.edits());
       if (plan.edits.length) imports.prune(DATA_MODULES, "state");
@@ -103,6 +114,40 @@ const CONNECTION_READS: Readonly<Record<string, (home: string) => string>> = {
   status: (home) => `${home}().connection`,
   isConnected: (home) => `${home}().connection === "connected"`,
 };
+
+function connectionReceiver(
+  call: CallExpression,
+  hooks: readonly CallExpression[],
+  bound: ReadonlyMap<string, VariableDeclaration>,
+): { receiver: Node; read: (home: string) => string } | undefined {
+  const callee = call.getExpression();
+  if (!Node.isPropertyAccessExpression(callee) || call.getArguments().length) return undefined;
+  const read = CONNECTION_READS[callee.getName()];
+  const receiver = callee.getExpression();
+  const viaHook = Node.isCallExpression(receiver) && hooks.includes(receiver);
+  const viaName = Node.isIdentifier(receiver) && bound.has(receiver.getText());
+  if (!read || !(viaHook || viaName)) return undefined;
+  return { receiver, read };
+}
+
+function dropSpentConnections(
+  file: SourceFile,
+  bound: ReadonlyMap<string, VariableDeclaration>,
+  replaced: ReadonlyMap<string, number>,
+  plan: Plan,
+): void {
+  for (const [name, decl] of bound) {
+    const reads = file
+      .getDescendantsOfKind(SyntaxKind.Identifier)
+      .filter((id) => id.getText() === name && id !== decl.getNameNode());
+    if (!reads.length || reads.length !== (replaced.get(name) ?? 0)) continue;
+    const statement = decl.getFirstAncestorByKind(SyntaxKind.VariableStatement);
+    if (statement?.getDeclarations().length === 1) {
+      const { start, end } = lineRange(statement);
+      plan.edits.push({ start, end, text: "" });
+    }
+  }
+}
 
 export const homeConnection: RuleImpl = {
   source(file, ctx) {
@@ -119,35 +164,22 @@ export const homeConnection: RuleImpl = {
       }
       const replaced = new Map<string, number>();
       for (const call of file.getDescendantsOfKind(SyntaxKind.CallExpression)) {
-        const callee = call.getExpression();
-        if (!Node.isPropertyAccessExpression(callee) || call.getArguments().length) continue;
-        const read = CONNECTION_READS[callee.getName()];
-        const receiver = callee.getExpression();
-        const viaHook = Node.isCallExpression(receiver) && hooks.includes(receiver);
-        const viaName = Node.isIdentifier(receiver) && bound.has(receiver.getText());
-        if (!read || !(viaHook || viaName)) continue;
+        const found = connectionReceiver(call, hooks, bound);
+        if (!found) continue;
         const home = hoister.bind(call, HOME);
         if (home === undefined) continue;
         plan.edits.push({
           start: call.getStart(),
           end: call.getEnd(),
-          text: wrapped(call, read(home)),
+          text: wrapped(call, found.read(home)),
           status: "done",
         });
-        if (viaName) replaced.set(receiver.getText(), (replaced.get(receiver.getText()) ?? 0) + 1);
-      }
-      for (const [name, decl] of bound) {
-        const reads = file
-          .getDescendantsOfKind(SyntaxKind.Identifier)
-          .filter((id) => id.getText() === name && id !== decl.getNameNode());
-        if (reads.length && reads.length === (replaced.get(name) ?? 0)) {
-          const statement = decl.getFirstAncestorByKind(SyntaxKind.VariableStatement);
-          if (statement?.getDeclarations().length === 1) {
-            const { start, end } = lineRange(statement);
-            plan.edits.push({ start, end, text: "" });
-          }
+        if (Node.isIdentifier(found.receiver)) {
+          const name = found.receiver.getText();
+          replaced.set(name, (replaced.get(name) ?? 0) + 1);
         }
       }
+      dropSpentConnections(file, bound, replaced, plan);
       plan.edits.push(...hoister.edits());
       if (plan.edits.length) imports.prune(DATA_MODULES, "useConnection");
       return plan;

@@ -19,22 +19,25 @@ import { buildOnlyTailwind, createWidgetBuildEntry, widgetCssConfig } from "./ta
 import { assertWorkspaceDistsFresh } from "./workspace-dists";
 
 /** The shared-folder source files under `srcDir` that the built bundle holds, as paths relative to `srcDir`. */
+function sharedPath(id: string, srcDir: string): string | undefined {
+  const path = relative(srcDir, id.split("?")[0] ?? id);
+  const folder = path.split(sep)[0];
+  const shared = folder && !folder.startsWith(".") && path.includes(sep) && isSharedFolder(folder);
+  return shared ? path.split(sep).join("/") : undefined;
+}
+
 function sharedFilesOf(output: Awaited<ReturnType<typeof import("vite").build>>, srcDir: string) {
   const outputs = Array.isArray(output) ? output : "output" in output ? [output] : [];
-  const files = new Set<string>();
-  for (const { output: items } of outputs) {
-    for (const item of items) {
-      if (item.type !== "chunk") continue;
-      for (const id of item.moduleIds) {
-        const path = relative(srcDir, id.split("?")[0] ?? id);
-        const folder = path.split(sep)[0];
-        if (folder && !folder.startsWith(".") && path.includes(sep) && isSharedFolder(folder)) {
-          files.add(path.split(sep).join("/"));
-        }
-      }
-    }
-  }
-  return [...files].sort();
+  const ids = outputs
+    .flatMap((built) => built.output)
+    .flatMap((item) => (item.type === "chunk" ? item.moduleIds : []));
+  const files = ids.flatMap((id) => sharedPath(id, srcDir) ?? []);
+  return [...new Set(files)].sort();
+}
+
+function prepareOutDir(outDir: string, only: readonly string[] | undefined): void {
+  if (!only && existsSync(outDir)) rmSync(outDir, { recursive: true });
+  if (!existsSync(outDir)) mkdirSync(outDir, { recursive: true });
 }
 
 export interface BuildWidgetsOptions {
@@ -83,14 +86,7 @@ export async function buildWidgets(
   assertWorkspaceDistsFresh(root, sdk.dir);
 
   // Full clean only when building everything; incremental keeps existing bundles
-  if (!options?.only) {
-    if (existsSync(outDir)) {
-      rmSync(outDir, { recursive: true });
-    }
-  }
-  if (!existsSync(outDir)) {
-    mkdirSync(outDir, { recursive: true });
-  }
+  prepareOutDir(outDir, options?.only);
 
   // Shared by every build below: a file that N widgets import is warned about once.
   const uiImportWarned = new Set<string>();

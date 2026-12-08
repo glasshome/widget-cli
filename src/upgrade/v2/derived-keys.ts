@@ -101,18 +101,20 @@ interface KeyPlan {
 
 const plans = new WeakMap<RuleContext, Map<string, KeyPlan>>();
 
-function planFor(file: SourceFile, ctx: RuleContext, widget: string): KeyPlan | undefined {
-  const cached = plans.get(ctx) ?? new Map<string, KeyPlan>();
-  plans.set(ctx, cached);
-  const known = cached.get(widget);
-  if (known) return known;
-  const own = readJson(ctx, `src/${widget}/locales/en.json`);
-  if (!own) return undefined;
-  const prefix = `${widget}.`;
+/** Whether the literal is a catalog key the upgrade can prove: a t() argument, a catalog lookup argument or a key table. */
+function provenKey(lit: Node, inside: boolean, outsideSrc: boolean): boolean {
+  if ((inside || outsideSrc) && (isKeyArgument(lit) || isCatalogLookupArg(lit))) return true;
+  return inside && tableRenames(lit);
+}
+
+/** The wanted keys some literal in the project uses in a way the upgrade cannot prove is a catalog key. */
+function pinnedKeys(
+  file: SourceFile,
+  ctx: RuleContext,
+  widget: string,
+  wanted: readonly string[],
+): Set<string> {
   const pinned = new Set<string>();
-  const wanted = Object.keys(own).filter(
-    (key) => key.startsWith(prefix) && key.length > prefix.length,
-  );
   const sources = file
     .getProject()
     .getSourceFiles()
@@ -123,17 +125,22 @@ function planFor(file: SourceFile, ctx: RuleContext, widget: string): KeyPlan | 
       const inside = path.startsWith(`${ctx.root}/src/${widget}/`);
       const outsideSrc = !path.startsWith(`${ctx.root}/src/`);
       for (const lit of literalsOf(source, key)) {
-        if (isKeyArgument(lit) && (inside || outsideSrc)) continue;
-        if ((inside || outsideSrc) && isCatalogLookupArg(lit)) continue;
-        if (inside && tableRenames(lit)) continue;
-        pinned.add(key);
+        if (!provenKey(lit, inside, outsideSrc)) pinned.add(key);
       }
     }
   }
-  const locales = localesOf(ctx, widget).map((path) => ({
-    path,
-    catalog: readJson(ctx, path) ?? {},
-  }));
+  return pinned;
+}
+
+function renamesFor(
+  ctx: RuleContext,
+  widget: string,
+  own: Catalog,
+  wanted: readonly string[],
+  pinned: ReadonlySet<string>,
+  locales: readonly { catalog: Catalog }[],
+): Map<string, string> {
+  const prefix = `${widget}.`;
   const rename = new Map<string, string>();
   for (const key of wanted) {
     const bare = key.slice(prefix.length);
@@ -145,6 +152,14 @@ function planFor(file: SourceFile, ctx: RuleContext, widget: string): KeyPlan | 
     const clash = [...rename].find(([, bare]) => item.message.startsWith(`${bare} `));
     if (clash) rename.delete(clash[0]);
   }
+  return rename;
+}
+
+function writeRenamedCatalogs(
+  ctx: RuleContext,
+  locales: readonly { path: string; catalog: Catalog }[],
+  rename: ReadonlyMap<string, string>,
+): void {
   for (const { path, catalog } of locales) {
     const mapKey = (k: string): string => {
       const waived = k.endsWith(WAIVE) ? k.slice(0, -WAIVE.length) : undefined;
@@ -156,9 +171,110 @@ function planFor(file: SourceFile, ctx: RuleContext, widget: string): KeyPlan | 
       ctx.write(path, `${JSON.stringify(next, null, 2)}\n`);
     }
   }
+}
+
+function planFor(file: SourceFile, ctx: RuleContext, widget: string): KeyPlan | undefined {
+  const cached = plans.get(ctx) ?? new Map<string, KeyPlan>();
+  plans.set(ctx, cached);
+  const known = cached.get(widget);
+  if (known) return known;
+  const own = readJson(ctx, `src/${widget}/locales/en.json`);
+  if (!own) return undefined;
+  const prefix = `${widget}.`;
+  const wanted = Object.keys(own).filter(
+    (key) => key.startsWith(prefix) && key.length > prefix.length,
+  );
+  const pinned = pinnedKeys(file, ctx, widget, wanted);
+  const locales = localesOf(ctx, widget).map((path) => ({
+    path,
+    catalog: readJson(ctx, path) ?? {},
+  }));
+  const rename = renamesFor(ctx, widget, own, wanted, pinned, locales);
+  writeRenamedCatalogs(ctx, locales, rename);
   const made = { rename, pinned, all: new Set(wanted) };
   cached.set(widget, made);
   return made;
+}
+
+function callKeyEdits(file: SourceFile, keys: KeyPlan, widget: string, plan: Plan): void {
+  const prefix = `${widget}.`;
+  for (const call of file.getDescendantsOfKind(SyntaxKind.CallExpression)) {
+    const [key] = call.getArguments();
+    if (!key || !isTCall(call)) continue;
+    if (Node.isStringLiteral(key)) {
+      const text = key.getLiteralText();
+      const bare = keys.rename.get(text);
+      if (bare !== undefined) {
+        plan.edits.push({ ...renameAt(key, bare), status: "done" });
+      } else if (SHARED_PREFIXES.some((p) => text.startsWith(p))) {
+        plan.held.push({ start: key.getStart(), status: "fix", message: SHARED });
+      }
+    } else if (
+      Node.isTemplateExpression(key) &&
+      key.getHead().getLiteralText().startsWith(prefix)
+    ) {
+      plan.held.push({
+        start: key.getStart(),
+        status: "fix",
+        message: TEMPLATE.replace("{w}", widget),
+      });
+    }
+  }
+}
+
+function tableKeyEdits(file: SourceFile, keys: KeyPlan, widget: string, plan: Plan): void {
+  const tables = new Set<Node>();
+  for (const lit of file.getDescendantsOfKind(SyntaxKind.StringLiteral)) {
+    const bare = keys.rename.get(lit.getLiteralText());
+    const table = bare === undefined || isKeyArgument(lit) ? undefined : keyTableOf(lit);
+    if (bare === undefined || !table || !onlyTReadsOf(table)) continue;
+    plan.edits.push({ ...renameAt(lit, bare), status: "done" });
+    tables.add(table);
+  }
+  for (const lit of file.getDescendantsOfKind(SyntaxKind.StringLiteral)) {
+    const bare = keys.rename.get(lit.getLiteralText());
+    if (bare !== undefined && isCatalogLookupArg(lit)) {
+      plan.edits.push({ ...renameAt(lit, bare), status: "done" });
+    }
+  }
+  for (const table of tables) {
+    const at = table.getStart();
+    const message = TABLE.replace("{w}", widget);
+    plan.edits.push({ start: at, end: at, text: "", status: "check", message });
+  }
+}
+
+function strayKeyHeld(file: SourceFile, keys: KeyPlan, widget: string, plan: Plan): void {
+  const prefix = `${widget}.`;
+  for (const lit of file.getDescendantsOfKind(SyntaxKind.StringLiteral)) {
+    const text = lit.getLiteralText();
+    const call = lit.getParent();
+    const own = Node.isCallExpression(call) && isTCall(call) && call.getArguments()[0] === lit;
+    if (
+      !text.startsWith(prefix) ||
+      own ||
+      keys.rename.has(text) ||
+      keys.pinned.has(text) ||
+      ENTITY_ID.test(text)
+    )
+      continue;
+    if (!keys.all.has(text)) {
+      plan.held.push({
+        start: lit.getStart(),
+        status: "fix",
+        message: TEMPLATE.replace("{w}", widget),
+      });
+    }
+  }
+  for (const key of keys.pinned) {
+    for (const lit of literalsOf(file, key)) {
+      plan.held.push({
+        start: lit.getStart(),
+        status: "fix",
+        message: PINNED.replace("{w}", widget),
+      });
+    }
+  }
 }
 
 export const bareKeys: RuleImpl = {
@@ -175,77 +291,9 @@ export const bareKeys: RuleImpl = {
         return plan;
       const keys = planFor(file, ctx, widget);
       if (!keys) return plan;
-      const prefix = `${widget}.`;
-      for (const call of file.getDescendantsOfKind(SyntaxKind.CallExpression)) {
-        const [key] = call.getArguments();
-        if (!key || !isTCall(call)) continue;
-        if (Node.isStringLiteral(key)) {
-          const text = key.getLiteralText();
-          const bare = keys.rename.get(text);
-          if (bare !== undefined) {
-            plan.edits.push({ ...renameAt(key, bare), status: "done" });
-          } else if (SHARED_PREFIXES.some((p) => text.startsWith(p))) {
-            plan.held.push({ start: key.getStart(), status: "fix", message: SHARED });
-          }
-        } else if (
-          Node.isTemplateExpression(key) &&
-          key.getHead().getLiteralText().startsWith(prefix)
-        ) {
-          plan.held.push({
-            start: key.getStart(),
-            status: "fix",
-            message: TEMPLATE.replace("{w}", widget),
-          });
-        }
-      }
-      const tables = new Set<Node>();
-      for (const lit of file.getDescendantsOfKind(SyntaxKind.StringLiteral)) {
-        const bare = keys.rename.get(lit.getLiteralText());
-        const table = bare === undefined || isKeyArgument(lit) ? undefined : keyTableOf(lit);
-        if (bare === undefined || !table || !onlyTReadsOf(table)) continue;
-        plan.edits.push({ ...renameAt(lit, bare), status: "done" });
-        tables.add(table);
-      }
-      for (const lit of file.getDescendantsOfKind(SyntaxKind.StringLiteral)) {
-        const bare = keys.rename.get(lit.getLiteralText());
-        if (bare !== undefined && isCatalogLookupArg(lit)) {
-          plan.edits.push({ ...renameAt(lit, bare), status: "done" });
-        }
-      }
-      for (const table of tables) {
-        const at = table.getStart();
-        const message = TABLE.replace("{w}", widget);
-        plan.edits.push({ start: at, end: at, text: "", status: "check", message });
-      }
-      for (const lit of file.getDescendantsOfKind(SyntaxKind.StringLiteral)) {
-        const text = lit.getLiteralText();
-        const call = lit.getParent();
-        const own = Node.isCallExpression(call) && isTCall(call) && call.getArguments()[0] === lit;
-        if (
-          !text.startsWith(prefix) ||
-          own ||
-          keys.rename.has(text) ||
-          keys.pinned.has(text) ||
-          ENTITY_ID.test(text)
-        )
-          continue;
-        if (!keys.all.has(text)) {
-          plan.held.push({
-            start: lit.getStart(),
-            status: "fix",
-            message: TEMPLATE.replace("{w}", widget),
-          });
-        }
-      }
-      for (const key of keys.pinned) {
-        for (const lit of literalsOf(file, key)) {
-          plan.held.push({
-            start: lit.getStart(),
-            status: "fix",
-            message: PINNED.replace("{w}", widget),
-          });
-        }
-      }
+      callKeyEdits(file, keys, widget, plan);
+      tableKeyEdits(file, keys, widget, plan);
+      strayKeyHeld(file, keys, widget, plan);
       return plan;
     });
   },

@@ -135,27 +135,33 @@ const kindOf = (domain: string) => KIND_ALIASES[domain] ?? domain;
 
 type EntityRef = { id: string; domain: string };
 
+function idsAtDomain(domain: string, value: unknown): EntityRef[] {
+  const refs: EntityRef[] = [];
+  for (const id of Array.isArray(value) ? value : [value]) {
+    if (typeof id === "string" && id !== "") refs.push({ id, domain });
+  }
+  return refs;
+}
+
+function idsInObject(schema: Record<string, unknown>, fields: Record<string, unknown>) {
+  const refs: EntityRef[] = [];
+  const variants = [schema, ...((schema.oneOf ?? schema.anyOf ?? []) as unknown[])];
+  for (const variant of variants) {
+    const props = (variant as { properties?: Record<string, unknown> }).properties ?? {};
+    for (const [key, child] of Object.entries(props)) refs.push(...entityIds(child, fields[key]));
+  }
+  return refs;
+}
+
 function entityIds(node: unknown, value: unknown): EntityRef[] {
   if (typeof node !== "object" || node === null) return [];
   const schema = node as Record<string, unknown>;
-  const refs: EntityRef[] = [];
-  if (typeof schema.domain === "string") {
-    for (const id of Array.isArray(value) ? value : [value]) {
-      if (typeof id === "string" && id !== "") refs.push({ id, domain: schema.domain });
-    }
-    return refs;
+  if (typeof schema.domain === "string") return idsAtDomain(schema.domain, value);
+  if (Array.isArray(value)) return value.flatMap((item) => entityIds(schema.items, item));
+  if (typeof value === "object" && value !== null) {
+    return idsInObject(schema, value as Record<string, unknown>);
   }
-  if (Array.isArray(value)) {
-    for (const item of value) refs.push(...entityIds(schema.items, item));
-  } else if (typeof value === "object" && value !== null) {
-    const fields = value as Record<string, unknown>;
-    const variants = [schema, ...((schema.oneOf ?? schema.anyOf ?? []) as unknown[])];
-    for (const variant of variants) {
-      const props = (variant as { properties?: Record<string, unknown> }).properties ?? {};
-      for (const [key, child] of Object.entries(props)) refs.push(...entityIds(child, fields[key]));
-    }
-  }
-  return refs;
+  return [];
 }
 
 /** Every id an example's config puts in an entity field that the demo home does not have. */

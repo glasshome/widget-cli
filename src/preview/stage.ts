@@ -119,13 +119,7 @@ async function download(url: URL, limit: number): Promise<Uint8Array> {
   return result.value;
 }
 
-function parseManifest(bytes: Uint8Array): StageManifest {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(new TextDecoder().decode(bytes));
-  } catch {
-    throw new Error("the stage manifest is not JSON");
-  }
+function stageHead(raw: unknown): Partial<StageManifest> {
   const m = raw as Partial<StageManifest> | null;
   if (!m || typeof m !== "object" || m.stageVersion !== STAGE_VERSION)
     throw new Error(
@@ -142,9 +136,11 @@ function parseManifest(bytes: Uint8Array): StageManifest {
       !Object.values(majors).every((v) => typeof v === "string" && semver.valid(v)))
   )
     throw new Error("the stage manifest names an SDK version that is not one");
-  if (!m.files || typeof m.files !== "object" || Array.isArray(m.files))
-    throw new Error("the stage manifest lists no files");
-  const paths = Object.keys(m.files);
+  return m;
+}
+
+function checkStagePaths(files: Record<string, unknown>): void {
+  const paths = Object.keys(files);
   if (paths.length > MAX_FILES) throw new Error(`the stage lists more than ${MAX_FILES} files`);
   const lower = new Set<string>();
   for (const path of paths) {
@@ -153,12 +149,25 @@ function parseManifest(bytes: Uint8Array): StageManifest {
     lower.add(path.toLowerCase());
   }
   for (const path of paths) {
-    const sha = m.files[path];
+    const sha = files[path];
     if (!STAGE_PATH.test(path) || path.split("/").some((s) => s === "." || s === ".."))
       throw new Error(`${path}: not a path inside the stage`);
     if (path === MANIFEST_NAME || typeof sha !== "string" || !SHA256_HEX.test(sha))
       throw new Error(`${path}: the manifest gives no sha-256 for it`);
   }
+}
+
+function parseManifest(bytes: Uint8Array): StageManifest {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    throw new Error("the stage manifest is not JSON");
+  }
+  const m = stageHead(raw);
+  if (!m.files || typeof m.files !== "object" || Array.isArray(m.files))
+    throw new Error("the stage manifest lists no files");
+  checkStagePaths(m.files);
   return m as StageManifest;
 }
 

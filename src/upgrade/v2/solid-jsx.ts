@@ -227,6 +227,57 @@ function siblingNames(attr: JsxAttribute): Set<string> {
   );
 }
 
+type NsEffect = { edit: Edit } | { held: string };
+
+/** What an `attr:` value becomes: a boolean words string, a held note, or a plain rename. */
+function attrNamespace(attr: JsxAttribute, name: string, expr: Node | undefined): NsEffect {
+  const start = attr.getStart();
+  if (!expr) return { edit: renameAttr(attr, name) };
+  if (Node.isTrueLiteral(expr) || Node.isFalseLiteral(expr)) {
+    return {
+      edit: { start, end: attr.getEnd(), text: `${name}="${expr.getText()}"`, status: "done" },
+    };
+  }
+  const words = wordsFor(expr, "true", "false");
+  if (words) {
+    return {
+      edit: {
+        start,
+        end: attr.getEnd(),
+        text: `${name}={${words.text}}`,
+        status: words.status,
+        ...(words.status === "check" ? { message: NULLABLE_NOTE } : {}),
+      },
+    };
+  }
+  return shapeOf(expr) === "unsure"
+    ? { held: maybeBoolean(name) }
+    : { edit: renameAttr(attr, name) };
+}
+
+/** What a `bool:` value becomes: a conditional empty string, a rename, or a held note. */
+function boolNamespace(attr: JsxAttribute, name: string, expr: Node | undefined): NsEffect {
+  if (!attr.getInitializer()) return { edit: renameAttr(attr, name) };
+  if (!expr) return { held: `Write ${name}={cond ? "" : undefined} by hand.` };
+  return {
+    edit: {
+      start: attr.getStart(),
+      end: attr.getEnd(),
+      text: `${name}={${asCondition(expr)} ? "" : undefined}`,
+      status: "done",
+    },
+  };
+}
+
+function namespaceEffect(attr: JsxAttribute, kind: string, name: string): NsEffect {
+  if (kind === "prop") return { held: "Set the property in a ref." };
+  if (siblingNames(attr).has(name)) {
+    return { held: `${name} is already set on this element. Merge the two by hand.` };
+  }
+  const expr = valueExpression(attr);
+  return kind === "attr" ? attrNamespace(attr, name, expr) : boolNamespace(attr, name, expr);
+}
+
 export const attrNs: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "S2-attr-ns", () => {
@@ -234,57 +285,10 @@ export const attrNs: RuleImpl = {
       for (const attr of intrinsicAttributes(file)) {
         const match = /^(attr|bool|prop):(.+)$/.exec(attrName(attr));
         if (!match) continue;
-        const [, kind, name = ""] = match;
-        const start = attr.getStart();
-        const init = attr.getInitializer();
-        const expr = valueExpression(attr);
-        if (kind === "prop") {
-          plan.held.push({ start, status: "fix", message: "Set the property in a ref." });
-        } else if (siblingNames(attr).has(name)) {
-          plan.held.push({
-            start,
-            status: "fix",
-            message: `${name} is already set on this element. Merge the two by hand.`,
-          });
-        } else if (kind === "attr") {
-          if (!expr) plan.edits.push(renameAttr(attr, name));
-          else if (Node.isTrueLiteral(expr) || Node.isFalseLiteral(expr)) {
-            plan.edits.push({
-              start,
-              end: attr.getEnd(),
-              text: `${name}="${expr.getText()}"`,
-              status: "done",
-            });
-          } else {
-            const words = wordsFor(expr, "true", "false");
-            if (words) {
-              plan.edits.push({
-                start,
-                end: attr.getEnd(),
-                text: `${name}={${words.text}}`,
-                status: words.status,
-                ...(words.status === "check" ? { message: NULLABLE_NOTE } : {}),
-              });
-            } else if (shapeOf(expr) === "unsure") {
-              plan.held.push({ start, status: "fix", message: maybeBoolean(name) });
-            } else plan.edits.push(renameAttr(attr, name));
-          }
-        } else if (!init) {
-          plan.edits.push(renameAttr(attr, name));
-        } else if (expr) {
-          plan.edits.push({
-            start,
-            end: attr.getEnd(),
-            text: `${name}={${asCondition(expr)} ? "" : undefined}`,
-            status: "done",
-          });
-        } else {
-          plan.held.push({
-            start,
-            status: "fix",
-            message: `Write ${name}={cond ? "" : undefined} by hand.`,
-          });
-        }
+        const [, kind = "", name = ""] = match;
+        const effect = namespaceEffect(attr, kind, name);
+        if ("edit" in effect) plan.edits.push(effect.edit);
+        else plan.held.push({ start: attr.getStart(), status: "fix", message: effect.held });
       }
       return plan;
     });
@@ -298,6 +302,53 @@ function elementName(texts: readonly string[]): string {
   return ELEMENT_NAMES.find((name) => !taken(name)) ?? "element";
 }
 
+function directiveEdits(opening: Opening, plan: Plan): void {
+  const uses = opening
+    .getAttributes()
+    .filter((a): a is JsxAttribute => Node.isJsxAttribute(a) && attrName(a).startsWith("use:"));
+  const plain = uses.every((use) => {
+    const init = use.getInitializer();
+    return !init || Node.isStringLiteral(init) || valueExpression(use) !== undefined;
+  });
+  const hasRef = opening
+    .getAttributes()
+    .some((a) => Node.isJsxAttribute(a) && attrName(a) === "ref");
+  if (hasRef || !plain) {
+    for (const use of uses) {
+      plan.held.push({
+        start: use.getStart(),
+        status: "fix",
+        message: hasRef
+          ? "This element already has a ref. Call the directive from inside it: ref={(el) => fn(el, () => value)}."
+          : "Write ref={(el) => fn(el, () => value)} by hand.",
+      });
+    }
+    return;
+  }
+  const values = uses.map((use) => {
+    const init = use.getInitializer();
+    return init && Node.isStringLiteral(init)
+      ? init.getText()
+      : (valueExpression(use)?.getText() ?? "true");
+  });
+  const param = elementName([...values, ...uses.map((use) => attrName(use).slice(4))]);
+  const calls = uses.map(
+    (use, index) => `(${param}) => ${attrName(use).slice(4)}(${param}, () => ${values[index]})`,
+  );
+  const [first, ...rest] = uses;
+  if (!first) return;
+  plan.edits.push(
+    {
+      start: first.getStart(),
+      end: first.getEnd(),
+      text: calls.length === 1 ? `ref={${calls[0]}}` : `ref={[${calls.join(", ")}]}`,
+      status: "check",
+      message: ruleWhy("S2-directive"),
+    },
+    ...rest.map(removal),
+  );
+}
+
 export const directiveRule: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "S2-directive", () => {
@@ -307,53 +358,7 @@ export const directiveRule: RuleImpl = {
         const opening = openingOfAttribute(attr);
         if (!opening || !attrName(attr).startsWith("use:") || done.has(opening)) continue;
         done.add(opening);
-        const uses = opening
-          .getAttributes()
-          .filter(
-            (a): a is JsxAttribute => Node.isJsxAttribute(a) && attrName(a).startsWith("use:"),
-          );
-        const plain = uses.every((use) => {
-          const init = use.getInitializer();
-          return !init || Node.isStringLiteral(init) || valueExpression(use) !== undefined;
-        });
-        const hasRef = opening
-          .getAttributes()
-          .some((a) => Node.isJsxAttribute(a) && attrName(a) === "ref");
-        if (hasRef || !plain) {
-          for (const use of uses) {
-            plan.held.push({
-              start: use.getStart(),
-              status: "fix",
-              message: hasRef
-                ? "This element already has a ref. Call the directive from inside it: ref={(el) => fn(el, () => value)}."
-                : "Write ref={(el) => fn(el, () => value)} by hand.",
-            });
-          }
-          continue;
-        }
-        const values = uses.map((use) => {
-          const init = use.getInitializer();
-          return init && Node.isStringLiteral(init)
-            ? init.getText()
-            : (valueExpression(use)?.getText() ?? "true");
-        });
-        const param = elementName([...values, ...uses.map((use) => attrName(use).slice(4))]);
-        const calls = uses.map(
-          (use, index) =>
-            `(${param}) => ${attrName(use).slice(4)}(${param}, () => ${values[index]})`,
-        );
-        const [first, ...rest] = uses;
-        if (!first) continue;
-        plan.edits.push(
-          {
-            start: first.getStart(),
-            end: first.getEnd(),
-            text: calls.length === 1 ? `ref={${calls[0]}}` : `ref={[${calls.join(", ")}]}`,
-            status: "check",
-            message: ruleWhy("S2-directive"),
-          },
-          ...rest.map(removal),
-        );
+        directiveEdits(opening, plan);
       }
       return plan;
     });
@@ -363,49 +368,55 @@ export const directiveRule: RuleImpl = {
 const CLASSLIST_HELD =
   "classList beside spread props or without a value is left as written. Merge it into class by hand.";
 
+/** The text of a `class` attribute's value, undefined when it has none or is not a string or an expression. */
+function classText(classAttr: JsxAttribute | undefined): string | undefined {
+  const init = classAttr?.getInitializer();
+  if (!init) return undefined;
+  if (Node.isStringLiteral(init)) return init.getText();
+  return Node.isJsxExpression(init) ? init.getExpression()?.getText() : undefined;
+}
+
+function classListEdits(list: JsxAttribute): Edit[] | undefined {
+  const attrs = openingOfAttribute(list)?.getAttributes() ?? [];
+  const listValue = valueExpression(list);
+  const found = attrs.find((a) => Node.isJsxAttribute(a) && attrName(a) === "class");
+  const classAttr = found && Node.isJsxAttribute(found) ? found : undefined;
+  const classValue = classText(classAttr);
+  const unsafe =
+    attrs.some((a) => Node.isJsxSpreadAttribute(a)) ||
+    !listValue ||
+    (classAttr !== undefined && classValue === undefined);
+  if (unsafe) return undefined;
+  if (classAttr && classValue !== undefined) {
+    return [
+      {
+        start: classAttr.getStart(),
+        end: classAttr.getEnd(),
+        text: `class={[${classValue}, ${listValue.getText()}]}`,
+        status: "done",
+      },
+      removal(list),
+    ];
+  }
+  return [
+    {
+      start: list.getStart(),
+      end: list.getEnd(),
+      text: `class={${listValue.getText()}}`,
+      status: "done",
+    },
+  ];
+}
+
 export const classListRule: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "S2-classlist", () => {
       const plan: Plan = { edits: [], held: [] };
       for (const list of intrinsicAttributes(file)) {
         if (attrName(list) !== "classList") continue;
-        const opening = openingOfAttribute(list);
-        const attrs = opening?.getAttributes() ?? [];
-        const listValue = valueExpression(list);
-        const classAttr = attrs.find((a) => Node.isJsxAttribute(a) && attrName(a) === "class");
-        const classInit =
-          classAttr && Node.isJsxAttribute(classAttr) ? classAttr.getInitializer() : undefined;
-        const classValue = classInit
-          ? Node.isStringLiteral(classInit)
-            ? classInit.getText()
-            : Node.isJsxExpression(classInit)
-              ? classInit.getExpression()?.getText()
-              : undefined
-          : undefined;
-        const unsafe =
-          attrs.some((a) => Node.isJsxSpreadAttribute(a)) ||
-          !listValue ||
-          (classAttr !== undefined && classValue === undefined);
-        if (unsafe) {
-          plan.held.push({ start: list.getStart(), status: "fix", message: CLASSLIST_HELD });
-        } else if (classAttr && Node.isJsxAttribute(classAttr) && classValue !== undefined) {
-          plan.edits.push(
-            {
-              start: classAttr.getStart(),
-              end: classAttr.getEnd(),
-              text: `class={[${classValue}, ${listValue.getText()}]}`,
-              status: "done",
-            },
-            removal(list),
-          );
-        } else {
-          plan.edits.push({
-            start: list.getStart(),
-            end: list.getEnd(),
-            text: `class={${listValue.getText()}}`,
-            status: "done",
-          });
-        }
+        const edits = classListEdits(list);
+        if (edits) plan.edits.push(...edits);
+        else plan.held.push({ start: list.getStart(), status: "fix", message: CLASSLIST_HELD });
       }
       return plan;
     });
@@ -513,6 +524,37 @@ const ENUM_ATTRS: Readonly<Record<string, readonly [string, string]>> = {
   autocorrect: ["on", "off"],
 };
 
+function enumEffect(
+  attr: JsxAttribute,
+  name: string,
+  yes: string,
+  no: string,
+): NsEffect | undefined {
+  const range = { start: attr.getStart(), end: attr.getEnd(), status: "done" as const };
+  const expr = valueExpression(attr);
+  if (!attr.getInitializer() || (expr && Node.isTrueLiteral(expr))) {
+    return { edit: { ...range, text: `${name}="${yes}"` } };
+  }
+  if (!expr) return undefined;
+  if (Node.isFalseLiteral(expr)) return { edit: { ...range, text: `${name}="${no}"` } };
+  const words = wordsFor(expr, yes, no);
+  if (words) {
+    return {
+      edit: {
+        ...range,
+        status: words.status,
+        text: `${name}={${words.text}}`,
+        ...(words.status === "check" ? { message: NULLABLE_NOTE } : {}),
+      },
+    };
+  }
+  return shapeOf(expr) === "unsure"
+    ? {
+        held: `${name} may hold a boolean. Solid 2 writes true as an empty value and removes false. Write x ? "${yes}" : "${no}" if the page reads the word.`,
+      }
+    : undefined;
+}
+
 export const enumAttr: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "S2-enum-attr", () => {
@@ -521,32 +563,10 @@ export const enumAttr: RuleImpl = {
         const name = attrName(attr);
         const words = ENUM_ATTRS[name];
         if (!words) continue;
-        const [yes, no] = words;
-        const init = attr.getInitializer();
-        const expr = valueExpression(attr);
-        const range = { start: attr.getStart(), end: attr.getEnd(), status: "done" as const };
-        if (!init) plan.edits.push({ ...range, text: `${name}="${yes}"` });
-        else if (expr && Node.isTrueLiteral(expr))
-          plan.edits.push({ ...range, text: `${name}="${yes}"` });
-        else if (expr && Node.isFalseLiteral(expr))
-          plan.edits.push({ ...range, text: `${name}="${no}"` });
-        else if (expr) {
-          const words = wordsFor(expr, yes, no);
-          if (words) {
-            plan.edits.push({
-              ...range,
-              status: words.status,
-              text: `${name}={${words.text}}`,
-              ...(words.status === "check" ? { message: NULLABLE_NOTE } : {}),
-            });
-          } else if (shapeOf(expr) === "unsure") {
-            plan.held.push({
-              start: attr.getStart(),
-              status: "fix",
-              message: `${name} may hold a boolean. Solid 2 writes true as an empty value and removes false. Write x ? "${yes}" : "${no}" if the page reads the word.`,
-            });
-          }
-        }
+        const effect = enumEffect(attr, name, words[0], words[1]);
+        if (!effect) continue;
+        if ("edit" in effect) plan.edits.push(effect.edit);
+        else plan.held.push({ start: attr.getStart(), status: "fix", message: effect.held });
       }
       return plan;
     });

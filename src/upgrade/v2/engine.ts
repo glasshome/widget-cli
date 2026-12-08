@@ -97,17 +97,19 @@ function inlineIcon(source: string | null): string | undefined {
   return source === null ? undefined : /\bicon:\s*["'`]([^"'`]+)["'`]/.exec(source)?.[1];
 }
 
-function lineMap(oldText: string, newText: string): (line: number) => number {
-  const a = oldText.split("\n");
-  const b = newText.split("\n");
+/** How many of the first and last lines two versions share. */
+function commonEnds(a: readonly string[], b: readonly string[]): { head: number; tail: number } {
   let head = 0;
   while (head < a.length && head < b.length && a[head] === b[head]) head += 1;
   let tail = 0;
   while (tail < a.length - head && tail < b.length - head && a.at(-1 - tail) === b.at(-1 - tail)) {
     tail += 1;
   }
-  const midA = a.slice(head, a.length - tail);
-  const midB = b.slice(head, b.length - tail);
+  return { head, tail };
+}
+
+/** The longest-common-subsequence table of two line lists, `width` entries per row. */
+function lcsTable(midA: readonly string[], midB: readonly string[]): Uint32Array {
   const width = midB.length + 1;
   const table = new Uint32Array((midA.length + 1) * width);
   for (let i = midA.length - 1; i >= 0; i -= 1) {
@@ -118,6 +120,16 @@ function lineMap(oldText: string, newText: string): (line: number) => number {
           : Math.max(table[(i + 1) * width + j] ?? 0, table[i * width + j + 1] ?? 0);
     }
   }
+  return table;
+}
+
+/** Which old line index each surviving line of the new text is, by index. */
+function matchedLines(a: readonly string[], b: readonly string[]): Map<number, number> {
+  const { head, tail } = commonEnds(a, b);
+  const midA = a.slice(head, a.length - tail);
+  const midB = b.slice(head, b.length - tail);
+  const width = midB.length + 1;
+  const table = lcsTable(midA, midB);
   const match = new Map<number, number>();
   for (let i = 0; i < head; i += 1) match.set(i, i);
   for (let k = 0; k < tail; k += 1) match.set(a.length - 1 - k, b.length - 1 - k);
@@ -129,6 +141,13 @@ function lineMap(oldText: string, newText: string): (line: number) => number {
     } else if ((table[(i + 1) * width + j] ?? 0) >= (table[i * width + j + 1] ?? 0)) i += 1;
     else j += 1;
   }
+  return match;
+}
+
+function lineMap(oldText: string, newText: string): (line: number) => number {
+  const a = oldText.split("\n");
+  const b = newText.split("\n");
+  const match = matchedLines(a, b);
   const nextMatch = (index: number): number => {
     for (let next = index + 1; next < a.length; next += 1) {
       const hit = match.get(next);
@@ -168,30 +187,39 @@ export interface RuleStep {
   impl: RuleImpl;
 }
 
-export async function applyRules(
-  root: string,
-  steps: readonly RuleStep[],
-  options: RulesOptions = {},
-): Promise<RulesRun> {
-  const project = openProject(root);
-  const files = sourceFiles(project, root);
-  const rel = (path: string) => relative(root, path).split(sep).join("/");
-  const original = new Map(files.map((file) => [file.getFilePath(), file.getFullText()]));
-  const outside = new Map<string, string | null>();
-  const widgets = discoverWidgets(root);
-  const tracked: Tracked[] = [];
+/** Moves every tracked hit of `file` to where its line went when the text changed. */
+function settleHits(
+  tracked: readonly Tracked[],
+  file: string,
+  before: string,
+  after: string,
+  from: number,
+): void {
+  if (before === after) return;
+  const map = lineMap(before, after);
+  tracked.forEach((entry, index) => {
+    if (entry.hit.file !== file) return;
+    const live = liveLine(entry.hit);
+    if (live !== undefined) entry.line = live;
+    else if (anchorOf(entry.hit) || index < from) entry.line = map(entry.line);
+  });
+}
 
-  const settle = (file: string, before: string, after: string, from: number) => {
-    if (before === after) return;
-    const map = lineMap(before, after);
-    tracked.forEach((entry, index) => {
-      if (entry.hit.file !== file) return;
-      const live = liveLine(entry.hit);
-      if (live !== undefined) entry.line = live;
-      else if (anchorOf(entry.hit) || index < from) entry.line = map(entry.line);
-    });
-  };
+interface RunState {
+  root: string;
+  project: Project;
+  outside: Map<string, string | null>;
+  tracked: Tracked[];
+}
 
+const relPath = (root: string, path: string) => relative(root, path).split(sep).join("/");
+
+function makeContext(
+  state: RunState,
+  widgets: readonly string[],
+  pins: Readonly<Record<string, string>>,
+): RuleContext {
+  const { root, project, outside, tracked } = state;
   const ctx: RuleContext = {
     root,
     widgets,
@@ -199,7 +227,7 @@ export async function applyRules(
       manifestIcon(root, widget) ?? inlineIcon(ctx.read(`src/${widget}/index.tsx`)),
     manifestName: (widget) =>
       manifestName(root, widget) ?? inlineName(ctx.read(`src/${widget}/index.tsx`)),
-    pins: options.pins ?? SCAFFOLD_PINS,
+    pins,
     read(path) {
       if (outside.has(path)) return outside.get(path) ?? null;
       const loaded = project.getSourceFile(join(root, path));
@@ -217,46 +245,76 @@ export async function applyRules(
         outside.set(path, null);
       } else if (text !== before) {
         loaded.replaceWithText(text);
-        settle(rel(loaded.getFilePath()), before, text, tracked.length);
+        settleHits(tracked, relPath(root, loaded.getFilePath()), before, text, tracked.length);
       }
     },
   };
+  return ctx;
+}
 
-  const ids = options.only;
-  for (const { id, impl } of steps) {
-    if (ids && !ids.includes(id)) continue;
-    for (const file of files) {
-      if (file.wasForgotten()) continue;
-      const before = file.getFullText();
-      const from = tracked.length;
-      const found = impl.source?.(file, ctx) ?? [];
-      tracked.push(...found.map((hit) => ({ hit, line: hit.line })));
-      if (!file.wasForgotten()) settle(rel(file.getFilePath()), before, file.getFullText(), from);
-    }
-    const found = impl.project?.(root, ctx) ?? [];
+function runStep(state: RunState, ctx: RuleContext, files: readonly SourceFile[], impl: RuleImpl) {
+  const { root, tracked } = state;
+  for (const file of files) {
+    if (file.wasForgotten()) continue;
+    const before = file.getFullText();
+    const from = tracked.length;
+    const found = impl.source?.(file, ctx) ?? [];
     tracked.push(...found.map((hit) => ({ hit, line: hit.line })));
+    if (!file.wasForgotten()) {
+      settleHits(tracked, relPath(root, file.getFilePath()), before, file.getFullText(), from);
+    }
   }
+  const found = impl.project?.(root, ctx) ?? [];
+  tracked.push(...found.map((hit) => ({ hit, line: hit.line })));
+}
 
+function changedFiles(
+  state: RunState,
+  files: readonly SourceFile[],
+  original: ReadonlyMap<string, string>,
+): Record<string, string | null> {
   const written: Record<string, string | null> = {};
-  for (const [path, text] of outside) {
-    if (text !== diskText(root, path)) written[path] = text;
+  for (const [path, text] of state.outside) {
+    if (text !== diskText(state.root, path)) written[path] = text;
   }
   for (const file of files) {
     if (file.wasForgotten()) continue;
     if (file.getFullText() !== original.get(file.getFilePath())) {
-      written[rel(file.getFilePath())] = file.getFullText();
+      written[relPath(state.root, file.getFilePath())] = file.getFullText();
     }
   }
-  if (!options.dry) {
-    for (const [path, text] of Object.entries(written)) {
-      const abs = join(root, path);
-      if (text === null) rmSync(abs, { force: true });
-      else {
-        mkdirSync(dirname(abs), { recursive: true });
-        writeFileSync(abs, text);
-      }
+  return written;
+}
+
+function persist(root: string, written: Readonly<Record<string, string | null>>): void {
+  for (const [path, text] of Object.entries(written)) {
+    const abs = join(root, path);
+    if (text === null) rmSync(abs, { force: true });
+    else {
+      mkdirSync(dirname(abs), { recursive: true });
+      writeFileSync(abs, text);
     }
   }
+}
+
+export async function applyRules(
+  root: string,
+  steps: readonly RuleStep[],
+  options: RulesOptions = {},
+): Promise<RulesRun> {
+  const project = openProject(root);
+  const files = sourceFiles(project, root);
+  const original = new Map(files.map((file) => [file.getFilePath(), file.getFullText()]));
+  const widgets = discoverWidgets(root);
+  const state: RunState = { root, project, outside: new Map(), tracked: [] };
+  const ctx = makeContext(state, widgets, options.pins ?? SCAFFOLD_PINS);
+
+  for (const { id, impl } of steps) {
+    if (!options.only || options.only.includes(id)) runStep(state, ctx, files, impl);
+  }
+
+  const written = changedFiles(state, files, original);
+  if (!options.dry) persist(root, written);
 
   const changed = Object.keys(written).length;
   return {
@@ -265,10 +323,7 @@ export async function applyRules(
     scanned: files.length,
     widgets: widgets.length,
     written,
-    hits: tracked.map(({ hit, line }) => ({
-      ...hit,
-      line: liveLine(hit) ?? line,
-    })),
+    hits: state.tracked.map(({ hit, line }) => ({ ...hit, line: liveLine(hit) ?? line })),
   };
 }
 

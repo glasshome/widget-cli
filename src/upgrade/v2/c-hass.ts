@@ -1,5 +1,12 @@
 import { isKind, KIND_ALIASES } from "@glasshome/widget-contract";
-import { Node, SyntaxKind } from "ts-morph";
+import {
+  type ElementAccessExpression,
+  Node,
+  type ObjectLiteralExpression,
+  type SourceFile,
+  type StringLiteral,
+  SyntaxKind,
+} from "ts-morph";
 import { isTestFile } from "./ast";
 import type { RuleImpl } from "./engine";
 import { DATA_MODULES, HASS_DOOR, importedCalls, SDK } from "./sdk-kit";
@@ -19,19 +26,25 @@ export const hassRaw = callRule({
   held: true,
 });
 
+/** The string argument of `field.entity("x")` or `field.entities("x")` when `id` is that `field`. */
+function fieldKindWord(id: Node): StringLiteral | undefined {
+  const access = id.getParent();
+  const call = access?.getParent();
+  if (!access || !Node.isPropertyAccessExpression(access) || access.getExpression() !== id)
+    return undefined;
+  if (!["entity", "entities"].includes(access.getName())) return undefined;
+  if (!call || !Node.isCallExpression(call) || call.getExpression() !== access) return undefined;
+  const [word] = call.getArguments();
+  return word && Node.isStringLiteral(word) ? word : undefined;
+}
+
 export const hassField: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-hass-field", (_file, imports) => {
       const plan: Plan = { edits: [], held: [] };
       for (const id of importedReads(file, [SDK], "field")) {
-        const access = id.getParent();
-        const call = access?.getParent();
-        if (!access || !Node.isPropertyAccessExpression(access) || access.getExpression() !== id)
-          continue;
-        if (!["entity", "entities"].includes(access.getName())) continue;
-        if (!call || !Node.isCallExpression(call) || call.getExpression() !== access) continue;
-        const [word] = call.getArguments();
-        if (!word || !Node.isStringLiteral(word)) continue;
+        const word = fieldKindWord(id);
+        if (!word) continue;
         const text = word.getLiteralText();
         const alias = KIND_ALIASES[text];
         if (alias !== undefined) {
@@ -64,6 +77,29 @@ function entityFields(file: Node): Set<string> {
   return names;
 }
 
+/** The `props.config.<field>[0]` a `useEntity` target reads, with its owner text, for an entity-setting field. */
+function firstOfField(
+  target: Node,
+  fields: ReadonlySet<string>,
+): { body: Node; owner: string } | undefined {
+  if (!Node.isArrowFunction(target)) return undefined;
+  const body = unwrapParens(target.getBody());
+  if (!body) return undefined;
+  const first =
+    Node.isBinaryExpression(body) &&
+    body.getOperatorToken().getKind() === SyntaxKind.QuestionQuestionToken &&
+    literalText(body.getRight()) === ""
+      ? unwrapParens(body.getLeft())
+      : body;
+  if (!first || !Node.isElementAccessExpression(first)) return undefined;
+  const index = first.getArgumentExpression();
+  const owner = first.getExpression();
+  const field = /^props\.config\.(\w+)$/.exec(owner.getText())?.[1];
+  if (!index || !Node.isNumericLiteral(index) || index.getLiteralValue() !== 0) return undefined;
+  if (field === undefined || !fields.has(field)) return undefined;
+  return { body: target.getBody(), owner: owner.getText() };
+}
+
 export const entityOne: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-entity-one", () => {
@@ -71,25 +107,12 @@ export const entityOne: RuleImpl = {
       const fields = entityFields(file);
       for (const call of importedCalls(file, [SDK], "useEntity")) {
         const [target] = call.getArguments();
-        if (!target || !Node.isArrowFunction(target)) continue;
-        const body = unwrapParens(target.getBody());
-        if (!body) continue;
-        const first =
-          Node.isBinaryExpression(body) &&
-          body.getOperatorToken().getKind() === SyntaxKind.QuestionQuestionToken &&
-          literalText(body.getRight()) === ""
-            ? unwrapParens(body.getLeft())
-            : body;
-        if (!first || !Node.isElementAccessExpression(first)) continue;
-        const index = first.getArgumentExpression();
-        const owner = first.getExpression();
-        const field = /^props\.config\.(\w+)$/.exec(owner.getText())?.[1];
-        if (!index || !Node.isNumericLiteral(index) || index.getLiteralValue() !== 0) continue;
-        if (field === undefined || !fields.has(field)) continue;
+        const found = target ? firstOfField(target, fields) : undefined;
+        if (!found) continue;
         plan.edits.push({
-          start: target.getBody().getStart(),
-          end: target.getBody().getEnd(),
-          text: owner.getText(),
+          start: found.body.getStart(),
+          end: found.body.getEnd(),
+          text: found.owner,
           status: "done",
         });
       }
@@ -107,6 +130,24 @@ const FIELD_OF: Readonly<Record<string, string>> = {
 const TRANSLATE_HELD =
   "translateState reads mode, preset, fanMode and activity. Read this one through useHass().";
 
+function translateEdits(options: ObjectLiteralExpression, plan: Plan): void {
+  for (const prop of options.getProperties()) {
+    if (!Node.isPropertyAssignment(prop) || prop.getName() !== "attribute") continue;
+    const init = prop.getInitializer();
+    const word = init && Node.isStringLiteral(init) ? FIELD_OF[init.getLiteralText()] : undefined;
+    if (word === undefined) {
+      plan.held.push({ start: prop.getStart(), status: "fix", message: TRANSLATE_HELD });
+    } else {
+      plan.edits.push({
+        start: prop.getStart(),
+        end: prop.getEnd(),
+        text: `field: "${word}"`,
+        status: "done",
+      });
+    }
+  }
+}
+
 export const translateField: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-translate-field", () => {
@@ -115,23 +156,8 @@ export const translateField: RuleImpl = {
         const callee = call.getExpression();
         const name = Node.isPropertyAccessExpression(callee) ? callee.getName() : callee.getText();
         const options = call.getArguments()[1];
-        if (name !== "translateState" || !options || !Node.isObjectLiteralExpression(options))
-          continue;
-        for (const prop of options.getProperties()) {
-          if (!Node.isPropertyAssignment(prop) || prop.getName() !== "attribute") continue;
-          const init = prop.getInitializer();
-          const word =
-            init && Node.isStringLiteral(init) ? FIELD_OF[init.getLiteralText()] : undefined;
-          if (word === undefined) {
-            plan.held.push({ start: prop.getStart(), status: "fix", message: TRANSLATE_HELD });
-          } else {
-            plan.edits.push({
-              start: prop.getStart(),
-              end: prop.getEnd(),
-              text: `field: "${word}"`,
-              status: "done",
-            });
-          }
+        if (name === "translateState" && options && Node.isObjectLiteralExpression(options)) {
+          translateEdits(options, plan);
         }
       }
       return plan;
@@ -171,35 +197,43 @@ const SUN =
   "A Home Assistant id in source fails on other homes. Use a field.entity setting, or read home().daylight from useHome() for the sun.";
 const TARGET_HOOKS = ["useEntity", "useEntityCommand"] as const;
 
+function splitIdRead(access: ElementAccessExpression): Node | undefined {
+  const call = access.getExpression();
+  const arg = access.getArgumentExpression();
+  if (!Node.isCallExpression(call) || !arg || !Node.isNumericLiteral(arg)) return undefined;
+  const callee = call.getExpression();
+  const [sep] = call.getArguments();
+  if (!Node.isPropertyAccessExpression(callee) || callee.getName() !== "split") return undefined;
+  if (!sep || !Node.isStringLiteral(sep) || sep.getLiteralText() !== ".") return undefined;
+  return ID_SPLIT.test(callee.getExpression().getText()) ? access : undefined;
+}
+
+function literalTargets(file: SourceFile, plan: Plan): void {
+  for (const hook of TARGET_HOOKS) {
+    for (const call of importedCalls(file, [SDK], hook)) {
+      const [target] = call.getArguments();
+      const body = target && Node.isArrowFunction(target) ? unwrapParens(target.getBody()) : target;
+      if (!body || !Node.isStringLiteral(body) || !HA_ID.test(body.getLiteralText())) continue;
+      plan.held.push({
+        start: body.getStart(),
+        status: "fix",
+        message: body.getLiteralText() === "sun.sun" ? SUN : LITERAL,
+      });
+    }
+  }
+}
+
 export const opaqueIds: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-opaque-ids", () => {
       const plan: Plan = { edits: [], held: [] };
-      for (const access of file.getDescendantsOfKind(SyntaxKind.ElementAccessExpression)) {
-        const call = access.getExpression();
-        const arg = access.getArgumentExpression();
-        if (!Node.isCallExpression(call) || !arg || !Node.isNumericLiteral(arg)) continue;
-        const callee = call.getExpression();
-        const [sep] = call.getArguments();
-        if (!Node.isPropertyAccessExpression(callee) || callee.getName() !== "split") continue;
-        if (!sep || !Node.isStringLiteral(sep) || sep.getLiteralText() !== ".") continue;
-        if (ID_SPLIT.test(callee.getExpression().getText()) && !isTestFile(ctx, file)) {
-          plan.held.push({ start: access.getStart(), status: "fix", message: OPAQUE });
+      if (!isTestFile(ctx, file)) {
+        for (const access of file.getDescendantsOfKind(SyntaxKind.ElementAccessExpression)) {
+          const read = splitIdRead(access);
+          if (read) plan.held.push({ start: read.getStart(), status: "fix", message: OPAQUE });
         }
       }
-      for (const hook of TARGET_HOOKS) {
-        for (const call of importedCalls(file, [SDK], hook)) {
-          const [target] = call.getArguments();
-          const body =
-            target && Node.isArrowFunction(target) ? unwrapParens(target.getBody()) : target;
-          if (!body || !Node.isStringLiteral(body) || !HA_ID.test(body.getLiteralText())) continue;
-          plan.held.push({
-            start: body.getStart(),
-            status: "fix",
-            message: body.getLiteralText() === "sun.sun" ? SUN : LITERAL,
-          });
-        }
-      }
+      literalTargets(file, plan);
       return plan;
     });
   },
