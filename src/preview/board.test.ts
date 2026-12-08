@@ -1,0 +1,94 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { BOARD_CSP, boardEvent, boardFrames, boardHtml } from "./board";
+import { STAGE_CSP, startStageServer } from "./stage-server";
+
+const dist = mkdtempSync(join(tmpdir(), "board-"));
+mkdirSync(join(dist, "hello"));
+writeFileSync(join(dist, "hello", "index.js"), "export default 1");
+let server: ReturnType<typeof startStageServer>;
+
+beforeAll(() => {
+  server = startStageServer({
+    files: new Map([["index.html", new TextEncoder().encode("<html>")]]),
+    distDir: dist,
+    widgets: ["hello"],
+    manifestPath: () => join(dist, "none.json"),
+    board: [{ name: "hello", stageQuery: "src=%2Fdist%2Fhello%2Findex.js&ex=-1&theme=light" }],
+  });
+});
+
+afterAll(async () => {
+  await server.stop();
+  rmSync(dist, { recursive: true, force: true });
+});
+
+test("a frame per example and theme, and per size when sizes are given", () => {
+  expect(
+    boardFrames("porch", [{ label: "Evening", size: { w: 2, h: 2 } }], {
+      themes: ["light", "dark"],
+      sizes: [],
+      examples: [],
+    }),
+  ).toEqual([
+    { label: "Evening", theme: "light", ex: 0 },
+    { label: "Evening", theme: "dark", ex: 0 },
+  ]);
+  expect(
+    boardFrames(
+      "porch",
+      [
+        { label: "A", size: { w: 1, h: 1 } },
+        { label: "B", size: { w: 2, h: 2 } },
+      ],
+      { themes: ["dark"], sizes: [{ width: 150, height: 156 }], examples: [1] },
+    ),
+  ).toEqual([{ label: "B", theme: "dark", ex: 1, box: { width: 150, height: 156 } }]);
+});
+
+test("a rebuilt event names the widgets", () => {
+  expect(boardEvent(["porch"])).toBe('event: rebuilt\ndata: ["porch"]\n\n');
+});
+
+test("the page carries one hidden stage frame per widget and escapes what it prints", () => {
+  const html = boardHtml([{ name: "a<b", stageQuery: 'x="1"&ex=-1' }]);
+  expect(html).toContain('data-widget="a&lt;b"');
+  expect(html).toContain('data-stage-query="x=&quot;1&quot;&amp;ex=-1"');
+  expect(html).not.toContain("a<b");
+});
+
+test("the board page has its own policy and the stage page keeps the stage's", async () => {
+  const res = await fetch(`${server.origin}/board.html`);
+  expect(res.headers.get("content-security-policy")).toBe(BOARD_CSP);
+  const body = await res.text();
+  expect(body).toContain('<script src="/board.js"');
+  expect(body).toContain('data-widget="hello"');
+  expect((await fetch(`${server.origin}/index.html`)).headers.get("content-security-policy")).toBe(
+    STAGE_CSP,
+  );
+});
+
+test("the board script is built for the browser and imports nothing at run time", async () => {
+  const res = await fetch(`${server.origin}/board.js`);
+  expect(res.status).toBe(200);
+  expect(res.headers.get("content-security-policy")).toBe(BOARD_CSP);
+  const code = await res.text();
+  expect(code).toContain("EventSource");
+  expect(code).not.toMatch(/^import /m);
+});
+
+test("a rebuild reaches the open event stream and its findings are served", async () => {
+  const events = (await fetch(`${server.origin}/events`)).body?.getReader();
+  server.rebuilt(["hello"], ["error  src/hello/index.tsx  boom"]);
+  const decoder = new TextDecoder();
+  expect(decoder.decode((await events?.read())?.value)).toBe(": open\n\n");
+  expect(decoder.decode((await events?.read())?.value)).toBe('event: rebuilt\ndata: ["hello"]\n\n');
+  expect(await (await fetch(`${server.origin}/findings.json`)).json()).toEqual({
+    hello: ["error  src/hello/index.tsx  boom"],
+  });
+  server.rebuilt(["hello"]);
+  expect(await (await fetch(`${server.origin}/findings.json`)).json()).toEqual({ hello: [] });
+  await events?.cancel();
+});

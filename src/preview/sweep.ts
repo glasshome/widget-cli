@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Page } from "playwright";
+import type { Box, Theme } from "./board";
 import { slug } from "./capture";
 import type { ScalarConfig } from "./scalar-config";
 import {
@@ -13,13 +14,6 @@ import {
   withSharedBrowser,
 } from "./constraints";
 import { serveHarness, stageUrl } from "./serve";
-
-export type Theme = "light" | "dark";
-
-export interface Box {
-  width: number;
-  height: number;
-}
 
 export interface SweepOptions {
   projectDir: string;

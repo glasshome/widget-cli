@@ -32,9 +32,10 @@ type CliCode =
   | "unknown_flag"
   | "flag_value_refused"
   | "positional_refused"
-  | "flag_needs_png"
+  | "needs_png"
+  | "sweep_isolate"
   | "upgrade_failed"
-  | "playwright_missing"
+  | "preview_deps_missing"
   | "preview_failed";
 
 export interface CliRefusal {

@@ -1,7 +1,7 @@
 import { log } from "@clack/prompts";
 import color from "picocolors";
 import type { CliRefusal } from "../cli/codes";
-import type { Box, Theme } from "./sweep";
+import type { Box, Theme } from "./board";
 import { type ScalarConfig, parseScalarConfig } from "./scalar-config";
 import { DEFAULT_DASH } from "./stage";
 import { type CommandResult, printResult } from "../cli/report";
@@ -22,9 +22,9 @@ async function requirePlaywright(): Promise<CliRefusal | null> {
     return null;
   } catch {
     return {
-      code: "playwright_missing",
-      message: "Previews need Playwright and a Chromium build, which are not installed.",
-      next: "bun add -d playwright && bunx playwright install chromium",
+      code: "preview_deps_missing",
+      message: "--png draws in Chromium through Playwright, which is not installed.",
+      next: "Install them once: bun add -d playwright && bunx playwright install chromium",
     };
   }
 }
@@ -134,6 +134,45 @@ export function wantsSweep(flags: SweepFlags): boolean {
   return Object.values(flags).some((v) => v !== undefined && !(Array.isArray(v) && v.length === 0));
 }
 
+export type DevFlags = SweepFlags & { png?: boolean; isolate?: boolean };
+
+const BROWSER_FLAGS = ["click", "eval", "isolate"] as const;
+const SWEEP_ONLY_FLAGS = ["sizes", "at", "config", "service", "click", "eval", "sheet"] as const;
+
+export function devMode(
+  flags: DevFlags,
+): { ok: true; mode: "board" | "single" | "sweep" } | { ok: false; refusal: CliRefusal } {
+  if (!flags.png) {
+    const named = BROWSER_FLAGS.find((name) => {
+      const value = flags[name];
+      return value !== undefined && value !== false;
+    });
+    if (named) {
+      return {
+        ok: false,
+        refusal: {
+          code: "needs_png",
+          message: `--${named} drives a browser, so it runs with --png.`,
+          next: "Run the same command with --png",
+        },
+      };
+    }
+    return { ok: true, mode: "board" };
+  }
+  const sweeps = wantsSweep(Object.fromEntries(SWEEP_ONLY_FLAGS.map((n) => [n, flags[n]])));
+  if (sweeps && flags.isolate) {
+    return {
+      ok: false,
+      refusal: {
+        code: "sweep_isolate",
+        message: "--isolate gives each widget its own browser, which a sweep does not do.",
+        next: "Drop --isolate, or drop the sweep flags",
+      },
+    };
+  }
+  return { ok: true, mode: sweeps ? "sweep" : "single" };
+}
+
 const failed = (message: string): CommandResult => ({
   refusal: { code: "preview_failed", message },
   items: [],
@@ -143,7 +182,7 @@ function fail(message: string): never {
   throw new Error(message);
 }
 
-function parseSizes(value: string | boolean | undefined, grid: Box[]): Box[] {
+export function parseSizes(value: string | boolean | undefined, grid: Box[]): Box[] {
   if (value === undefined) return [];
   if (value === "grid") return grid;
   return String(value)
@@ -158,7 +197,7 @@ function parseSizes(value: string | boolean | undefined, grid: Box[]): Box[] {
     });
 }
 
-function parseThemes(value: string | undefined): Theme[] {
+export function parseThemes(value: string | undefined): Theme[] {
   if (!value) return ["light", "dark"];
   const themes = value.split(",");
   for (const t of themes)

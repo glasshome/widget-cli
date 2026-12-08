@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { runBuild } from "../build/run-build";
+import { type BuiltWidget, runBuild } from "../build/run-build";
 import { distPaths } from "../utils/manifest";
 import { existsSync } from "node:fs";
 import { formatItem, formatRefusal } from "../cli/report";
@@ -9,10 +9,13 @@ import { assertWidgetSdk, fetchStage, readStage, stageCacheRoot } from "./stage"
 export interface HarnessServer {
   base: string;
   origin: string;
+  /** The board page, which draws every widget and redraws it after `rebuilt`. */
+  board: string;
   distDir: string;
   widgets: string[];
   sdkVersion: string;
   withCss: ReadonlySet<string>;
+  rebuilt: (names: string[], findings?: string[]) => void;
   close: () => Promise<void>;
 }
 
@@ -61,28 +64,53 @@ export async function serveHarness(
   progress: (message: string) => void,
   note: (line: string) => void,
 ): Promise<HarnessServer> {
-  const cacheRoot = stageCacheRoot(dashUrl);
-  const distDir = resolve(projectDir, "dist");
-
   progress(only.length ? `Building ${only.join(", ")}...` : "Building widgets...");
   const built = await runBuild(projectDir, only.length ? { only } : {});
   if (built.refusal) throw new Error(formatRefusal(built.refusal));
   const errors = built.items.filter((item) => item.status === "error");
   if (errors.length) throw new Error(errors.map(formatItem).join("\n"));
 
-  const widgets = built.widgets.map((w) => w.name).sort();
+  return serveBuilt(projectDir, built.widgets, dashUrl, progress, note);
+}
+
+/** Serves widgets that are already built: fetches the stage and starts the stage server. */
+export async function serveBuilt(
+  projectDir: string,
+  builtWidgets: BuiltWidget[],
+  dashUrl: string,
+  progress: (message: string) => void,
+  note: (line: string) => void,
+): Promise<HarnessServer> {
+  const cacheRoot = stageCacheRoot(dashUrl);
+  const distDir = resolve(projectDir, "dist");
+  const widgets = builtWidgets.map((w) => w.name).sort();
   const manifestPath = (name: string) => distPaths(projectDir, name).manifest;
   const withCss = new Set(widgets.filter((name) => existsSync(distPaths(projectDir, name).css)));
 
   progress(`Fetching the stage from ${dashUrl}...`);
   const stage = await fetchStage(dashUrl, cacheRoot, "*", note);
-  for (const widget of built.widgets)
+  for (const widget of builtWidgets)
     assertWidgetSdk(stage, widget.name, widget.manifest.sdkVersion);
 
-  const server = startStageServer({ files: readStage(stage), distDir, widgets, manifestPath });
+  const base = "http://127.0.0.1/index.html";
+  const board = widgets.map((name) => ({
+    name,
+    stageQuery: new URL(
+      stageUrl({ base, withCss }, { widget: name, ex: -1, theme: "light" }),
+    ).search.slice(1),
+  }));
+  const server = startStageServer({
+    files: readStage(stage),
+    distDir,
+    widgets,
+    manifestPath,
+    board,
+  });
   return {
     base: `${server.origin}/index.html`,
     origin: server.origin,
+    board: `${server.origin}/board.html`,
+    rebuilt: server.rebuilt,
     distDir,
     widgets,
     sdkVersion: stage.sdkVersion,

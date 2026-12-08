@@ -8,7 +8,7 @@ import { type BuiltWidget, runBuild } from "../build/run-build";
 import { createIntrospectSession } from "../build/vite";
 import type { IntrospectSession } from "../build/vite/introspect-session";
 import type { CliRefusal } from "../cli/codes";
-import { type CommandResult, printResult } from "../cli/report";
+import { type CommandResult, formatItem, formatRefusal, printResult } from "../cli/report";
 import { trpcMutate, trpcQuery } from "../utils/api";
 import {
   clearHostToken,
@@ -21,7 +21,18 @@ import {
   storeHostToken,
 } from "../utils/auth";
 import { builtLocaleFiles } from "../utils/catalogs";
-import { runPreview, runSweepPreview, type SweepFlags, wantsSweep } from "../preview/run";
+import {
+  type DevFlags,
+  devMode,
+  parseSizes,
+  parseThemes,
+  runPreview,
+  runSweepPreview,
+  type SweepFlags,
+  wantsSweep,
+} from "../preview/run";
+import { DEFAULT_DASH } from "../preview/stage";
+import { type HarnessServer, serveBuilt } from "../preview/serve";
 import { lintSource } from "../utils/lint-source";
 import { discoverWidgets, distPaths } from "../utils/manifest";
 import { projectSdkRefusal } from "../utils/widget-build";
@@ -274,11 +285,29 @@ interface Session {
   api?: string;
   token?: string;
   introspect: IntrospectSession;
+  board?: HarnessServer;
+}
+
+function findingLines(result: CommandResult): string[] {
+  if (result.refusal) return [formatRefusal(result.refusal)];
+  return result.items.filter((item) => item.status === "error").map(formatItem);
 }
 
 async function buildAndPush(session: Session, only?: string[]): Promise<CommandResult> {
   const result = await runBuild(session.cwd, { only, session: session.introspect });
   printResult({ refusal: result.refusal, items: result.items });
+  const names = only ?? discoverWidgets(session.cwd);
+  try {
+    return await pushRebuilt(session, result);
+  } finally {
+    session.board?.rebuilt(names, findingLines(result));
+  }
+}
+
+async function pushRebuilt(
+  session: Session,
+  result: Awaited<ReturnType<typeof runBuild>>,
+): Promise<CommandResult> {
   if (result.refusal) return result;
   for (const widget of result.widgets) {
     if (!session.api || !session.token) {
@@ -350,6 +379,74 @@ function watchSources(
   });
 }
 
+export interface BrowserDeps {
+  tty: boolean;
+  ci: string | undefined;
+  open: (url: string) => Promise<unknown>;
+}
+
+const browserDeps = (): BrowserDeps => ({
+  tty: process.stdout.isTTY === true,
+  ci: process.env.CI,
+  open: (url) => import("open").then((m) => m.default(url)),
+});
+
+/** Opens the board in the person's own browser; a script, CI or a failed opener leaves the printed URL. */
+export async function openBoard(url: string, deps: BrowserDeps = browserDeps()): Promise<boolean> {
+  if (!deps.tty || deps.ci) return false;
+  try {
+    await deps.open(url);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function boardQuery(flags: SweepFlags): string {
+  const query = new URLSearchParams();
+  if (flags.theme) query.set("theme", parseThemes(flags.theme).join(","));
+  if (flags.sizes !== undefined) {
+    const sizes = parseSizes(flags.sizes, []);
+    if (flags.sizes === "grid" || flags.sizes === true) {
+      throw new Error("--sizes grid is the --png sweep's grid; give WIDTHxHEIGHT pairs here");
+    }
+    query.set("sizes", sizes.map((b) => `${b.width}x${b.height}`).join(","));
+  }
+  if (flags.example) query.set("example", flags.example);
+  const text = query.toString();
+  return text ? `?${text}` : "";
+}
+
+async function startBoard(
+  session: Session,
+  widgets: BuiltWidget[],
+  options: DevOptions,
+): Promise<void> {
+  let query: string;
+  try {
+    query = boardQuery(options.sweep ?? {});
+  } catch (err) {
+    log.warn(err instanceof Error ? err.message : String(err));
+    query = "";
+  }
+  try {
+    session.board = await serveBuilt(
+      session.cwd,
+      widgets,
+      options.dash ?? DEFAULT_DASH,
+      () => {},
+      (line) => log.info(line),
+    );
+  } catch (err) {
+    log.warn(`The board could not start: ${err instanceof Error ? err.message : String(err)}`);
+    return;
+  }
+  const url = `${session.board.board}${query}`;
+  log.info(`Board  ${url}`);
+  log.info("Saving rebuilds and redraws the board. Ctrl+C stops.");
+  await openBoard(url);
+}
+
 async function renderPngs(cwd: string, options: DevOptions): Promise<CommandResult> {
   const sweep = options.sweep ?? {};
   const only = options.only ?? [];
@@ -371,20 +468,13 @@ export async function runDev(
   const refusal = projectSdkRefusal(cwd);
   if (refusal) return { refusal, items: [] };
 
-  if (options.png) return renderPngs(cwd, options);
-  if (options.isolate || wantsSweep(options.sweep ?? {})) {
-    return {
-      refusal: {
-        code: "flag_needs_png",
-        message:
-          "--sizes, --theme, --example, --at, --config, --service, --click, --eval, --sheet and --isolate render images.",
-        next: "Add --png",
-      },
-      items: [],
-    };
-  }
+  const flags: DevFlags = { ...options.sweep, png: options.png, isolate: options.isolate };
+  const mode = devMode(flags);
+  if (!mode.ok) return { refusal: mode.refusal, items: [] };
+  if (mode.mode !== "board") return renderPngs(cwd, options);
 
   const introspect = createIntrospectSession();
+  const session: Session = { cwd, introspect };
   try {
     const result = await runBuild(cwd, { only: options.only, session: introspect });
     const built = {
@@ -402,7 +492,6 @@ export async function runDev(
       return { refusal, items: built.items };
     }
 
-    const session: Session = { cwd, introspect };
     if (options.dash) {
       const api = options.dash.replace(/\/$/, "");
       const token = await obtainToken(api, options, spinner());
@@ -426,6 +515,7 @@ export async function runDev(
 
     printResult({ items: built.items });
     announce(cwd, session.api !== undefined);
+    await startBoard(session, built.widgets, options);
     let stop: (() => Promise<void>) | undefined;
     const running = watchSources(session, deps.clock, (fn) => (stop = fn));
     const slugs = built.widgets.map((widget) => widget.name);
@@ -438,6 +528,7 @@ export async function runDev(
     await running;
     return { items: [] };
   } finally {
+    await session.board?.close();
     await introspect.dispose();
   }
 }

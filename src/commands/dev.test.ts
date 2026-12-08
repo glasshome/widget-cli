@@ -7,7 +7,7 @@ import { runCopy } from "../../test-fixtures/run-copy";
 import { UPGRADE_LINE } from "../cli/names";
 import { exitCode } from "../cli/report";
 import { storeHostToken } from "../utils/auth";
-import { createRebuildQueue, devVersion, runDev, uploadWidget } from "./dev";
+import { createRebuildQueue, devVersion, openBoard, runDev, uploadWidget } from "./dev";
 
 interface Registered {
   version: string;
@@ -265,4 +265,17 @@ describe("uploadWidget", () => {
       "/trpc/widget.register",
     ]);
   });
+});
+
+test("the board opens in a browser only from a terminal outside CI, and a failed opener is no error", async () => {
+  const opened: string[] = [];
+  const open = async (url: string) => void opened.push(url);
+  expect(await openBoard("http://b", { tty: true, ci: undefined, open })).toBe(true);
+  expect(await openBoard("http://b", { tty: false, ci: undefined, open })).toBe(false);
+  expect(await openBoard("http://b", { tty: true, ci: "1", open })).toBe(false);
+  expect(opened).toEqual(["http://b"]);
+  const broken = async () => {
+    throw new Error("no opener");
+  };
+  expect(await openBoard("http://b", { tty: true, ci: undefined, open: broken })).toBe(false);
 });
