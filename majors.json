@@ -33,19 +33,9 @@
       "what": "^2 preview before dash 1.6 stable"
     },
     {
-      "id": "D-75",
-      "targets": ["widget-cli@1.0.0"],
-      "what": "7 commands"
-    },
-    {
       "id": "D-76",
       "targets": ["widget-cli@1.0.0"],
       "what": "One build path"
-    },
-    {
-      "id": "D-78",
-      "targets": ["widget-cli@1.0.0"],
-      "what": "No silent picks, no blind prompts"
     },
     {
       "id": "D-79",
@@ -56,11 +46,6 @@
       "id": "D-80",
       "targets": ["widget-cli@1.0.0"],
       "what": "Version and floor at publish"
-    },
-    {
-      "id": "D-82",
-      "targets": ["widget-cli@1.0.0"],
-      "what": "Scaffold owns less"
     },
     {
       "id": "D-85",
