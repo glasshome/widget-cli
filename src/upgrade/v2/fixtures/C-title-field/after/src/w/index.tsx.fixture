@@ -6,4 +6,10 @@ function Porch(props) {
   return <h2>{props.config.title}</h2>;
 }
 
-export default defineWidget({ settings, component: Porch });
+export default defineWidget({
+  manifest: {
+    examples: [{ size: { w: 2, h: 2 }, config: { entities: [] } }],
+  },
+  settings,
+  component: Porch,
+});

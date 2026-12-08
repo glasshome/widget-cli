@@ -1,0 +1,15 @@
+import { defineWidget } from "@glasshome/widget-sdk";
+import { manifest } from "./manifest";
+
+const VERSION = 2;
+
+function Dyn() {
+  return <div />;
+}
+
+export default defineWidget({ manifest, component: Dyn });
+
+export const other = defineWidget({
+  manifest: { name: "dyn", configVersion: VERSION },
+  component: Dyn,
+});

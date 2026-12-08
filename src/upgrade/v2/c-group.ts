@@ -13,7 +13,7 @@ import type { RuleImpl } from "./engine";
 import { firstEntity } from "./head-kit";
 import { attrNamed, attrRange, openingOf, tagText } from "./jsx-tools";
 import { importedCalls, localsOf, SDK } from "./sdk-kit";
-import { lineRange, removeProperty } from "./sdk-syntax";
+import { lineRange, manifestObjects, removeProperty } from "./sdk-syntax";
 import { type Edit, rewriteFile } from "./solid-edit";
 import { ruleWhy } from "./solid-kit";
 import { attrExpression, reindent, unwrapParens, widgetTags } from "./widget-kit";
@@ -355,6 +355,9 @@ export const groupRows: RuleImpl = {
   },
 };
 
+const EXAMPLE_TITLE =
+  "The example's title went with the title field. It changes the catalog preview only if the title was shown there.";
+
 export const titleField: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-title-field", () => {
@@ -362,6 +365,7 @@ export const titleField: RuleImpl = {
       const message = ruleWhy("C-title-field");
       const fields = localsOf(file, [SDK], "field");
       let ownTitle = false;
+      let removed = false;
       for (const prop of file.getDescendantsOfKind(SyntaxKind.PropertyAssignment)) {
         if (prop.getName() !== "title") continue;
         const init = prop.getInitializer();
@@ -373,6 +377,7 @@ export const titleField: RuleImpl = {
         ) {
           if (Node.isObjectLiteralExpression(object)) {
             plan.edits.push({ ...removeProperty(object, prop), text: "", status: "done" });
+            removed = true;
           }
         } else if (
           init &&
@@ -380,6 +385,29 @@ export const titleField: RuleImpl = {
           fields.some((f) => init.getExpression().getText().startsWith(`${f}.`))
         ) {
           ownTitle = true;
+        }
+      }
+      if (removed && !ownTitle) {
+        for (const manifest of manifestObjects(file)) {
+          const examples = manifest.getProperty("examples");
+          const list = Node.isPropertyAssignment(examples) ? examples.getInitializer() : undefined;
+          if (!list || !Node.isArrayLiteralExpression(list)) continue;
+          for (const example of list.getElements()) {
+            if (!Node.isObjectLiteralExpression(example)) continue;
+            const config = example.getProperty("config");
+            const object = Node.isPropertyAssignment(config) ? config.getInitializer() : undefined;
+            const title =
+              object && Node.isObjectLiteralExpression(object)
+                ? object.getProperty("title")
+                : undefined;
+            if (!object || !title || !Node.isObjectLiteralExpression(object)) continue;
+            plan.edits.push({
+              ...removeProperty(object, title),
+              text: "",
+              status: "check",
+              message: EXAMPLE_TITLE,
+            });
+          }
         }
       }
       if (!ownTitle) {

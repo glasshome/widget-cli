@@ -120,7 +120,8 @@ export const viewFields: RuleImpl = {
           start: read.read.getStart(),
           end: read.read.getEnd(),
           text: `${bound}.raw(${read.receiver.getText()})?.attributes${keyAccess(read.key)}`,
-          status: "done",
+          status: "check",
+          message: TO_FIELD,
         });
       }
       plan.edits.push(...hoister.edits());
@@ -155,6 +156,7 @@ export const registryFields: RuleImpl = {
   },
 };
 
+const TO_FIELD = "Move to the typed field for this kind.";
 const LIFTED_RAW =
   "A computed key can name friendly_name, unit_of_measurement, device_class or icon, which are fields of the view and not in the raw attributes.";
 
@@ -197,9 +199,8 @@ export const attributeReadRule: RuleImpl = {
             call,
             `${bound}.raw(${entity.getText()})?.attributes${literal === undefined ? `[${key.getText()}]` : keyAccess(literal)}${tail}`,
           ),
-          ...(lifted && literal === undefined
-            ? { status: "check" as const, message: LIFTED_RAW }
-            : { status: "done" as const }),
+          status: "check" as const,
+          message: lifted && literal === undefined ? LIFTED_RAW : TO_FIELD,
         });
       }
       plan.edits.push(...hoister.edits());

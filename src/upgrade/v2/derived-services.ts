@@ -26,6 +26,32 @@ function mapServices(grant: Grant): { next: string[]; unmapped: string[] } {
   return { next, unmapped };
 }
 
+const WIDER = (word: string, entries: readonly string[]) =>
+  `${entries.join(", ")} covers one direction of ${word}, and the command word covers both, which would widen this grant's consent. Add the opposite service to map it, or write ${word} by hand if the wider consent is meant.`;
+
+function widened(grant: Grant): { word: string; entries: string[] }[] {
+  const seen = new Map<string, { dirs: Set<string>; entries: string[] }>();
+  for (const entry of grant.services ?? []) {
+    const key = `${grant.domain}.${entry}`;
+    for (const row of Object.hasOwn(SERVICE_COMMANDS, key) ? (SERVICE_COMMANDS[key] ?? []) : []) {
+      const word = row.command as string;
+      const held = seen.get(word) ?? { dirs: new Set<string>(), entries: [] };
+      seen.set(word, held);
+      if (!held.entries.includes(entry)) held.entries.push(entry);
+      if (row.toggle || (row.value !== true && row.value !== false)) {
+        held.dirs.add("on");
+        held.dirs.add("off");
+      } else held.dirs.add(row.value ? "on" : "off");
+    }
+  }
+  return [...seen]
+    .filter(
+      ([word, held]) =>
+        COMMANDS[word as keyof typeof COMMANDS]?.value === "boolean" && held.dirs.size < 2,
+    )
+    .map(([word, held]) => ({ word, entries: held.entries }));
+}
+
 export const grantServices: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-grant-services", () => {
@@ -39,7 +65,11 @@ export const grantServices: RuleImpl = {
         const list = Node.isPropertyAssignment(prop) ? prop.getInitializer() : undefined;
         if (!list || !Node.isArrayLiteralExpression(list)) return;
         const { next, unmapped } = mapServices(grant);
-        if (JSON.stringify(next) !== JSON.stringify(grant.services)) {
+        const wider = widened(grant);
+        for (const { word, entries } of wider) {
+          plan.held.push({ start: list.getStart(), status: "fix", message: WIDER(word, entries) });
+        }
+        if (!wider.length && JSON.stringify(next) !== JSON.stringify(grant.services)) {
           plan.edits.push({
             start: list.getStart(),
             end: list.getEnd(),
