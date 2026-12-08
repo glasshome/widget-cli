@@ -3,5 +3,7 @@
   "line": "Lights",
   "on": "On",
   "off": "Off",
-  "porch.pinned": "Pinned"
+  "porch.pinned": "Pinned",
+  "porch.loose": "Loose",
+  "door": "Door"
 }

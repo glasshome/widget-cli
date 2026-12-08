@@ -1,0 +1,3 @@
+import { t } from "./catalog";
+
+export const title = t("porch.title");

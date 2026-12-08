@@ -2,5 +2,8 @@
   { "status": "fix", "file": "src/porch/index.tsx", "line": 3 },
   { "status": "fix", "file": "src/porch/index.tsx", "line": 12 },
   { "status": "fix", "file": "src/porch/index.tsx", "line": 13 },
-  { "status": "fix", "file": "src/porch/index.tsx", "line": 15 }
+  { "status": "fix", "file": "src/porch/index.tsx", "line": 15 },
+  { "status": "check", "file": "src/porch/words.ts", "line": 1 },
+  { "status": "fix", "file": "src/porch/words.ts", "line": 2 },
+  { "status": "check", "file": "src/porch/words.ts", "line": 3 }
 ]

@@ -1,4 +1,5 @@
 import { type CallExpression, Node, Project, type SourceFile, SyntaxKind } from "ts-morph";
+import cli from "../../../package.json";
 import { renderScaffold } from "../../scaffold/render";
 import type { RuleId } from "../rules";
 import type { RuleContext, RuleHit, RuleImpl } from "./engine";
@@ -120,19 +121,45 @@ function configPaths(stem: string, ctx: RuleContext): string[] {
   );
 }
 
+const DEPENDENCY_SECTIONS = ["dependencies", "devDependencies", "peerDependencies"];
+
+function declarePlugin(ctx: RuleContext): void {
+  const text = ctx.read("package.json");
+  if (text === null) return;
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return;
+  }
+  if (!isRecord(data)) return;
+  const has = DEPENDENCY_SECTIONS.some((section) => {
+    const entries = data[section];
+    return isRecord(entries) && SOLID_2_PLUGIN in entries;
+  });
+  if (has) return;
+  const dev = isRecord(data.devDependencies) ? data.devDependencies : {};
+  data.devDependencies = { ...dev, [SOLID_2_PLUGIN]: cli.dependencies[SOLID_2_PLUGIN] };
+  const indent = /^[ \t]+(?=")/m.exec(text)?.[0];
+  const next = `${JSON.stringify(data, null, indent)}${text.endsWith("\n") ? "\n" : ""}`;
+  ctx.write("package.json", next);
+}
+
 function editConfig(
   rule: RuleId,
   ctx: RuleContext,
   stem: string,
   change: (file: SourceFile, path: string) => RuleHit["status"] | null,
 ): RuleHit[] {
-  return configPaths(stem, ctx).flatMap((path) => {
+  const hits = configPaths(stem, ctx).flatMap((path) => {
     const file = configFile(path, ctx.read(path) ?? "");
     const status = change(file, path);
     if (!status) return [];
     ctx.write(path, file.getFullText());
     return [plainHit(rule, path, lineOf(file.getFullText(), SOLID_2_PLUGIN), status)];
   });
+  if (hits.length) declarePlugin(ctx);
+  return hits;
 }
 
 export const viteRule: RuleImpl = {

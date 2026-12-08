@@ -3,6 +3,7 @@ import { exampleIdItems } from "../../build/checks";
 import { mergeCatalogs, type SharedCatalog } from "../../build/merge-catalogs";
 import { packageName, scopeOf } from "../../cli/project";
 import { literalOf, isLiteral, settingsDomains, widgetFolder } from "./derived-kit";
+import { isTCall, keyTableOf, onlyTReadsOf } from "./key-tables";
 import type { RuleContext, RuleImpl } from "./engine";
 import { lineOf, plainHit } from "./project";
 import { manifestObjects } from "./sdk-syntax";
@@ -16,6 +17,8 @@ const SHARED =
   "A shared key lives bare in the shared folder's locales/en.json; the build merges it in.";
 const WAIVE = ".waive";
 const SHARED_PREFIXES = ["common.", "energy."];
+const TABLE =
+  "This table's keys lost the {w}. prefix with the catalog: every read of it goes to t(). Check nothing else reads these strings.";
 const ENTITY_ID = /^[a-z0-9_]+\.[a-z0-9_]+$/;
 
 function readJson(ctx: RuleContext, path: string): Catalog | undefined {
@@ -49,19 +52,38 @@ function sharedCatalogs(ctx: RuleContext): SharedCatalog[] {
     });
 }
 
-const isTCall = (call: Node): boolean => {
-  if (!Node.isCallExpression(call)) return false;
-  const callee = call.getExpression();
-  return (
-    callee.getText() === "t" ||
-    (Node.isPropertyAccessExpression(callee) && callee.getName() === "t")
-  );
-};
-
 function literalsOf(file: SourceFile, text: string): Node[] {
   return file
     .getDescendantsOfKind(SyntaxKind.StringLiteral)
     .filter((lit) => lit.getLiteralText() === text);
+}
+
+function isKeyArgument(lit: Node): boolean {
+  const call = lit.getParent();
+  return Node.isCallExpression(call) && isTCall(call) && call.getArguments()[0] === lit;
+}
+
+function tableRenames(lit: Node): boolean {
+  const table = keyTableOf(lit);
+  return table !== undefined && onlyTReadsOf(table);
+}
+
+function renameAt(lit: Node, bare: string): { start: number; end: number; text: string } {
+  const quote = lit.getText().slice(0, 1);
+  return { start: lit.getStart(), end: lit.getEnd(), text: `${quote}${bare}${quote}` };
+}
+
+function testKeyPlan(file: SourceFile, ctx: RuleContext): Plan {
+  const plan: Plan = { edits: [], held: [] };
+  for (const call of file.getDescendantsOfKind(SyntaxKind.CallExpression)) {
+    const [key] = call.getArguments();
+    if (!key || !isTCall(call) || !Node.isStringLiteral(key)) continue;
+    const text = key.getLiteralText();
+    const widget = ctx.widgets.find((w) => text.startsWith(`${w}.`));
+    const bare = widget ? planFor(file, ctx, widget)?.rename.get(text) : undefined;
+    if (bare !== undefined) plan.edits.push({ ...renameAt(key, bare), status: "done" });
+  }
+  return plan;
 }
 
 interface KeyPlan {
@@ -90,19 +112,13 @@ function planFor(file: SourceFile, ctx: RuleContext, widget: string): KeyPlan | 
     .filter((source) => /\.tsx?$/.test(source.getFilePath()) && !source.isDeclarationFile());
   for (const key of wanted) {
     for (const source of sources) {
-      const inside = source.getFilePath().startsWith(`${ctx.root}/src/${widget}/`);
+      const path = source.getFilePath();
+      const inside = path.startsWith(`${ctx.root}/src/${widget}/`);
+      const outsideSrc = !path.startsWith(`${ctx.root}/src/`);
       for (const lit of literalsOf(source, key)) {
-        const call = lit.getParent();
-        if (
-          !(
-            inside &&
-            Node.isCallExpression(call) &&
-            isTCall(call) &&
-            call.getArguments()[0] === lit
-          )
-        ) {
-          pinned.add(key);
-        }
+        if (isKeyArgument(lit) && (inside || outsideSrc)) continue;
+        if (inside && tableRenames(lit)) continue;
+        pinned.add(key);
       }
     }
   }
@@ -145,6 +161,7 @@ export const bareKeys: RuleImpl = {
         .getFilePath()
         .slice(ctx.root.length + 1)
         .split("/");
+      if (rel[0] !== "src" && /\.tsx?$/.test(file.getFilePath())) return testKeyPlan(file, ctx);
       const widget = rel[0] === "src" ? rel[1] : undefined;
       if (!widget || !ctx.widgets.includes(widget) || !/\.tsx?$/.test(file.getFilePath()))
         return plan;
@@ -158,12 +175,7 @@ export const bareKeys: RuleImpl = {
           const text = key.getLiteralText();
           const bare = keys.rename.get(text);
           if (bare !== undefined) {
-            plan.edits.push({
-              start: key.getStart(),
-              end: key.getEnd(),
-              text: `${key.getText().slice(0, 1)}${bare}${key.getText().slice(0, 1)}`,
-              status: "done",
-            });
+            plan.edits.push({ ...renameAt(key, bare), status: "done" });
           } else if (SHARED_PREFIXES.some((p) => text.startsWith(p))) {
             plan.held.push({ start: key.getStart(), status: "fix", message: SHARED });
           }
@@ -177,6 +189,19 @@ export const bareKeys: RuleImpl = {
             message: TEMPLATE.replace("{w}", widget),
           });
         }
+      }
+      const tables = new Set<Node>();
+      for (const lit of file.getDescendantsOfKind(SyntaxKind.StringLiteral)) {
+        const bare = keys.rename.get(lit.getLiteralText());
+        const table = bare === undefined || isKeyArgument(lit) ? undefined : keyTableOf(lit);
+        if (bare === undefined || !table || !onlyTReadsOf(table)) continue;
+        plan.edits.push({ ...renameAt(lit, bare), status: "done" });
+        tables.add(table);
+      }
+      for (const table of tables) {
+        const at = table.getStart();
+        const message = TABLE.replace("{w}", widget);
+        plan.edits.push({ start: at, end: at, text: "", status: "check", message });
       }
       for (const lit of file.getDescendantsOfKind(SyntaxKind.StringLiteral)) {
         const text = lit.getLiteralText();
@@ -257,7 +282,7 @@ export const pkgScope: RuleImpl = {
         "package.json",
         lineOf(text, '"name"'),
         "fix",
-        `Publishing reads the scope from the package name. Name the package @<scope>/${name}, or pass --scope <scope> at publish.`,
+        `Publishing reads the scope from the package name. Name the package @<scope>/${name}, or pass --scope <scope> at publish. Your scope is your Hub username, or an organization slug you admin.`,
       ),
     ];
   },

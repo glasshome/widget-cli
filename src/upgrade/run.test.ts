@@ -4,7 +4,8 @@ import { expect, test } from "bun:test";
 import { exitCode } from "../cli/report";
 import { SCAFFOLD_PINS } from "../scaffold/render";
 import { gitCopy, runCopy, treeText } from "../../test-fixtures/run-copy";
-import { runUpgrade, sdkDependencySection, type UpgradeDeps } from "./run";
+import { RERUN_LINE, runUpgrade, sdkDependencySection, type UpgradeDeps } from "./run";
+import { UPGRADE_LINE } from "../cli/names";
 
 const calls: string[] = [];
 const deps: UpgradeDeps = {
@@ -237,4 +238,8 @@ test("a bare upgrade writes the scaffold's SDK range into package.json", async (
   expect(written.devDependencies["@glasshome/widget-sdk"]).toBe(
     SCAFFOLD_PINS["@glasshome/widget-sdk"],
   );
+});
+
+test("sdk_not_moved names the guide's own upgrade command for the rerun", () => {
+  expect(RERUN_LINE).toBe(`${UPGRADE_LINE} --allow-dirty`);
 });

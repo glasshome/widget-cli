@@ -141,13 +141,15 @@ async function getLatestVersions(): Promise<{ cli: string | null; sdk: string | 
 export async function notifyCliUpdate(): Promise<void> {
   if (notifierDisabled()) return;
 
-  const current = getCliVersion();
-  const { cli: latest } = await getLatestVersions();
-  if (latest && semver.valid(latest) && semver.gt(latest, current)) {
-    log.warn(
-      `A newer widget CLI is available (${current} → ${latest}). Update:  bun add -g ${CLI_PKG}@latest`,
-    );
-  }
+  const nudge = cliNudge(getCliVersion(), (await getLatestVersions()).cli);
+  if (nudge) log.warn(nudge);
+}
+
+/** The warning for a CLI behind the latest one of its own major, or null; a new major comes through upgrade. */
+export function cliNudge(current: string, latest: string | null): string | null {
+  if (!latest || !semver.valid(latest) || !semver.valid(current)) return null;
+  if (!semver.gt(latest, current) || semver.major(latest) !== semver.major(current)) return null;
+  return `A newer widget CLI is available (${current} → ${latest}). Update:  bun add -d ${CLI_PKG}@${latest}`;
 }
 
 /** The @glasshome/widget-sdk version this project declares in its package.json. */

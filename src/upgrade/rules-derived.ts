@@ -139,7 +139,7 @@ export const P_SCOPE_RULES = [
     title: "Package name carries the scope",
     before: "package name with no scope",
     after: "listed",
-    why: "Publishing reads the scope from the package name. Name the package @<scope>/hello, or pass --scope <scope> at publish.",
+    why: "Publishing reads the scope from the package name. Name the package @<scope>/hello, or pass --scope <scope> at publish. Your scope is your Hub username, or an organization slug you admin.",
     example: {
       lang: "json",
       before: '{ "name": "hello" }',

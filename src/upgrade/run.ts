@@ -16,6 +16,7 @@ const SDK_PKG = "@glasshome/widget-sdk";
 const BUILT_SDK_MAJOR = 2;
 const REGISTRY_DEADLINE_MS = 5000;
 const COMMIT_LINE = 'git commit -am "before SDK 2"';
+export const RERUN_LINE = "bunx @glasshome/widget-cli@1 upgrade --allow-dirty";
 
 type DependencySection = "peerDependencies" | "devDependencies" | "dependencies";
 type PackageManifest = Partial<Record<DependencySection, Record<string, string>>>;
@@ -293,7 +294,7 @@ export async function runUpgrade(
       ...refused({
         code: "sdk_not_moved",
         message: `${SDK_PKG} in package.json still resolves to ${moved ? `SDK ${moved.major}` : "no known version"}. The rewrites stay; git checkout . undoes them.`,
-        next: `Set ${SDK_PKG} to ^${BUILT_SDK_MAJOR} in package.json, then run bun widget upgrade --allow-dirty`,
+        next: `Set ${SDK_PKG} to ^${BUILT_SDK_MAJOR} in package.json, then run ${RERUN_LINE}`,
       }),
       summary: summarize(rules, sdkMajor, 0),
     };

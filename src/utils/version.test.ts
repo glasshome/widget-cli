@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { createManualClock } from "@glasshome/widget-contract/clock";
-import { latestVersion, sdkNudge } from "./version";
+import { cliNudge, latestVersion, sdkNudge } from "./version";
 
 test("a version check that never answers gives up after 2000 ms", async () => {
   const clock = createManualClock();
@@ -30,4 +30,13 @@ test("the SDK nudge names the upgrade command across a major and the plain updat
   );
   expect(sdkNudge("^2.1.0", latest)).toBeNull();
   expect(sdkNudge("^1.0.0", { cli: null, sdk: null })).toBeNull();
+});
+
+test("the CLI nudge stays inside the running major and names the project install", () => {
+  expect(cliNudge("1.0.0", "1.2.0")).toBe(
+    "A newer widget CLI is available (1.0.0 → 1.2.0). Update:  bun add -d @glasshome/widget-cli@1.2.0",
+  );
+  expect(cliNudge("0.23.1", "1.0.0")).toBeNull();
+  expect(cliNudge("1.2.0", "1.2.0")).toBeNull();
+  expect(cliNudge("1.0.0", null)).toBeNull();
 });
