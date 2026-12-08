@@ -1,0 +1,11 @@
+import { WidgetDialog } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  return (
+    <>
+      <WidgetDialog debugData={{ seen: new Map(), at: undefined }} />
+      <WidgetDialog debugData={{ count: 3, name: "plain" }} />
+      <WidgetDialog debugData={snapshot()} />
+    </>
+  );
+}

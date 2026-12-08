@@ -1,0 +1,41 @@
+import { createEffect, createSignal } from "solid-js";
+import { Widget, WidgetDialog, useWidgetDialog } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const { dialogProps, setShowDialog, openDialog, closeDialog, showDialog, activeTab } =
+    useWidgetDialog();
+  const [on, setOn] = createSignal(false);
+  const later = () => openDialog();
+  setTimeout(later, 100);
+  createEffect(() => {
+    if (props.ready) openDialog();
+  });
+  return (
+    <>
+      <Widget>
+        <button onClick={() => setShowDialog(true)}>a</button>
+        <button onClick={() => closeDialog()}>b</button>
+        <button onClick={() => setShowDialog(false)}>c</button>
+        <button onClick={() => openDialog()}>d</button>
+        <button onClick={() => openDialog("edit")}>e</button>
+        <button onClick={() => setShowDialog(on())}>f</button>
+        <span>{String(showDialog())}</span>
+        <span>{activeTab()}</span>
+        <span>{String(dialogProps.open)}</span>
+      </Widget>
+      <WidgetDialog {...dialogProps} sheet={() => <Rows />} />
+    </>
+  );
+}
+
+export function NoSheet(props) {
+  const { dialogProps, openDialog } = useWidgetDialog();
+  return (
+    <>
+      <Widget>
+        <button onClick={() => openDialog()}>x</button>
+      </Widget>
+      <WidgetDialog {...dialogProps} />
+    </>
+  );
+}

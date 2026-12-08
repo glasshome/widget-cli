@@ -1,0 +1,59 @@
+import { afterAll, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { RuleId } from "../rules";
+import { runRules } from "./engine";
+
+const dirs: string[] = [];
+
+afterAll(() => {
+  for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+});
+
+async function rewrite(id: RuleId, source: string) {
+  const dir = mkdtempSync(join(tmpdir(), "shell-rules-"));
+  dirs.push(dir);
+  mkdirSync(join(dir, "src/w"), { recursive: true });
+  writeFileSync(join(dir, "src/w/index.tsx"), source);
+  const run = await runRules(dir, { only: [id] });
+  const text = readFileSync(join(dir, "src/w/index.tsx"), "utf8");
+  return { text, hits: run.hits.map(({ status, line }) => `${status}:${line}`) };
+}
+
+const lines = (...rows: string[]) => `${rows.join("\n")}\n`;
+const SDK = '"@glasshome/widget-sdk"';
+
+test("C-dialog-open leaves a hold action for the gesture rule and rewrites a press-only helper", async () => {
+  const { text, hits } = await rewrite(
+    "C-dialog-open",
+    lines(
+      `import { Widget, useWidgetDialog, useWidgetGestures } from ${SDK};`,
+      "export function W() {",
+      "  const { openDialog } = useWidgetDialog();",
+      "  const g = useWidgetGestures(() => ({ hold: { action: openDialog } }));",
+      "  const more = () => openDialog();",
+      "  return <Widget sheet={() => <b />}><button ref={g} onClick={more} /></Widget>;",
+      "}",
+    ),
+  );
+  expect(text).toContain("hold: { action: openDialog }");
+  expect(text).toContain("const more = () => widget.openSheet();");
+  expect(hits).toEqual(["done:6"]);
+});
+
+test("C-dialog-open lists an open inside a timer and leaves it", async () => {
+  const { text, hits } = await rewrite(
+    "C-dialog-open",
+    lines(
+      `import { useWidgetDialog } from ${SDK};`,
+      "export function W(props) {",
+      "  const { setShowDialog } = useWidgetDialog();",
+      "  setTimeout(() => setShowDialog(props.on), 10);",
+      "  return <b />;",
+      "}",
+    ),
+  );
+  expect(text).toContain("setShowDialog(props.on)");
+  expect(hits).toEqual(["fix:4"]);
+});

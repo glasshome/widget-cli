@@ -60,6 +60,16 @@ import {
   imageSrcRule,
 } from "./c-data-reads";
 import { homeArea, homeAreas, homeConnection, homeDaylight, homeZonedTime } from "./c-home";
+import {
+  debugData,
+  dialogBag,
+  dialogContent,
+  dialogOpen,
+  dialogSettings,
+  dialogSize,
+  ownDialog,
+  schemaForm,
+} from "./c-dialog";
 import { sdkConfig } from "./sdk-config";
 import {
   sdkCamera,
@@ -225,4 +235,12 @@ export const RULE_IMPLS = {
   "C-use-widget-dialog": useWidgetDialog,
   "C-use-widget-is-dark": isDarkRule,
   "C-use-widget-asset": assetRule,
+  "C-dialog-bag": dialogBag,
+  "C-dialog-size": dialogSize,
+  "C-dialog-settings": dialogSettings,
+  "C-dialog-content": dialogContent,
+  "C-dialog-open": dialogOpen,
+  "C-debug-data": debugData,
+  "C-schema-form": schemaForm,
+  "C-own-dialog": ownDialog,
 } satisfies Record<RuleId, RuleImpl>;

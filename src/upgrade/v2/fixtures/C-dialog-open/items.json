@@ -1,0 +1,9 @@
+[
+  { "status": "fix", "file": "src/w/index.tsx", "line": 9 },
+  { "status": "fix", "file": "src/w/index.tsx", "line": 12 },
+  { "status": "fix", "file": "src/w/index.tsx", "line": 21 },
+  { "status": "fix", "file": "src/w/index.tsx", "line": 23 },
+  { "status": "fix", "file": "src/w/index.tsx", "line": 24 },
+  { "status": "fix", "file": "src/w/index.tsx", "line": 25 },
+  { "status": "check", "file": "src/w/index.tsx", "line": 38 }
+]

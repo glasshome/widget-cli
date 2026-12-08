@@ -1,0 +1,47 @@
+import { createSignal } from "solid-js";
+import {
+  Button,
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogDescription,
+  ResponsiveDialogFooter,
+  ResponsiveDialogHeader,
+  ResponsiveDialogTitle,
+} from "@glasshome/ui";
+
+export default function W(props) {
+  const [open, setOpen] = createSignal(false);
+  return (
+    <>
+      <ResponsiveDialog open={open()} onOpenChange={setOpen}>
+        <ResponsiveDialogContent ariaLabel={t("todo.edit")} class="max-w-md">
+          <ResponsiveDialogHeader>
+            <ResponsiveDialogTitle>{t("todo.edit")}</ResponsiveDialogTitle>
+            <ResponsiveDialogDescription>{t("todo.line")}</ResponsiveDialogDescription>
+          </ResponsiveDialogHeader>
+          <Form />
+          <ResponsiveDialogFooter>
+            <Button onClick={save}>{t("todo.save")}</Button>
+          </ResponsiveDialogFooter>
+        </ResponsiveDialogContent>
+      </ResponsiveDialog>
+      <ResponsiveDialog open={open()} onOpenChange={setOpen}>
+        <ResponsiveDialogContent ariaLabel={t("todo.photo")} class="!w-screen !h-[100dvh]">
+          <Photo />
+        </ResponsiveDialogContent>
+      </ResponsiveDialog>
+      <ResponsiveDialog open={open()} onOpenChange={setOpen}>
+        <ResponsiveDialogContent>
+          <ResponsiveDialogHeader>
+            <ResponsiveDialogTitle>{t("todo.delete")}</ResponsiveDialogTitle>
+            <ResponsiveDialogDescription>{t("todo.delete-line")}</ResponsiveDialogDescription>
+          </ResponsiveDialogHeader>
+          <ResponsiveDialogFooter>
+            <Button onClick={() => setOpen(false)}>{t("common.cancel")}</Button>
+            <Button onClick={remove}>{t("todo.delete")}</Button>
+          </ResponsiveDialogFooter>
+        </ResponsiveDialogContent>
+      </ResponsiveDialog>
+    </>
+  );
+}
