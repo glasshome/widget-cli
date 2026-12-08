@@ -113,3 +113,16 @@ test("the binary exits 1 on a retired name and 0 on bare help", () => {
   expect(retired.stderr.toString()).toContain("bun widget build");
   expect(cli(import.meta.dir, []).exitCode).toBe(0);
 });
+
+test("--dir may come before the command", () => {
+  expect(parseCommand(["--dir", "widgets", "build", "--name", "a"])).toMatchObject({
+    ok: true,
+    command: "build",
+    flags: { dir: "widgets", name: ["a"] },
+  });
+  expect(parseCommand(["--dir=widgets", "publish"])).toMatchObject({
+    ok: true,
+    command: "publish",
+    flags: { dir: "widgets" },
+  });
+});

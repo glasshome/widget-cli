@@ -17,12 +17,12 @@ const { command, flags } = parsed;
 
 if (command === "help") {
   console.log(renderHelp());
-  process.exit(0);
+  finish({ items: [] }, {});
 }
 
 if (command === "version") {
   console.log(getCliVersion());
-  process.exit(0);
+  finish({ items: [] }, {});
 }
 
 const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);

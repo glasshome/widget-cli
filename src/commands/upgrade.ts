@@ -110,6 +110,11 @@ async function buildsClean(cwd: string): Promise<boolean> {
 
 const done: CommandResult = { items: [] };
 
+const buildFailed = (message: string): CommandResult => ({
+  refusal: { code: "build_failed", message },
+  items: [],
+});
+
 export async function runUpgrade(
   cwd: string,
   options: UpgradeOptions = {},
@@ -184,7 +189,7 @@ export async function runUpgrade(
     if (valid) {
       log.success(`Synced with workspace @glasshome/widget-sdk@${sdkVersion}`);
     } else {
-      log.warn(`Synced to ${sdkVersion} but validation has warnings/errors. Check above.`);
+      return buildFailed(`Synced to ${sdkVersion}, but the build found errors above.`);
     }
     return done;
   }
@@ -206,7 +211,7 @@ export async function runUpgrade(
   if (valid) {
     log.success(`Upgraded to @glasshome/widget-sdk@${installed}`);
   } else {
-    log.warn(`Upgraded to ${installed}, but validation found problems above.`);
+    return buildFailed(`Upgraded to ${installed}, but the build found errors above.`);
   }
   return done;
 }

@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { exitCode } from "../cli/report";
 import { runUpgrade, sdkDependencySection } from "./upgrade";
 
 const tmpDir = mkdtempSync(join(tmpdir(), "glasshome-upgrade-"));
@@ -28,6 +29,25 @@ describe("runUpgrade", () => {
     await runUpgrade(project);
 
     expect(JSON.parse(readFileSync(manifestPath, "utf-8")).sdkVersion).toBe("^1.5.0");
+  });
+
+  test("a build that fails after the upgrade exits 1", async () => {
+    const root = join(tmpDir, "failing");
+    mkdirSync(join(root, "widget-sdk"), { recursive: true });
+    writeFileSync(join(root, "package.json"), JSON.stringify({ workspaces: ["widgets"] }));
+    writeFileSync(join(root, "widget-sdk", "package.json"), JSON.stringify({ version: "1.9.0" }));
+    const project = join(root, "widgets");
+    mkdirSync(join(project, "src", "demo"), { recursive: true });
+    writeFileSync(
+      join(project, "package.json"),
+      JSON.stringify({ peerDependencies: { "@glasshome/widget-sdk": "^1.5.0" } }),
+    );
+    writeFileSync(join(project, "src", "demo", "index.tsx"), "export default {};\n");
+
+    const result = await runUpgrade(project);
+
+    expect(result.refusal?.code).toBe("build_failed");
+    expect(exitCode(result)).toBe(1);
   });
 
   test("moves a manifest floored at another major onto the workspace SDK's major", async () => {

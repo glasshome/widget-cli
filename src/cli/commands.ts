@@ -107,7 +107,7 @@ function parseFailure(command: string, err: unknown): ParsedCommand {
   const flag = text.match(/Option '(?:-\w, )?(--[\w-]+)/)?.[1];
   return refuse({
     code: "flag_value_refused",
-    message: flag ? `${flag} is used wrong.` : text,
+    message: flag ? `${flag} needs a value.` : text,
     next: `Run ${CLI_BIN} help`,
   });
 }
@@ -118,7 +118,9 @@ export function parseCommand(argv: string[]): ParsedCommand {
     return { ok: true, command: "help", flags: {} };
   }
 
-  const [name = "", ...rest] = argv;
+  const lead = argv[0] === "--dir" ? 2 : argv[0]?.startsWith("--dir=") ? 1 : 0;
+  const [name = "", ...afterName] = argv.slice(lead);
+  const rest = [...argv.slice(0, lead), ...afterName];
   if (Object.hasOwn(RETIRED, name)) {
     return refuse({
       code: "command_retired",
