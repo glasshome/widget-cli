@@ -24,7 +24,6 @@ function WIDGET_NAME(props: WidgetProps<typeof settings>) {
 
 export default defineWidget({
   manifest: {
-    name: "WIDGET_TITLE",
     icon: "mdi:coach-lamp",
     description: PROJECT_DESCRIPTION,
     minSize: { w: 1, h: 1 },

@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import solid from "@solidjs/vite-plugin";
 import type { InlineConfig, Plugin } from "vite";
 import { catalogImportPlugin } from "./catalog-import";
+import { derivedMessagesPlugin } from "./derived-messages";
 import { discoverWidgets, generateRegistry } from "./discover";
 import {
   guestSurfaceGuard,
@@ -81,6 +82,7 @@ export async function buildWidgets(options?: BuildWidgetsOptions): Promise<void>
         ...buildOnlyTailwind(),
         ...solid({ dev: false, refresh: false }),
         ...(options?.plugins ?? []),
+        derivedMessagesPlugin(widget.entry),
         catalogImportPlugin(),
         syncLayerImportGuard(),
         hostImportGuard(),

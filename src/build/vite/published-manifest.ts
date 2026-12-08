@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { formatSchemaError, widgetManifestSchema } from "@glasshome/widget-contract";
 import { deriveFloor, releasesInChangelog } from "@glasshome/widget-contract/sdk-floor";
 import { buildSdkVersion } from "@glasshome/widget-contract/sdk-version";
+import { type AuthorManifest, deriveManifest } from "../derive-manifest";
 import { widgetDistPaths } from "./dist-layout";
 import type { WidgetIntrospection } from "./introspect-core";
 
@@ -66,8 +67,16 @@ export function writePublishedManifest(args: {
   const { definition: def, name } = args;
   const paths = widgetDistPaths(args.outDir, name);
   const floor = sdkFloor(args.root, args.sdk, paths.js, name);
+  const derived = def.manifest
+    ? deriveManifest({
+        folder: name,
+        authored: def.manifest as unknown as AuthorManifest,
+        defaultConfig: def.defaultConfig,
+      })
+    : {};
   const parsed = widgetManifestSchema.safeParse({
     ...def.manifest,
+    ...derived,
     sdkVersion: `^${floor}`,
     ...(def.schema && { schema: def.schema }),
     defaultConfig: { ...def.defaultConfig, configVersion: def.configVersion },

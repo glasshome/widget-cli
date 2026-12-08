@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
+import { titleCase } from "../build/derive-manifest";
 import pins from "./pins.json";
 
 export const SCAFFOLD_PINS: Readonly<Record<string, string>> = pins;
@@ -21,14 +22,7 @@ function templateFiles(dir: string = TEMPLATE_DIR): string[] {
 }
 
 function pascalName(name: string): string {
-  return titleName(name).replaceAll(" ", "");
-}
-
-function titleName(name: string): string {
-  return name
-    .split("-")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
+  return titleCase(name).replaceAll(" ", "");
 }
 
 function widgetPath(relativePath: string, name: string): string {
@@ -38,7 +32,7 @@ function widgetPath(relativePath: string, name: string): string {
 
 function fill(content: string, values: Record<string, string>): string {
   return content.replace(
-    /PROJECT_NAME|PROJECT_DESCRIPTION|WIDGET_NAME|WIDGET_TITLE/g,
+    /PROJECT_NAME|PROJECT_DESCRIPTION|WIDGET_NAME/g,
     (key) => values[key] ?? key,
   );
 }
@@ -49,7 +43,6 @@ export function renderScaffold(input: ScaffoldInput): Record<string, string> {
     PROJECT_NAME: input.name,
     PROJECT_DESCRIPTION: input.description,
     WIDGET_NAME: pascalName(input.name),
-    WIDGET_TITLE: titleName(input.name),
   };
   const files: Record<string, string> = {};
   for (const path of templateFiles()) {

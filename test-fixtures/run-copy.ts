@@ -41,3 +41,16 @@ export function cli(dir: string, argv: string[]) {
     stdin: "ignore",
   });
 }
+
+export function addMessagesKey(
+  dir: string,
+  widget: string,
+  messages: Record<string, string>,
+): void {
+  const path = join(dir, "src", widget, "index.tsx");
+  const source = readFileSync(path, "utf8");
+  writeFileSync(
+    path,
+    source.replace("defineWidget({", `defineWidget({ messages: ${JSON.stringify(messages)},`),
+  );
+}
