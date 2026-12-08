@@ -1,6 +1,11 @@
 import { relative, sep } from "node:path";
-import type { ImportDeclaration, Node, SourceFile } from "ts-morph";
+import type { Identifier, ImportDeclaration, Node, SourceFile } from "ts-morph";
 import type { RuleContext, RuleHit } from "./engine";
+
+export function localReferences(name: Identifier): Node[] {
+  const file = name.getSourceFile();
+  return name.findReferencesAsNodes().filter((ref) => ref.getSourceFile() === file);
+}
 
 const anchors = new WeakMap<RuleHit, Node>();
 

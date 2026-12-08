@@ -7,6 +7,7 @@ import {
   SyntaxKind,
   type VariableStatement,
 } from "ts-morph";
+import { localReferences } from "./ast";
 import type { RuleImpl } from "./engine";
 import { type Edit, type Held, type Plan, renameTags, rewriteFile } from "./solid-edit";
 import {
@@ -195,7 +196,7 @@ export const splitPropsRule: RuleImpl = {
           if (!local) return;
           const keys = new Set(group.map(unquoted));
           let all = true;
-          for (const ref of local.findReferencesAsNodes()) {
+          for (const ref of localReferences(local)) {
             const parent = ref.getParent();
             const member =
               Node.isPropertyAccessExpression(parent) && parent.getExpression() === ref
@@ -324,7 +325,7 @@ function readsAsAccessor(param: ParameterDeclaration): Edit[] | undefined {
   const name = param.getNameNode();
   if (!Node.isIdentifier(name)) return undefined;
   const edits: Edit[] = [];
-  for (const ref of name.findReferencesAsNodes()) {
+  for (const ref of localReferences(name)) {
     const parent = ref.getParent();
     if (Node.isShorthandPropertyAssignment(parent)) {
       edits.push({

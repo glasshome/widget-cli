@@ -57,3 +57,37 @@ test("C-dialog-open lists an open inside a timer and leaves it", async () => {
   expect(text).toContain("setShowDialog(props.on)");
   expect(hits).toEqual(["fix:4"]);
 });
+
+test("C-dialog-open reads a binding's references in its own file when the SDK types are installed", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "shell-rules-"));
+  dirs.push(dir);
+  const sdk = join(dir, "node_modules/@glasshome/widget-sdk");
+  mkdirSync(sdk, { recursive: true });
+  writeFileSync(
+    join(sdk, "package.json"),
+    JSON.stringify({ name: "@glasshome/widget-sdk", version: "1.36.0", types: "index.d.ts" }),
+  );
+  writeFileSync(
+    join(sdk, "index.d.ts"),
+    "export declare function useWidgetDialog(): { setShowDialog(open: boolean): void };\n",
+  );
+  const widget = (extra: string) =>
+    lines(
+      `import { useWidgetDialog } from ${SDK};`,
+      "export function W() {",
+      "  const { setShowDialog } = useWidgetDialog();",
+      extra,
+      "  const press = () => setShowDialog(false);",
+      "  return <button onClick={press} />;",
+      "}",
+    );
+  for (const name of ["a", "b"]) {
+    mkdirSync(join(dir, "src", name), { recursive: true });
+    writeFileSync(join(dir, "src", name, "index.tsx"), widget("  const pad = 1;".repeat(1)));
+  }
+  const run = await runRules(dir, { only: ["C-dialog-open"] });
+  expect(run.hits.map(({ file, line, status }) => `${file}:${line}:${status}`).sort()).toEqual([
+    "src/a/index.tsx:5:done",
+    "src/b/index.tsx:5:done",
+  ]);
+});

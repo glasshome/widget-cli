@@ -83,6 +83,29 @@ export default defineConfig({
   expect(run.hits.map((hit) => hit.status)).toEqual(["done"]);
 });
 
+test("P-vite keeps a custom config and drops only the widgets plugin and its import", async () => {
+  const dir = project({
+    "vite.config.ts": `import { glasshomeWidgets } from "@glasshome/widget-sdk/vite";
+import { defineConfig } from "vite";
+import solid from "vite-plugin-solid";
+
+export default defineConfig({
+  plugins: [
+    // direct listeners, no delegation
+    solid({ solid: { delegateEvents: false } }),
+    ...glasshomeWidgets(),
+  ],
+});
+`,
+  });
+  const run = await runRules(dir, only("P-vite"));
+  const text = read(dir, "vite.config.ts");
+  expect(text).not.toContain("glasshomeWidgets");
+  expect(text).toContain("// direct listeners, no delegation");
+  expect(text).toContain('import { defineConfig } from "vite";');
+  expect(run.hits.map((hit) => hit.status)).toEqual(["check"]);
+});
+
 test("P-tsconfig changes only the value in a customised file", async () => {
   const dir = project({
     "tsconfig.json":

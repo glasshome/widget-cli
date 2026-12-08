@@ -1,4 +1,5 @@
 import { type Identifier, Node, type SourceFile, SyntaxKind } from "ts-morph";
+import { localReferences } from "./ast";
 import type { RuleImpl } from "./engine";
 import {
   attrNamed,
@@ -168,9 +169,9 @@ export const gesturesRef: RuleImpl = {
         const decl = call.getParent();
         const name = Node.isVariableDeclaration(decl) ? decl.getNameNode() : undefined;
         if (!name || !Node.isIdentifier(name)) continue;
-        const refs = name
-          .findReferencesAsNodes()
-          .filter((r): r is Identifier => Node.isIdentifier(r) && r !== name);
+        const refs = localReferences(name).filter(
+          (r): r is Identifier => Node.isIdentifier(r) && r !== name,
+        );
         if (!refs.length) continue;
         const uses = refs.map((ref) => classify(ref.getParent() ?? ref, name.getText()));
         const found = uses.filter((u): u is Use => u !== undefined);

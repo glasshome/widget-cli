@@ -104,10 +104,8 @@ function dropWidgetsPlugin(file: SourceFile): void {
   if (!decl) return;
   if (decl.getNamedImports().length === 1 && !decl.getDefaultImport()) {
     const text = file.getFullText();
-    file.removeText(
-      decl.getStart(),
-      text[decl.getEnd()] === "\n" ? decl.getEnd() + 1 : decl.getEnd(),
-    );
+    const end = text[decl.getEnd()] === "\n" ? decl.getEnd() + 1 : decl.getEnd();
+    file.replaceWithText(text.slice(0, decl.getStart()) + text.slice(end));
   } else {
     decl
       .getNamedImports()

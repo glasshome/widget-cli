@@ -1,4 +1,5 @@
 import { type Node as MorphNode, Node, type SourceFile, SyntaxKind } from "ts-morph";
+import { localReferences } from "./ast";
 import type { RuleImpl } from "./engine";
 import {
   attrNamed,
@@ -153,7 +154,7 @@ export const colorValue: RuleImpl = {
         const decl = call.getParent();
         const name = Node.isVariableDeclaration(decl) ? decl.getNameNode() : undefined;
         if (!name || !Node.isIdentifier(name)) continue;
-        for (const ref of name.findReferencesAsNodes()) {
+        for (const ref of localReferences(name)) {
           const access = ref.getParent();
           if (Node.isPropertyAccessExpression(access) && COLOR_READS.has(access.getName())) {
             plan.held.push({ start: access.getStart(), status: "fix", message });

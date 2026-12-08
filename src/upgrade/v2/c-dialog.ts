@@ -1,4 +1,5 @@
 import { type CallExpression, type Identifier, Node, type SourceFile, SyntaxKind } from "ts-morph";
+import { localReferences } from "./ast";
 import type { RuleImpl } from "./engine";
 import {
   allTags,
@@ -350,9 +351,9 @@ function inPress(node: Node, seen: Set<Node> = new Set()): boolean {
       ? parent.getNameNode()
       : undefined;
   if (!name || !Node.isIdentifier(name)) return false;
-  const refs = name
-    .findReferencesAsNodes()
-    .filter((ref) => ref !== name && !ref.getFirstAncestorByKind(SyntaxKind.ImportDeclaration));
+  const refs = localReferences(name).filter(
+    (ref) => ref !== name && !ref.getFirstAncestorByKind(SyntaxKind.ImportDeclaration),
+  );
   return refs.length > 0 && refs.every((ref) => pressSlot(ref) || inPress(ref, seen));
 }
 
@@ -418,14 +419,12 @@ function bindingsOf(file: SourceFile) {
 }
 
 function referencesOf(item: DialogBinding): Identifier[] {
-  return item.name
-    .findReferencesAsNodes()
-    .filter(
-      (ref): ref is Identifier =>
-        Node.isIdentifier(ref) &&
-        ref !== item.name &&
-        !ref.getFirstAncestorByKind(SyntaxKind.ImportDeclaration),
-    );
+  return localReferences(item.name).filter(
+    (ref): ref is Identifier =>
+      Node.isIdentifier(ref) &&
+      ref !== item.name &&
+      !ref.getFirstAncestorByKind(SyntaxKind.ImportDeclaration),
+  );
 }
 
 export const dialogOpen: RuleImpl = {
