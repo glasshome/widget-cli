@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
-import { log, spinner } from "@clack/prompts";
+import { log } from "@clack/prompts";
 import {
   formatSchemaError,
   isSidecarLocale,
@@ -28,6 +28,7 @@ import { localeFiles, readAuthorEnglish } from "../utils/catalogs";
 import { findTCalls } from "../utils/t-calls";
 import { widgetSourceFiles } from "../utils/lint-source";
 import { getInstalledSdkVersion } from "../utils/sdk-version";
+import { runBuild } from "./build";
 
 interface ValidationResult {
   passed: boolean;
@@ -251,17 +252,10 @@ export async function runValidate(
   // Auto-build if dist/ is missing
   const distDir = resolve(cwd, "dist");
   if (!existsSync(distDir)) {
-    const s = spinner();
-    s.start("Building widgets (dist/ not found)...");
-    const proc = Bun.spawn(["bun", "run", "build"], { cwd, stdout: "pipe", stderr: "pipe" });
-    const exitCode = await proc.exited;
-    if (exitCode !== 0) {
-      const stderr = await new Response(proc.stderr).text();
-      s.stop("Build failed");
-      log.error(stderr);
+    if (!(await runBuild(cwd))) {
+      log.error("Build failed, so there is nothing to validate.");
       return false;
     }
-    s.stop("Build complete");
   }
 
   let allPassed = true;

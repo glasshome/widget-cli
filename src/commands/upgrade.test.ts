@@ -30,6 +30,30 @@ describe("runUpgrade", () => {
   });
 });
 
+describe("runUpgrade with a project that does not build", () => {
+  test("reports through its own messaging and returns", async () => {
+    const root = mkdtempSync(join(tmpDir, "broken-"));
+    writeFileSync(join(root, "package.json"), JSON.stringify({ workspaces: [] }));
+    mkdirSync(join(root, "widget-sdk"), { recursive: true });
+    writeFileSync(join(root, "widget-sdk", "package.json"), JSON.stringify({ version: "1.10.0" }));
+    const project = join(root, "widgets");
+    mkdirSync(join(project, "src", "demo"), { recursive: true });
+    writeFileSync(
+      join(project, "package.json"),
+      JSON.stringify({ peerDependencies: { "@glasshome/widget-sdk": "^1.9.0" } }),
+    );
+    writeFileSync(join(project, "src", "demo", "manifest.json"), JSON.stringify({ name: "Demo" }));
+    writeFileSync(join(project, "src", "demo", "index.tsx"), "export default 1 +;\n");
+
+    const here = process.cwd();
+    try {
+      await expect(runUpgrade(project)).resolves.toBeUndefined();
+    } finally {
+      process.chdir(here);
+    }
+  });
+});
+
 describe("sdkDependencySection", () => {
   test("finds the SDK in whichever section declares it", () => {
     expect(sdkDependencySection({ peerDependencies: { "@glasshome/widget-sdk": "^1.10.2" } })).toBe(

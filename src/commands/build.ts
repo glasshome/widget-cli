@@ -7,12 +7,13 @@ import { withQuietStdout } from "../utils/quiet";
 import { emitFiles } from "../utils/sidecars";
 import { typecheckAndReport } from "../utils/typecheck";
 
-export async function runBuild(cwd: string): Promise<void> {
+/** Builds every widget, or only `only`; false after logging when typecheck or the build fails. */
+export async function runBuild(cwd: string, only?: string[]): Promise<boolean> {
   const check = spinner();
   check.start("Checking types...");
   const typesOk = typecheckAndReport(cwd);
   check.stop(typesOk ? "Types checked" : "Typecheck failed");
-  if (!typesOk) process.exit(1);
+  if (!typesOk) return false;
 
   const s = spinner();
   s.start("Building widgets...");
@@ -34,10 +35,11 @@ export async function runBuild(cwd: string): Promise<void> {
       emitFiles(cwd, widget.bundleUrl.replace(/^\.\//, "").replace(/\.js$/, ""));
     }
     s.stop("Build complete");
-    lintAndReport(cwd);
+    lintAndReport(cwd, only);
   } catch (err) {
     s.stop("Build failed");
     log.error(err instanceof Error ? err.message : String(err));
-    process.exit(1);
+    return false;
   }
+  return true;
 }

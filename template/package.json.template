@@ -7,7 +7,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc --noEmit && vite build",
+    "build": "glasshome-widget build",
     "typecheck": "tsc --noEmit",
     "dev": "vite build --watch",
     "widget": "glasshome-widget"
