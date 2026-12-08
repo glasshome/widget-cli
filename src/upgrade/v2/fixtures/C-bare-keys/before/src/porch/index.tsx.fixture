@@ -18,3 +18,5 @@ function Porch(props) {
 }
 
 export default defineWidget({ manifest: { icon: "mdi:door" }, component: Porch });
+
+export const DEMO_ENTITY = "porch.front_door";

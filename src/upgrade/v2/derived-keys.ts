@@ -16,6 +16,7 @@ const SHARED =
   "A shared key lives bare in the shared folder's locales/en.json; the build merges it in.";
 const WAIVE = ".waive";
 const SHARED_PREFIXES = ["common.", "energy."];
+const ENTITY_ID = /^[a-z0-9_]+\.[a-z0-9_]+$/;
 
 function readJson(ctx: RuleContext, path: string): Catalog | undefined {
   const text = ctx.read(path);
@@ -181,7 +182,13 @@ export const bareKeys: RuleImpl = {
         const text = lit.getLiteralText();
         const call = lit.getParent();
         const own = Node.isCallExpression(call) && isTCall(call) && call.getArguments()[0] === lit;
-        if (!text.startsWith(prefix) || own || keys.rename.has(text) || keys.pinned.has(text))
+        if (
+          !text.startsWith(prefix) ||
+          own ||
+          keys.rename.has(text) ||
+          keys.pinned.has(text) ||
+          ENTITY_ID.test(text)
+        )
           continue;
         if (!keys.all.has(text)) {
           plan.held.push({
