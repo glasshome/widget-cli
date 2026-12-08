@@ -26,16 +26,16 @@ export const C_GROUP_RULES = [
     kind: "fix",
     family: "C",
     title: "Debug takes extras only",
-    before: "buildDebugData memo read by debugData",
+    before: "buildDebugData memo read by debugData, with or without an early return",
     after: "debug={extras} on Widget",
     why: "The SDK shows config and entities in the debug view. Pass only extras through debug.",
     example: {
       lang: "tsx",
       before:
-        "const debug = createMemo(() => buildDebugData(props.config, ents(), { seen: n() }));\n<WidgetDialog {...dialogProps} debugData={debug()} />",
+        "const debug = createMemo(() => {\n  const ents = entities();\n  if (ents.length === 0) return undefined;\n  return buildDebugData(props.config, ents, { seen: n() });\n});\n<WidgetDialog {...dialogProps} debugData={debug()} />",
       after: "<Widget debug={{ seen: n() }}><Widget.Head /></Widget>",
     },
-    names: [{ module: SDK, names: ["buildDebugData"] }],
+    names: [{ module: SDK, names: ["WidgetDebugData", "buildDebugData"] }],
   },
   {
     id: "C-group-rows",

@@ -82,7 +82,7 @@ export const C_DIALOG_RULES = [
       after:
         'const widget = useWidget();\n<button onClick={() => widget.openSheet()}>{t("porch.more")}</button>',
     },
-    names: NONE,
+    names: [{ module: SDK, names: ["useWidgetDialog"] }],
   },
   {
     id: "C-debug-data",

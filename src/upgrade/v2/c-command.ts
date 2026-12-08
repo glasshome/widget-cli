@@ -59,30 +59,43 @@ function hookDeclarations(file: SourceFile): VariableDeclaration[] {
   });
 }
 
+function methodCall(
+  call: CallExpression,
+  callee: Node,
+  decls: readonly VariableDeclaration[],
+  hooks: readonly CallExpression[],
+): Found | undefined {
+  if (!Node.isPropertyAccessExpression(callee)) return undefined;
+  const receiver = callee.getExpression();
+  if (isCall(receiver) && hooks.includes(receiver)) return { call };
+  if (!Node.isIdentifier(receiver)) return undefined;
+  const decl = decls.find((d) => d.getName() === receiver.getText());
+  return decl ? { call, binding: { decl } } : undefined;
+}
+
+function destructuredCalls(call: CallExpression, decls: readonly VariableDeclaration[]): Found[] {
+  return decls.flatMap((decl) => {
+    const pattern = decl.getNameNode();
+    const element = Node.isObjectBindingPattern(pattern)
+      ? pattern.getElements().find((el) => el.getNameNode().getText() === "callService")
+      : undefined;
+    return element ? [{ call, binding: { decl, element } }] : [];
+  });
+}
+
 function serviceCalls(file: SourceFile): Found[] {
   const decls = hookDeclarations(file);
   const hooks = HOOKS.flatMap((name) => importedCalls(file, MODULES, name));
-  const found: Found[] = [];
-  for (const call of file.getDescendantsOfKind(SyntaxKind.CallExpression)) {
+  return file.getDescendantsOfKind(SyntaxKind.CallExpression).flatMap((call) => {
     const callee = call.getExpression();
     if (Node.isPropertyAccessExpression(callee) && callee.getName() === "callService") {
-      const receiver = callee.getExpression();
-      if (isCall(receiver) && hooks.includes(receiver)) found.push({ call });
-      else if (Node.isIdentifier(receiver)) {
-        const decl = decls.find((d) => d.getName() === receiver.getText());
-        if (decl) found.push({ call, binding: { decl } });
-      }
-    } else if (Node.isIdentifier(callee) && callee.getText() === "callService") {
-      for (const decl of decls) {
-        const pattern = decl.getNameNode();
-        const element = Node.isObjectBindingPattern(pattern)
-          ? pattern.getElements().find((el) => el.getNameNode().getText() === "callService")
-          : undefined;
-        if (element) found.push({ call, binding: { decl, element } });
-      }
+      return methodCall(call, callee, decls, hooks) ?? [];
     }
-  }
-  return found;
+    if (Node.isIdentifier(callee) && callee.getText() === "callService") {
+      return destructuredCalls(call, decls);
+    }
+    return [];
+  });
 }
 
 interface Matched {
@@ -247,98 +260,113 @@ function shortcutWhy(action: "on" | "off" | "toggle", row: ServiceCommand | unde
   return `The entity id is read inside the handler. Hoist useEntityCommand(target, "${row.command}") into the component body and call ${run}.`;
 }
 
+type Action = "on" | "off" | "toggle";
+
+interface Site {
+  call: CallExpression;
+  action: Action;
+  binding?: Binding;
+}
+
+function considered(callee: Node, action: Action | undefined, site: Binding | undefined): Site[] {
+  if (!action) return [];
+  const parent = callee.getParent();
+  if (!isCall(parent) || parent.getExpression() !== callee) return [];
+  return [{ call: parent, action, ...(site ? { binding: site } : {}) }];
+}
+
+function hookSites(file: SourceFile): Site[] {
+  const hookCalls = ["useTurnOn", "useTurnOff", "useToggle"].flatMap((hook) =>
+    importedCalls(file, MODULES, hook).map((call) => ({ call, action: SHORTCUTS[hook] })),
+  );
+  return hookCalls.flatMap(({ call, action }) => {
+    const decl = call.getParent();
+    if (!Node.isVariableDeclaration(decl) || !Node.isIdentifier(decl.getNameNode())) {
+      return considered(call, action, undefined);
+    }
+    const name = decl.getNameNode();
+    return localReferences(name as never)
+      .filter((ref) => ref !== name)
+      .flatMap((ref) => considered(ref, action, { decl }));
+  });
+}
+
+function destructuredSites(decl: VariableDeclaration): Site[] {
+  const pattern = decl.getNameNode();
+  if (!Node.isObjectBindingPattern(pattern)) return [];
+  return pattern.getElements().flatMap((element) => {
+    const key = element.getPropertyNameNode()?.getText() ?? element.getNameNode().getText();
+    const local = element.getNameNode();
+    if (!SHORTCUTS[key] || !Node.isIdentifier(local)) return [];
+    return localReferences(local)
+      .filter((ref) => ref !== local)
+      .flatMap((ref) => considered(ref, SHORTCUTS[key], { decl, element }));
+  });
+}
+
+function serviceSites(file: SourceFile): Site[] {
+  return importedCalls(file, MODULES, "useService").flatMap((service) => {
+    const access = service.getParent();
+    const viaAccess = Node.isPropertyAccessExpression(access)
+      ? considered(access, SHORTCUTS[access.getName()], undefined)
+      : [];
+    return Node.isVariableDeclaration(access)
+      ? [...viaAccess, ...destructuredSites(access)]
+      : viaAccess;
+  });
+}
+
+function shortcutRow(file: SourceFile, site: Site): ServiceCommand | undefined {
+  const arg = site.call.getArguments()[0];
+  const kind = arg ? kindOfTarget(file, arg) : undefined;
+  const service = site.action === "on" ? "turn_on" : site.action === "off" ? "turn_off" : "toggle";
+  return kind
+    ? SERVICE_COMMANDS[`${kind}.${service}`]?.find((r) => r.data === undefined)
+    : undefined;
+}
+
+function shortcutEdit(file: SourceFile, site: Site, bound: Bound): Edit | string {
+  const { call, action } = site;
+  const arg = call.getArguments()[0];
+  const scope = scopeFunction(call);
+  const found = shortcutRow(file, site);
+  const held = shortcutWhy(action, found);
+  if (!arg || !scope || call.getArguments().length !== 1 || !targetOk(arg, scope)) return held;
+  if (!found) return held;
+  const row = { row: found, keys: new Map<string, Node>() };
+  const made = bound.bind(call, { match: row, target: arg, scope });
+  if (!made) return held;
+  return {
+    start: call.getStart(),
+    end: call.getEnd(),
+    text: `${made.name}.run(${made.argument})`,
+    status: "done",
+  };
+}
+
 export const serviceShortcuts: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-service-shortcuts", (_f, imports) => {
       const plan = emptyPlan();
       const bound = new Bound(file, imports);
-      const replaced: CallExpression[] = [];
       const spent = new Map<Node, { binding: Binding; calls: CallExpression[] }>();
-      const hookCalls = ["useTurnOn", "useTurnOff", "useToggle"].flatMap((hook) =>
-        importedCalls(file, MODULES, hook).map((call) => ({ call, action: SHORTCUTS[hook] })),
-      );
-      const services = importedCalls(file, MODULES, "useService");
-      const sites: { call: CallExpression; action: "on" | "off" | "toggle"; binding?: Binding }[] =
-        [];
-      const consider = (
-        callee: Node,
-        action: "on" | "off" | "toggle" | undefined,
-        site: Binding | undefined,
-      ) => {
-        if (!action) return;
-        const parent = callee.getParent();
-        if (isCall(parent) && parent.getExpression() === callee) {
-          sites.push({ call: parent, action, ...(site ? { binding: site } : {}) });
-        }
-      };
-      for (const { call, action } of hookCalls) {
-        const decl = call.getParent();
-        if (Node.isVariableDeclaration(decl) && Node.isIdentifier(decl.getNameNode())) {
-          for (const ref of localReferences(decl.getNameNode() as never)) {
-            if (ref !== decl.getNameNode()) consider(ref, action, { decl });
-          }
-        } else consider(call, action, undefined);
-      }
-      for (const service of services) {
-        const decl = service.getParent();
-        const access = service.getParent();
-        if (Node.isPropertyAccessExpression(access))
-          consider(access, SHORTCUTS[access.getName()], undefined);
-        if (!Node.isVariableDeclaration(decl)) continue;
-        const pattern = decl.getNameNode();
-        if (Node.isObjectBindingPattern(pattern)) {
-          for (const element of pattern.getElements()) {
-            const key = element.getPropertyNameNode()?.getText() ?? element.getNameNode().getText();
-            const local = element.getNameNode();
-            if (!SHORTCUTS[key] || !Node.isIdentifier(local)) continue;
-            for (const ref of localReferences(local)) {
-              if (ref !== local) consider(ref, SHORTCUTS[key], { decl, element });
-            }
-          }
-        }
-      }
-      for (const { call, action, binding } of sites) {
-        const arg = call.getArguments()[0];
-        const scope = scopeFunction(call);
-        const kind = arg ? kindOfTarget(file, arg) : undefined;
-        const service = action === "on" ? "turn_on" : action === "off" ? "turn_off" : "toggle";
-        const found = kind
-          ? SERVICE_COMMANDS[`${kind}.${service}`]?.find((r) => r.data === undefined)
-          : undefined;
-        const held = shortcutWhy(action, found);
-        if (!arg || !scope || call.getArguments().length !== 1 || !targetOk(arg, scope)) {
-          plan.held.push({ start: call.getStart(), status: "fix", message: held });
+      for (const site of [...hookSites(file), ...serviceSites(file)]) {
+        const made = shortcutEdit(file, site, bound);
+        if (typeof made === "string") {
+          plan.held.push({ start: site.call.getStart(), status: "fix", message: made });
           continue;
         }
-        if (!found) {
-          plan.held.push({ start: call.getStart(), status: "fix", message: held });
-          continue;
-        }
-        const row = { row: found, keys: new Map<string, Node>() };
-        const made = bound.bind(call, { match: row, target: arg, scope });
-        if (!made) {
-          plan.held.push({ start: call.getStart(), status: "fix", message: held });
-          continue;
-        }
-        plan.edits.push({
-          start: call.getStart(),
-          end: call.getEnd(),
-          text: `${made.name}.run(${made.argument})`,
-          status: "done",
-        });
-        replaced.push(call);
-        if (binding) {
-          const key = binding.element ?? binding.decl;
-          const entry = spent.get(key) ?? { binding, calls: [] };
-          entry.calls.push(call);
-          spent.set(key, entry);
-        }
+        plan.edits.push(made);
+        if (!site.binding) continue;
+        const key = site.binding.element ?? site.binding.decl;
+        const entry = spent.get(key) ?? { binding: site.binding, calls: [] };
+        entry.calls.push(site.call);
+        spent.set(key, entry);
       }
       plan.edits.push(...bound.edits());
-      const prune = (name: string) => {
+      const prune = () => {
         for (const hook of ["useTurnOn", "useTurnOff", "useToggle", "useService"])
           imports.prune(MODULES, hook);
-        void name;
       };
       for (const { binding, calls } of spent.values()) dropIfSpent(binding, calls, plan, prune);
       return plan;
@@ -366,95 +394,107 @@ export const commandOptions: RuleImpl = {
 
 const HAS = "Read go.done(key) from the press command, which says an entity's press went through.";
 
+type PlanImports = Parameters<Parameters<typeof rewriteFile>[3]>[1];
+
+function rewriteCommands(
+  file: SourceFile,
+  name: string,
+  refs: readonly Node[],
+  plan: Plan,
+  imports: PlanImports,
+): Node[] {
+  const left: Node[] = [];
+  for (const command of importedCalls(file, [SDK], "useEntityCommand")) {
+    const rewritten = confirmed(command, name);
+    if (!rewritten) continue;
+    plan.edits.push({
+      start: command.getStart(),
+      end: command.getEnd(),
+      text: rewritten.text,
+      status: "done",
+    });
+    const binding = serviceCalls(file).find((f) => f.call === rewritten.inner)?.binding;
+    if (binding) {
+      dropIfSpent(binding, [rewritten.inner], plan, (hook) => imports.prune(MODULES, hook));
+    }
+    left.push(...refs.filter((ref) => command.containsRange(ref.getStart(), ref.getEnd())));
+  }
+  return left;
+}
+
+function dropDoneAttrs(refs: readonly Node[], left: Node[], plan: Plan): void {
+  for (const ref of refs) {
+    const access = ref.getParent();
+    if (left.includes(ref)) continue;
+    const attrHolder = access?.getParent()?.getParent()?.getParent();
+    if (
+      Node.isPropertyAccessExpression(access) &&
+      access.getName() === "done" &&
+      Node.isJsxAttribute(attrHolder as Node) &&
+      (attrHolder as JsxAttribute).getNameNode().getText() === "confirmed"
+    ) {
+      plan.edits.push({ ...attrRange(attrHolder as JsxAttribute), text: "", status: "done" });
+      left.push(ref);
+    }
+  }
+}
+
+function dropPlainConfirm(file: SourceFile, plan: Plan): void {
+  for (const el of [
+    ...file.getDescendantsOfKind(SyntaxKind.JsxSelfClosingElement),
+    ...file.getDescendantsOfKind(SyntaxKind.JsxElement),
+  ]) {
+    if (!/\.Action$/.test(tagText(el))) continue;
+    const attr = openingOf(el)
+      .getAttributes()
+      .find((a) => Node.isJsxAttribute(a) && a.getNameNode().getText() === "confirm");
+    if (
+      attr &&
+      Node.isJsxAttribute(attr) &&
+      (!attr.getInitializer() || attr.getInitializer()?.getText() === "{true}")
+    ) {
+      plan.edits.push({ ...attrRange(attr), text: "", status: "done" });
+    }
+  }
+}
+
+function confirmHook(file: SourceFile, hook: CallExpression, plan: Plan, imports: PlanImports) {
+  const decl = hook.getParent();
+  const statement = Node.isVariableDeclaration(decl) ? decl.getVariableStatement() : undefined;
+  const name = Node.isVariableDeclaration(decl) ? decl.getNameNode() : undefined;
+  if (!statement || !name || !Node.isIdentifier(name) || statement.getDeclarations().length !== 1)
+    return;
+  const refs = localReferences(name).filter((ref) => ref !== name);
+  const left = rewriteCommands(file, name.getText(), refs, plan, imports);
+  dropDoneAttrs(refs, left, plan);
+  dropPlainConfirm(file, plan);
+  const remaining = refs.filter((ref) => !left.includes(ref));
+  for (const ref of remaining) {
+    plan.held.push({
+      start: ref.getParent()?.getStart() ?? ref.getStart(),
+      status: "fix",
+      message: HAS,
+    });
+  }
+  if (!remaining.length) {
+    plan.edits.push({ ...lineRange(statement), text: "" });
+    imports.prune([SDK], "useConfirm");
+  }
+}
+
 export const confirmRule: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-confirm", (_f, imports) => {
       const plan = emptyPlan();
       for (const hook of importedCalls(file, [SDK], "useConfirm")) {
-        const decl = hook.getParent();
-        const statement = Node.isVariableDeclaration(decl)
-          ? decl.getVariableStatement()
-          : undefined;
-        const name = Node.isVariableDeclaration(decl) ? decl.getNameNode() : undefined;
-        if (
-          !statement ||
-          !name ||
-          !Node.isIdentifier(name) ||
-          statement.getDeclarations().length !== 1
-        )
-          continue;
-        const refs = localReferences(name).filter((ref) => ref !== name);
-        const left: Node[] = [];
-        for (const command of importedCalls(file, [SDK], "useEntityCommand")) {
-          const rewritten = confirmed(command, name.getText());
-          if (rewritten) {
-            plan.edits.push({
-              start: command.getStart(),
-              end: command.getEnd(),
-              text: rewritten.text,
-              status: "done",
-            });
-            const binding = serviceCalls(file).find((f) => f.call === rewritten.inner)?.binding;
-            if (binding) {
-              dropIfSpent(binding, [rewritten.inner], plan, (hook) => imports.prune(MODULES, hook));
-            }
-            for (const ref of refs) {
-              if (command.containsRange(ref.getStart(), ref.getEnd())) left.push(ref);
-            }
-          }
-        }
-        for (const ref of refs) {
-          const access = ref.getParent();
-          if (left.includes(ref)) continue;
-          const attrHolder = access?.getParent()?.getParent()?.getParent();
-          if (
-            Node.isPropertyAccessExpression(access) &&
-            access.getName() === "done" &&
-            Node.isJsxAttribute(attrHolder as Node) &&
-            (attrHolder as JsxAttribute).getNameNode().getText() === "confirmed"
-          ) {
-            plan.edits.push({ ...attrRange(attrHolder as JsxAttribute), text: "", status: "done" });
-            left.push(ref);
-          }
-        }
-        for (const el of [
-          ...file.getDescendantsOfKind(SyntaxKind.JsxSelfClosingElement),
-          ...file.getDescendantsOfKind(SyntaxKind.JsxElement),
-        ]) {
-          if (!/\.Action$/.test(tagText(el))) continue;
-          const attr = openingOf(el)
-            .getAttributes()
-            .find((a) => Node.isJsxAttribute(a) && a.getNameNode().getText() === "confirm");
-          if (
-            attr &&
-            Node.isJsxAttribute(attr) &&
-            (!attr.getInitializer() || attr.getInitializer()?.getText() === "{true}")
-          ) {
-            plan.edits.push({ ...attrRange(attr), text: "", status: "done" });
-          }
-        }
-        const remaining = refs.filter((ref) => !left.includes(ref));
-        for (const ref of remaining) {
-          plan.held.push({
-            start: ref.getParent()?.getStart() ?? ref.getStart(),
-            status: "fix",
-            message: HAS,
-          });
-        }
-        if (!remaining.length) {
-          plan.edits.push({ ...lineRange(statement), text: "" });
-          imports.prune([SDK], "useConfirm");
-        }
+        confirmHook(file, hook, plan, imports);
       }
       return plan;
     });
   },
 };
 
-function confirmed(
-  command: CallExpression,
-  confirm: string,
-): { text: string; inner: CallExpression } | undefined {
+function sendRun(command: CallExpression, confirm: string): CallExpression | undefined {
   const arg = unwrapParens(command.getArguments()[0]);
   if (!arg || !Node.isObjectLiteralExpression(arg) || arg.getProperties().length !== 1)
     return undefined;
@@ -466,13 +506,19 @@ function confirmed(
   const body = fn && Node.isArrowFunction(fn) ? unwrapParens(fn.getBody()) : undefined;
   if (!body || !isCall(body)) return undefined;
   const callee = body.getExpression();
-  if (
-    !Node.isPropertyAccessExpression(callee) ||
-    callee.getName() !== "run" ||
-    callee.getExpression().getText() !== confirm
-  ) {
-    return undefined;
-  }
+  const runs =
+    Node.isPropertyAccessExpression(callee) &&
+    callee.getName() === "run" &&
+    callee.getExpression().getText() === confirm;
+  return runs ? body : undefined;
+}
+
+function confirmed(
+  command: CallExpression,
+  confirm: string,
+): { text: string; inner: CallExpression } | undefined {
+  const body = sendRun(command, confirm);
+  if (!body) return undefined;
   const inner = unwrapParens(body.getArguments()[0]);
   const call = inner && Node.isArrowFunction(inner) ? unwrapParens(inner.getBody()) : undefined;
   if (!call || !isCall(call)) return undefined;

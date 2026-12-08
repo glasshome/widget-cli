@@ -5,5 +5,7 @@
   "porch.off": "Off",
   "porch.pinned": "Pinned",
   "porch.loose": "Loose",
-  "porch.door": "Door"
+  "porch.door": "Door",
+  "porch.read": "Read",
+  "porch.stray": "Stray"
 }

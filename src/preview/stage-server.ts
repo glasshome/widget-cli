@@ -77,6 +77,56 @@ export interface StageServerOptions {
 }
 
 /** Serves one page: its stage files, built bundles, widget manifests and icons, under the CLI's own CSP. */
+function eventStream(listeners: Set<ReadableStreamDefaultController<Uint8Array>>): Response {
+  const encoder = new TextEncoder();
+  let own: ReadableStreamDefaultController<Uint8Array> | undefined;
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      own = controller;
+      listeners.add(controller);
+      controller.enqueue(encoder.encode(": open\n\n"));
+    },
+    cancel() {
+      if (own) listeners.delete(own);
+    },
+  });
+  return new Response(stream, {
+    headers: { ...headers("text/event-stream", BOARD_CSP), "Cache-Control": "no-store" },
+  });
+}
+
+function widgetResponse(opts: StageServerOptions, path: string): Response | undefined {
+  const bundle = BUNDLE.exec(path);
+  if (bundle?.[1] && bundle[2] && opts.widgets.includes(bundle[1])) {
+    const file = widgetDistPaths(opts.distDir, bundle[1])[bundle[2] === "js" ? "js" : "css"];
+    return existsSync(file) ? text(readFileSync(file, "utf8")) : text("Not Found", 404);
+  }
+  const manifest = MANIFEST.exec(path);
+  if (
+    manifest?.[1] &&
+    opts.widgets.includes(manifest[1]) &&
+    existsSync(opts.manifestPath(manifest[1]))
+  ) {
+    return text(readFileSync(opts.manifestPath(manifest[1]), "utf8"));
+  }
+  return undefined;
+}
+
+function assetResponse(opts: StageServerOptions, url: URL): Response {
+  const path = url.pathname;
+  const widget = widgetResponse(opts, path);
+  if (widget) return widget;
+  const icons = ICONS.exec(path);
+  if (icons?.[1]) return iconsFor(icons[1], url.searchParams.get("icons"));
+
+  const file = path === "/" ? "index.html" : path.slice(1);
+  const bytes = opts.files.get(file);
+  const type = MIME[file.slice(file.lastIndexOf(".") + 1)] ?? "application/octet-stream";
+  return bytes
+    ? new Response(new Uint8Array(bytes), { headers: headers(type) })
+    : text("Not Found", 404);
+}
+
 export function startStageServer(opts: StageServerOptions): {
   origin: string;
   rebuilt: (names: string[], findings?: string[]) => void;
@@ -104,44 +154,8 @@ export function startStageServer(opts: StageServerOptions): {
         );
       if (path === "/findings.json")
         return boardResponse(JSON.stringify(Object.fromEntries(findings)), "application/json");
-      if (path === "/events") {
-        let own: ReadableStreamDefaultController<Uint8Array> | undefined;
-        const stream = new ReadableStream<Uint8Array>({
-          start(controller) {
-            own = controller;
-            listeners.add(controller);
-            controller.enqueue(encoder.encode(": open\n\n"));
-          },
-          cancel() {
-            if (own) listeners.delete(own);
-          },
-        });
-        return new Response(stream, {
-          headers: { ...headers("text/event-stream", BOARD_CSP), "Cache-Control": "no-store" },
-        });
-      }
-
-      const bundle = BUNDLE.exec(path);
-      if (bundle?.[1] && bundle[2] && opts.widgets.includes(bundle[1])) {
-        const file = widgetDistPaths(opts.distDir, bundle[1])[bundle[2] === "js" ? "js" : "css"];
-        return existsSync(file) ? text(readFileSync(file, "utf8")) : text("Not Found", 404);
-      }
-      const manifest = MANIFEST.exec(path);
-      if (
-        manifest?.[1] &&
-        opts.widgets.includes(manifest[1]) &&
-        existsSync(opts.manifestPath(manifest[1]))
-      )
-        return text(readFileSync(opts.manifestPath(manifest[1]), "utf8"));
-      const icons = ICONS.exec(path);
-      if (icons?.[1]) return iconsFor(icons[1], url.searchParams.get("icons"));
-
-      const file = path === "/" ? "index.html" : path.slice(1);
-      const bytes = opts.files.get(file);
-      const type = MIME[file.slice(file.lastIndexOf(".") + 1)] ?? "application/octet-stream";
-      return bytes
-        ? new Response(new Uint8Array(bytes), { headers: headers(type) })
-        : text("Not Found", 404);
+      if (path === "/events") return eventStream(listeners);
+      return assetResponse(opts, url);
     },
   });
   return {

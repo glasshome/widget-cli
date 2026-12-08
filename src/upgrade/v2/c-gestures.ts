@@ -1,10 +1,13 @@
 import {
+  type CallExpression,
   type FunctionDeclaration,
   type JsxAttribute,
   Node,
   type ObjectLiteralExpression,
+  type PropertyAssignment,
   type SourceFile,
   SyntaxKind,
+  type VariableStatement,
 } from "ts-morph";
 import { localReferences } from "./ast";
 import { emptyPlan } from "./dialog-kit";
@@ -18,10 +21,10 @@ import {
   stringValue,
   tagText,
 } from "./jsx-tools";
-import { dialogHooksIn, retireHooks } from "./sheet-kit";
+import { type DialogHook, dialogHooksIn, retireHooks } from "./sheet-kit";
 import { importedCalls, localsOf, scopeFunction, SDK } from "./sdk-kit";
 import { lineRange, removeProperty } from "./sdk-syntax";
-import { type Edit, rewriteFile } from "./solid-edit";
+import { type Edit, type Plan, rewriteFile } from "./solid-edit";
 import { ruleWhy } from "./solid-kit";
 import {
   attrExpression,
@@ -40,6 +43,8 @@ const SLIDE_PACE =
 const DIALOG_LEFT =
   "This hold opens a WidgetDialog that is still on the widget. Move its sheet onto <Widget> (C-widget-sheet), then run the upgrade again.";
 const TAP_HOLD_SLIDE = new Set(["tap", "hold", "slide"]);
+
+type PlanImports = Parameters<Parameters<typeof rewriteFile>[3]>[1];
 
 interface Wrapper {
   fn: Node;
@@ -65,29 +70,33 @@ function propsTypeMember(file: SourceFile, fn: Node): Node | undefined {
   return members.find((m) => Node.isPropertySignature(m) && m.getName() === "gestures");
 }
 
-function wrappers(file: SourceFile): Wrapper[] {
+function wrapperAt(file: SourceFile, fn: Node, name: string): Wrapper[] {
+  if (!/^[A-Z]/.test(name)) return [];
+  const param = (fn as FunctionDeclaration).getParameters()[0]?.getNameNode();
+  if (!param || !Node.isIdentifier(param)) return [];
   const found: Wrapper[] = [];
+  for (const el of widgetTags(file)) {
+    if (!fn.containsRange(el.getStart(), el.getEnd())) continue;
+    const attr = attrNamed(el, "gestures");
+    if (attr && attrExpression(attr)?.getText() === `${param.getText()}.gestures`) {
+      found.push({ fn, name, forward: attr, type: propsTypeMember(file, fn) });
+    }
+  }
+  return found;
+}
+
+function wrappers(file: SourceFile): Wrapper[] {
   const candidates = [
     ...file.getFunctions(),
     ...file
       .getVariableDeclarations()
       .map((d) => ({ name: d.getName(), fn: functionOf(file, d.getName()) })),
   ];
-  for (const candidate of candidates) {
+  return candidates.flatMap((candidate) => {
     const fn = "fn" in candidate ? candidate.fn : (candidate as FunctionDeclaration);
     const name = "fn" in candidate ? candidate.name : (candidate as FunctionDeclaration).getName();
-    if (!fn || !name || !/^[A-Z]/.test(name)) continue;
-    const param = fn.getParameters()[0]?.getNameNode();
-    if (!param || !Node.isIdentifier(param)) continue;
-    for (const el of widgetTags(file)) {
-      if (!fn.containsRange(el.getStart(), el.getEnd())) continue;
-      const attr = attrNamed(el, "gestures");
-      if (attr && attrExpression(attr)?.getText() === `${param.getText()}.gestures`) {
-        found.push({ fn, name, forward: attr, type: propsTypeMember(file, fn) });
-      }
-    }
-  }
-  return found;
+    return fn && name ? wrapperAt(file, fn, name) : [];
+  });
 }
 
 function configObject(call: Node): ObjectLiteralExpression | undefined {
@@ -102,6 +111,54 @@ interface Translated {
   delay: boolean;
 }
 
+const nameOf = (prop: Node): string | undefined =>
+  propertyKey(prop) ?? (Node.isShorthandPropertyAssignment(prop) ? prop.getName() : undefined);
+
+const valueTextOf = (prop: Node): string | undefined =>
+  Node.isPropertyAssignment(prop)
+    ? prop.getInitializer()?.getText()
+    : Node.isShorthandPropertyAssignment(prop)
+      ? prop.getName()
+      : undefined;
+
+/** The `hold` object's action and whether it set a delay, or undefined for a shape the upgrade does not read. */
+function holdParts(value: ObjectLiteralExpression): { action: string; delay: boolean } | undefined {
+  let action: string | undefined;
+  let delay = false;
+  for (const inner of value.getProperties()) {
+    const name = nameOf(inner);
+    const text = valueTextOf(inner);
+    if (name === "action" && text) action = text;
+    else if (name === "delay") delay = true;
+    else return undefined;
+  }
+  return action ? { action, delay } : undefined;
+}
+
+interface Piece {
+  attr: string | undefined;
+  delay: boolean;
+}
+
+function translateProp(prop: Node, openers: ReadonlySet<string>): Piece | undefined {
+  const key = nameOf(prop);
+  if (!key || !TAP_HOLD_SLIDE.has(key)) return undefined;
+  const value = Node.isPropertyAssignment(prop)
+    ? prop.getInitializer()
+    : Node.isShorthandPropertyAssignment(prop)
+      ? prop.getNameNode()
+      : undefined;
+  if (!value) return undefined;
+  if (key !== "hold") return { attr: `${key}={${value.getText()}}`, delay: false };
+  if (!Node.isObjectLiteralExpression(value)) return undefined;
+  const hold = holdParts(value);
+  if (!hold) return undefined;
+  return {
+    attr: openers.has(hold.action) ? undefined : `hold={${hold.action}}`,
+    delay: hold.delay,
+  };
+}
+
 function translate(
   object: ObjectLiteralExpression,
   openers: ReadonlySet<string>,
@@ -109,36 +166,10 @@ function translate(
   const attrs: string[] = [];
   let delay = false;
   for (const prop of object.getProperties()) {
-    const key =
-      propertyKey(prop) ?? (Node.isShorthandPropertyAssignment(prop) ? prop.getName() : undefined);
-    if (!key || !TAP_HOLD_SLIDE.has(key)) return undefined;
-    const value = Node.isPropertyAssignment(prop)
-      ? prop.getInitializer()
-      : Node.isShorthandPropertyAssignment(prop)
-        ? prop.getNameNode()
-        : undefined;
-    if (!value) return undefined;
-    if (key !== "hold") {
-      attrs.push(`${key}={${value.getText()}}`);
-      continue;
-    }
-    if (!Node.isObjectLiteralExpression(value)) return undefined;
-    let action: string | undefined;
-    for (const inner of value.getProperties()) {
-      const name =
-        propertyKey(inner) ??
-        (Node.isShorthandPropertyAssignment(inner) ? inner.getName() : undefined);
-      const text = Node.isPropertyAssignment(inner)
-        ? inner.getInitializer()?.getText()
-        : Node.isShorthandPropertyAssignment(inner)
-          ? inner.getName()
-          : undefined;
-      if (name === "action" && text) action = text;
-      else if (name === "delay") delay = true;
-      else return undefined;
-    }
-    if (!action) return undefined;
-    if (!openers.has(action)) attrs.push(`hold={${action}}`);
+    const piece = translateProp(prop, openers);
+    if (!piece) return undefined;
+    if (piece.delay) delay = true;
+    if (piece.attr !== undefined) attrs.push(piece.attr);
   }
   return { attrs, delay };
 }
@@ -164,112 +195,165 @@ const CLEANUP = (ref: Node): Node | undefined => {
     : undefined;
 };
 
+interface GestureRun {
+  file: SourceFile;
+  plan: Plan;
+  imports: PlanImports;
+  shells: Map<string, Wrapper>;
+  used: Set<Wrapper>;
+  handled: Set<Node>;
+}
+
+function gestureTarget(
+  run: GestureRun,
+  attr: JsxAttribute,
+): { tag: JsxTag; wrapper?: Wrapper } | undefined {
+  const tag = attr.getFirstAncestor(
+    (a) => Node.isJsxOpeningElement(a) || Node.isJsxSelfClosingElement(a),
+  );
+  const el = tag?.getParent();
+  const owner = Node.isJsxElement(el) ? el : tag;
+  if (!owner || !(Node.isJsxElement(owner) || Node.isJsxSelfClosingElement(owner)))
+    return undefined;
+  if (widgetTags(run.file).includes(owner)) return { tag: owner };
+  const wrapper = run.shells.get(tagText(owner));
+  return wrapper && wrapper.type ? { tag: owner, wrapper } : undefined;
+}
+
+function dialogPropsStillRead(hooks: readonly DialogHook[]): boolean {
+  return hooks.some((hook) =>
+    hook.items.some(
+      (i) =>
+        i.key === "dialogProps" &&
+        localReferences(i.name).some(
+          (r) => r !== i.name && !r.getFirstAncestorByKind(SyntaxKind.ImportDeclaration),
+        ),
+    ),
+  );
+}
+
+function openerNames(hooks: readonly DialogHook[]): Set<string> {
+  return new Set(
+    hooks.flatMap((hook) =>
+      hook.items.filter((i) => i.key === "openDialog").map((i) => i.name.getText()),
+    ),
+  );
+}
+
+interface HookShape {
+  statement: VariableStatement;
+  attr: JsxAttribute | undefined;
+  cleanups: Node[];
+}
+
+function hookShape(call: CallExpression): HookShape | undefined {
+  const decl = call.getParent();
+  const name = Node.isVariableDeclaration(decl) ? decl.getNameNode() : undefined;
+  const statement = Node.isVariableDeclaration(decl) ? decl.getVariableStatement() : undefined;
+  if (!name || !Node.isIdentifier(name) || !statement || statement.getDeclarations().length !== 1)
+    return undefined;
+  const reads = localReferences(name).filter((ref) => ref !== name);
+  const attrs = reads.flatMap((ref) => gestureAttr(ref) ?? []);
+  const cleanups = reads.flatMap((ref) => CLEANUP(ref) ?? []);
+  if (attrs.length !== 1 || attrs.length + cleanups.length !== reads.length) return undefined;
+  return { statement, attr: attrs[0], cleanups };
+}
+
+interface Retired {
+  hooks: readonly DialogHook[];
+  openers: ReadonlySet<string>;
+  shape: HookShape;
+}
+
+function retireGesture(run: GestureRun, attr: JsxAttribute, result: Translated, retired: Retired) {
+  const { plan, imports } = run;
+  const { hooks, openers, shape } = retired;
+  const text = result.attrs.join(" ");
+  plan.edits.push({
+    ...(text ? { start: attr.getStart(), end: attr.getEnd() } : attrRange(attr)),
+    text,
+    status: result.delay ? "check" : "done",
+    ...(result.delay ? { message: ruleWhy("C-widget-gestures") } : {}),
+  });
+  plan.edits.push({ ...lineRange(shape.statement), text: "" });
+  for (const cleanup of shape.cleanups) plan.edits.push({ ...lineRange(cleanup), text: "" });
+  imports.prune([SDK], "useWidgetGestures");
+  const opensStill = [...openers].some((n) => new RegExp(`\\b${n}\\b`).test(text));
+  plan.edits.push(
+    ...retireHooks(hooks, [shape.statement], new Set(opensStill ? [] : ["openDialog"]), (n) =>
+      imports.prune([SDK], n),
+    ),
+  );
+  if (shape.cleanups.length) imports.prune(["solid-js"], "onCleanup");
+}
+
+function gestureHook(run: GestureRun, call: CallExpression): void {
+  const shape = hookShape(call);
+  if (!shape) return;
+  const { attr } = shape;
+  const target = attr ? gestureTarget(run, attr) : undefined;
+  const object = configObject(call);
+  const scope = scopeFunction(call);
+  const hooks =
+    scope && Node.isFunctionLikeDeclaration(scope)
+      ? dialogHooksIn(run.file, scope as ComponentFn)
+      : [];
+  const openers = openerNames(hooks);
+  const opensDialog = object
+    ? translate(object, openers)?.attrs.length !== translate(object, new Set())?.attrs.length
+    : false;
+  if (dialogPropsStillRead(hooks) && opensDialog) {
+    run.plan.held.push({ start: call.getStart(), status: "fix", message: DIALOG_LEFT });
+    return;
+  }
+  const result = object ? translate(object, openers) : undefined;
+  if (!attr || !target || !result) return;
+  if (["tap", "hold", "slide"].some((n) => attrNamed(target.tag, n))) return;
+  run.handled.add(attr);
+  if (target.wrapper) run.used.add(target.wrapper);
+  retireGesture(run, attr, result, { hooks, openers, shape });
+}
+
+function forwardShells(run: GestureRun): void {
+  for (const shell of run.used) {
+    if (!shell.type) continue;
+    run.plan.edits.push({
+      start: shell.forward.getStart(),
+      end: shell.forward.getEnd(),
+      text: "tap={props.tap} hold={props.hold} slide={props.slide}",
+    });
+    run.plan.edits.push(shellType(shell));
+  }
+}
+
+function leftOverGestures(run: GestureRun, shells: readonly Wrapper[]): void {
+  const sites = [...widgetTags(run.file), ...shells.flatMap((s) => callSites(run.file, s.name))];
+  for (const el of sites) {
+    const attr = attrNamed(el, "gestures");
+    if (!attr || run.handled.has(attr) || shells.some((s) => s.forward === attr && run.used.has(s)))
+      continue;
+    run.plan.held.push({ start: attr.getStart(), status: "fix", message: LEFT_OVER });
+  }
+}
+
 export const widgetGestures: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-widget-gestures", (_file, imports) => {
       const plan = emptyPlan();
-      const why = ruleWhy("C-widget-gestures");
       const shells = wrappers(file);
-      const shellNames = new Map(shells.map((w) => [w.name, w]));
-      const used = new Set<Wrapper>();
-      const handled = new Set<Node>();
-      const targetOf = (attr: JsxAttribute): { tag: JsxTag; wrapper?: Wrapper } | undefined => {
-        const tag = attr.getFirstAncestor(
-          (a) => Node.isJsxOpeningElement(a) || Node.isJsxSelfClosingElement(a),
-        );
-        const el = tag?.getParent();
-        const owner = Node.isJsxElement(el) ? el : tag;
-        if (!owner || !(Node.isJsxElement(owner) || Node.isJsxSelfClosingElement(owner)))
-          return undefined;
-        const name = tagText(owner);
-        if (widgetTags(file).includes(owner)) return { tag: owner };
-        const wrapper = shellNames.get(name);
-        return wrapper && wrapper.type ? { tag: owner, wrapper } : undefined;
+      const run: GestureRun = {
+        file,
+        plan,
+        imports,
+        shells: new Map(shells.map((w) => [w.name, w])),
+        used: new Set<Wrapper>(),
+        handled: new Set<Node>(),
       };
       for (const call of importedCalls(file, [SDK], "useWidgetGestures")) {
-        const decl = call.getParent();
-        const name = Node.isVariableDeclaration(decl) ? decl.getNameNode() : undefined;
-        const statement = Node.isVariableDeclaration(decl)
-          ? decl.getVariableStatement()
-          : undefined;
-        if (
-          !name ||
-          !Node.isIdentifier(name) ||
-          !statement ||
-          statement.getDeclarations().length !== 1
-        )
-          continue;
-        const reads = localReferences(name).filter((ref) => ref !== name);
-        const attrs = reads.flatMap((ref) => gestureAttr(ref) ?? []);
-        const cleanups = reads.flatMap((ref) => CLEANUP(ref) ?? []);
-        if (attrs.length !== 1 || attrs.length + cleanups.length !== reads.length) continue;
-        const [attr] = attrs;
-        const target = attr ? targetOf(attr) : undefined;
-        const object = configObject(call);
-        const scope = scopeFunction(call);
-        const hooks =
-          scope && Node.isFunctionLikeDeclaration(scope)
-            ? dialogHooksIn(file, scope as ComponentFn)
-            : [];
-        const openers = new Set(
-          hooks.flatMap((hook) =>
-            hook.items.filter((i) => i.key === "openDialog").map((i) => i.name.getText()),
-          ),
-        );
-        const dialogLeft = hooks.some((hook) =>
-          hook.items.some(
-            (i) =>
-              i.key === "dialogProps" &&
-              localReferences(i.name).some(
-                (r) => r !== i.name && !r.getFirstAncestorByKind(SyntaxKind.ImportDeclaration),
-              ),
-          ),
-        );
-        const opensDialog = object
-          ? translate(object, openers)?.attrs.length !== translate(object, new Set())?.attrs.length
-          : false;
-        if (dialogLeft && opensDialog) {
-          plan.held.push({ start: call.getStart(), status: "fix", message: DIALOG_LEFT });
-          continue;
-        }
-        const result = object ? translate(object, openers) : undefined;
-        if (!attr || !target || !result) continue;
-        if (["tap", "hold", "slide"].some((n) => attrNamed(target.tag, n))) continue;
-        handled.add(attr);
-        if (target.wrapper) used.add(target.wrapper);
-        const text = result.attrs.join(" ");
-        plan.edits.push({
-          ...(text ? { start: attr.getStart(), end: attr.getEnd() } : attrRange(attr)),
-          text,
-          status: result.delay ? "check" : "done",
-          ...(result.delay ? { message: why } : {}),
-        });
-        plan.edits.push({ ...lineRange(statement), text: "" });
-        for (const cleanup of cleanups) plan.edits.push({ ...lineRange(cleanup), text: "" });
-        imports.prune([SDK], "useWidgetGestures");
-        const opensStill = [...openers].some((n) => new RegExp(`\\b${n}\\b`).test(text));
-        plan.edits.push(
-          ...retireHooks(hooks, [statement], new Set(opensStill ? [] : ["openDialog"]), (n) =>
-            imports.prune([SDK], n),
-          ),
-        );
-        if (cleanups.length) imports.prune(["solid-js"], "onCleanup");
+        gestureHook(run, call);
       }
-      for (const shell of used) {
-        if (!shell.type) continue;
-        plan.edits.push({
-          start: shell.forward.getStart(),
-          end: shell.forward.getEnd(),
-          text: "tap={props.tap} hold={props.hold} slide={props.slide}",
-        });
-        plan.edits.push(shellType(shell));
-      }
-      for (const el of [...widgetTags(file), ...shells.flatMap((s) => callSites(file, s.name))]) {
-        const attr = attrNamed(el, "gestures");
-        if (!attr || handled.has(attr) || shells.some((s) => s.forward === attr && used.has(s)))
-          continue;
-        plan.held.push({ start: attr.getStart(), status: "fix", message: LEFT_OVER });
-      }
+      forwardShells(run);
+      leftOverGestures(run, shells);
       return plan;
     });
   },
@@ -297,52 +381,72 @@ function shellType(shell: Wrapper): Edit {
 const UNPAIRED =
   "<Widget> draws the slide's fill itself from its slide prop, so this Widget.SliderFill would draw a second one. Pass the slide on the <Widget> around it, or delete the fill.";
 
+interface FillRun {
+  file: SourceFile;
+  plan: Plan;
+  fills: JsxTag[];
+  widgets: JsxTag[];
+  removed: Set<JsxTag>;
+}
+
+function fillOwner(run: FillRun, fill: JsxTag) {
+  return fill.getFirstAncestor(
+    (a) => (Node.isJsxElement(a) || Node.isJsxSelfClosingElement(a)) && run.widgets.includes(a),
+  );
+}
+
+function pairedFills(run: FillRun, el: JsxTag, object: ObjectLiteralExpression): JsxTag[] {
+  const valueProp = object.getProperty("value");
+  const value =
+    valueProp && Node.isPropertyAssignment(valueProp) ? valueProp.getInitializer() : undefined;
+  return run.fills
+    .filter((f) => fillOwner(run, f) === el)
+    .filter((fill) => {
+      const attr = attrNamed(fill, "value");
+      return !!attr && !!value && attrValue(attr)?.getText() === value.getText();
+    });
+}
+
+function widgetFill(run: FillRun, el: JsxTag): void {
+  const slide = attrNamed(el, "slide");
+  const object = slide ? unwrapParens(attrExpression(slide)) : undefined;
+  if (!slide || !object || !Node.isObjectLiteralExpression(object)) return;
+  const inside = run.fills.filter((f) => fillOwner(run, f) === el);
+  const paired = pairedFills(run, el, object);
+  if (paired.length === 1 && paired[0]) {
+    const fill = paired[0];
+    run.removed.add(fill);
+    run.plan.edits.push({ ...lineRange(fill), text: "", status: "done" });
+    const klass = attrNamed(el, "class");
+    if (klass && durationOnly(klass)) run.plan.edits.push({ ...attrRange(klass), text: "" });
+  } else if (!inside.length && !attrNamed(el, "slideFill")) {
+    run.plan.held.push({
+      start: slide.getStart(),
+      status: "fix",
+      message: ruleWhy("C-slide-fill"),
+    });
+  }
+}
+
 export const slideFill: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-slide-fill", () => {
       const plan = emptyPlan();
-      const fills = [...partTags(file, "SliderFill"), ...flatFills(file)];
-      const widgets = widgetTags(file);
-      const owner = (fill: JsxTag) =>
-        fill.getFirstAncestor(
-          (a) => (Node.isJsxElement(a) || Node.isJsxSelfClosingElement(a)) && widgets.includes(a),
-        );
-      const removed = new Set<JsxTag>();
-      for (const el of widgets) {
-        const slide = attrNamed(el, "slide");
-        const object = slide ? unwrapParens(attrExpression(slide)) : undefined;
-        if (!slide || !object || !Node.isObjectLiteralExpression(object)) continue;
-        const valueProp = object.getProperty("value");
-        const value =
-          valueProp && Node.isPropertyAssignment(valueProp)
-            ? valueProp.getInitializer()
-            : undefined;
-        const inside = fills.filter((f) => owner(f) === el);
-        const paired = inside.filter((fill) => {
-          const attr = attrNamed(fill, "value");
-          return !!attr && !!value && attrValue(attr)?.getText() === value.getText();
-        });
-        if (paired.length === 1 && paired[0]) {
-          const fill = paired[0];
-          removed.add(fill);
-          plan.edits.push({ ...lineRange(fill), text: "", status: "done" });
-          const klass = attrNamed(el, "class");
-          if (klass && durationOnly(klass)) plan.edits.push({ ...attrRange(klass), text: "" });
-        } else if (!inside.length && !attrNamed(el, "slideFill")) {
-          plan.held.push({
-            start: slide.getStart(),
-            status: "fix",
-            message: ruleWhy("C-slide-fill"),
-          });
-        }
-      }
+      const run: FillRun = {
+        file,
+        plan,
+        fills: [...partTags(file, "SliderFill"), ...flatFills(file)],
+        widgets: widgetTags(file),
+        removed: new Set<JsxTag>(),
+      };
+      for (const el of run.widgets) widgetFill(run, el);
       const ownFill = (fill: JsxTag) => {
-        const widget = owner(fill);
+        const widget = fillOwner(run, fill);
         const off = widget && attrNamed(widget as JsxTag, "slideFill");
         return !!off && attrExpression(off)?.getText() === "false";
       };
-      for (const fill of fills) {
-        if (!removed.has(fill) && !ownFill(fill)) {
+      for (const fill of run.fills) {
+        if (!run.removed.has(fill) && !ownFill(fill)) {
           plan.held.push({ start: fill.getStart(), status: "fix", message: UNPAIRED });
         }
       }
@@ -375,37 +479,42 @@ function durationOnly(klass: JsxAttribute): boolean {
   return words.includes("duration-0") && words.includes("");
 }
 
+function slideObjects(file: SourceFile): ObjectLiteralExpression[] {
+  const objects: ObjectLiteralExpression[] = [];
+  for (const el of widgetTags(file)) {
+    const slide = attrNamed(el, "slide");
+    const object = slide ? unwrapParens(attrExpression(slide)) : undefined;
+    if (object && Node.isObjectLiteralExpression(object)) objects.push(object);
+  }
+  for (const call of importedCalls(file, [SDK], "useWidgetGestures")) {
+    const slide = configObject(call)?.getProperty("slide");
+    const object = slide && Node.isPropertyAssignment(slide) ? slide.getInitializer() : undefined;
+    if (object && Node.isObjectLiteralExpression(object)) objects.push(object);
+  }
+  return objects;
+}
+
+function pacedByTimer(file: SourceFile, prop: PropertyAssignment): boolean {
+  const handler = prop.getInitializer();
+  const fn = handler && (Node.isIdentifier(handler) ? functionOf(file, handler) : handler);
+  return !!fn
+    ?.getDescendantsOfKind(SyntaxKind.CallExpression)
+    .some((c) => c.getExpression().getText() === "setTimeout");
+}
+
 export const slidePace: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-slide-pace", () => {
       const plan = emptyPlan();
-      const objects: ObjectLiteralExpression[] = [];
-      for (const el of widgetTags(file)) {
-        const slide = attrNamed(el, "slide");
-        const object = slide ? unwrapParens(attrExpression(slide)) : undefined;
-        if (object && Node.isObjectLiteralExpression(object)) objects.push(object);
-      }
-      for (const call of importedCalls(file, [SDK], "useWidgetGestures")) {
-        const config = configObject(call);
-        const slide = config?.getProperty("slide");
-        const object =
-          slide && Node.isPropertyAssignment(slide) ? slide.getInitializer() : undefined;
-        if (object && Node.isObjectLiteralExpression(object)) objects.push(object);
-      }
-      for (const object of objects) {
+      for (const object of slideObjects(file)) {
         for (const prop of object.getProperties()) {
           const key = propertyKey(prop);
           if (key === "activationDelay") {
             plan.edits.push({ ...removeProperty(object, prop), text: "", status: "done" });
           } else if (key === "onChange" && Node.isPropertyAssignment(prop)) {
-            const handler = prop.getInitializer();
-            const fn =
-              handler && (Node.isIdentifier(handler) ? functionOf(file, handler) : handler);
-            const timed = fn
-              ?.getDescendantsOfKind(SyntaxKind.CallExpression)
-              .some((c) => c.getExpression().getText() === "setTimeout");
-            if (timed)
+            if (pacedByTimer(file, prop)) {
               plan.held.push({ start: prop.getStart(), status: "fix", message: SLIDE_PACE });
+            }
           }
         }
       }

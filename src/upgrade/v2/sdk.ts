@@ -76,44 +76,48 @@ function contextNames(file: SourceFile): Set<string> {
   return bound;
 }
 
+function dimensionReads(file: SourceFile, bound: ReadonlySet<string>, hooks: ReadonlySet<Node>) {
+  return file.getDescendantsOfKind(SyntaxKind.PropertyAccessExpression).flatMap((access) => {
+    const receiver = access.getExpression();
+    const isContext =
+      (Node.isIdentifier(receiver) && bound.has(receiver.getText())) ||
+      (Node.isCallExpression(receiver) && hooks.has(receiver));
+    const name = access.getNameNode();
+    if (!isContext || name.getText() !== "dimensions") return [];
+    return [{ start: name.getStart(), end: name.getEnd(), text: "size", status: "done" as const }];
+  });
+}
+
+function dimensionBindings(hooks: ReadonlySet<Node>) {
+  return [...hooks].flatMap((call) => {
+    const decl = call.getParent();
+    const pattern = Node.isVariableDeclaration(decl) ? decl.getNameNode() : undefined;
+    if (!pattern || !Node.isObjectBindingPattern(pattern)) return [];
+    return pattern.getElements().flatMap((element) => {
+      const key = element.getPropertyNameNode()?.getText() ?? element.getName();
+      if (key !== "dimensions") return [];
+      const local = element.getName();
+      return [
+        {
+          start: element.getStart(),
+          end: element.getEnd(),
+          text: local === "dimensions" ? "size: dimensions" : `size: ${local}`,
+          status: "done" as const,
+        },
+      ];
+    });
+  });
+}
+
 export const sdkDims: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "SDK-dims", () => {
-      const plan: Plan = { edits: [], held: [] };
-      const bound = contextNames(file);
-      const hooks = new Set(importedCalls(file, [SDK], "useWidgetContext"));
-      for (const access of file.getDescendantsOfKind(SyntaxKind.PropertyAccessExpression)) {
-        const receiver = access.getExpression();
-        const isContext =
-          (Node.isIdentifier(receiver) && bound.has(receiver.getText())) ||
-          (Node.isCallExpression(receiver) && hooks.has(receiver));
-        const name = access.getNameNode();
-        if (!isContext || name.getText() !== "dimensions") continue;
-        plan.edits.push({
-          start: name.getStart(),
-          end: name.getEnd(),
-          text: "size",
-          status: "done",
-        });
-      }
-      for (const call of hooks) {
-        const decl = call.getParent();
-        if (!Node.isVariableDeclaration(decl)) continue;
-        const pattern = decl.getNameNode();
-        if (!Node.isObjectBindingPattern(pattern)) continue;
-        for (const element of pattern.getElements()) {
-          const key = element.getPropertyNameNode()?.getText() ?? element.getName();
-          if (key !== "dimensions") continue;
-          const local = element.getName();
-          plan.edits.push({
-            start: element.getStart(),
-            end: element.getEnd(),
-            text: local === "dimensions" ? "size: dimensions" : `size: ${local}`,
-            status: "done",
-          });
-        }
-      }
-      return plan;
+      const hooks = new Set<Node>(importedCalls(file, [SDK], "useWidgetContext"));
+      const edits = [
+        ...dimensionReads(file, contextNames(file), hooks),
+        ...dimensionBindings(hooks),
+      ];
+      return { edits, held: [] } satisfies Plan;
     });
   },
 };

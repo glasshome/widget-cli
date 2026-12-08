@@ -43,6 +43,41 @@ function isPropsChain(node: Node, props: string): boolean {
   return current !== node && Node.isIdentifier(current) && current.getText() === props;
 }
 
+type PlanImports = Parameters<Parameters<typeof rewriteFile>[3]>[1];
+
+/** The initializers in a component body that read a props member once, where Solid 2 would freeze it. */
+function propsInitializers(fn: Node): Node[] {
+  if (
+    !Node.isFunctionDeclaration(fn) &&
+    !Node.isArrowFunction(fn) &&
+    !Node.isFunctionExpression(fn)
+  )
+    return [];
+  const first = fn.getParameters()[0]?.getNameNode();
+  const body = fn.getBody();
+  if (!first || !Node.isIdentifier(first) || !body || !Node.isBlock(body)) return [];
+  return body
+    .getStatements()
+    .filter(Node.isVariableStatement)
+    .flatMap((statement) => statement.getDeclarations())
+    .flatMap((decl) => decl.getInitializer() ?? [])
+    .filter((init) => isPropsChain(init, first.getText()));
+}
+
+function frozenReads(imports: PlanImports, plan: Plan, fn: Node): void {
+  for (const init of propsInitializers(fn)) {
+    const local = imports.local("untrack", [CORE, WEB], CORE);
+    if (local === undefined) continue;
+    plan.edits.push({
+      start: init.getStart(),
+      end: init.getEnd(),
+      text: `${local}(() => ${init.getText()})`,
+      status: "check",
+      message: ruleWhy("S2-frozen-prop"),
+    });
+  }
+}
+
 export const frozenProp: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "S2-frozen-prop", (_file, imports) => {
@@ -52,27 +87,7 @@ export const frozenProp: RuleImpl = {
         ...file.getDescendantsOfKind(SyntaxKind.ArrowFunction),
         ...file.getDescendantsOfKind(SyntaxKind.FunctionExpression),
       ].filter((fn) => isComponentFunction(fn));
-      for (const fn of fns) {
-        const first = fn.getParameters()[0]?.getNameNode();
-        const body = fn.getBody();
-        if (!first || !Node.isIdentifier(first) || !body || !Node.isBlock(body)) continue;
-        for (const statement of body.getStatements()) {
-          if (!Node.isVariableStatement(statement)) continue;
-          for (const decl of statement.getDeclarations()) {
-            const init = decl.getInitializer();
-            if (!init || !isPropsChain(init, first.getText())) continue;
-            const local = imports.local("untrack", [CORE, WEB], CORE);
-            if (local === undefined) continue;
-            plan.edits.push({
-              start: init.getStart(),
-              end: init.getEnd(),
-              text: `${local}(() => ${init.getText()})`,
-              status: "check",
-              message: ruleWhy("S2-frozen-prop"),
-            });
-          }
-        }
-      }
+      for (const fn of fns) frozenReads(imports, plan, fn);
       return plan;
     });
   },

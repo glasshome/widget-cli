@@ -1,1 +1,5 @@
-[{ "status": "fix", "file": "src/w/index.tsx", "line": 17 }]
+[
+  { "status": "fix", "file": "src/w/index.tsx", "line": 17 },
+  { "status": "check", "file": "src/within/index.tsx", "line": 7 },
+  { "status": "fix", "file": "src/within/index.tsx", "line": 11 }
+]

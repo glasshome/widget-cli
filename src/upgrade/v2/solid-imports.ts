@@ -1,4 +1,11 @@
-import { type Block, type CallExpression, Node, type SourceFile, SyntaxKind } from "ts-morph";
+import {
+  type Block,
+  type CallExpression,
+  type ImportDeclaration,
+  Node,
+  type SourceFile,
+  SyntaxKind,
+} from "ts-morph";
 import type { RuleImpl } from "./engine";
 import { type Held, type Plan, rewriteFile } from "./solid-edit";
 import {
@@ -35,6 +42,56 @@ interface Moved {
 
 const optionalAlias = (alias: string | undefined) => (alias === undefined ? {} : { alias });
 
+/** Retargets a declaration whose names all move to one module, unless that module is already imported the same way. */
+function retarget(
+  file: SourceFile,
+  decl: ImportDeclaration,
+  first: string | undefined,
+): string | undefined {
+  if (first === undefined) return undefined;
+  const declType = decl.isTypeOnly();
+  const taken = file
+    .getImportDeclarations()
+    .some(
+      (d) =>
+        d !== decl &&
+        d.getModuleSpecifierValue() === first &&
+        !d.getNamespaceImport() &&
+        d.isTypeOnly() === declType,
+    );
+  if (taken) return undefined;
+  decl.setModuleSpecifier(first);
+  return first;
+}
+
+function moveDeclaration(
+  file: SourceFile,
+  decl: ImportDeclaration,
+  destOf: (name: string) => string | undefined,
+): Moved[] {
+  const plan = decl.getNamedImports().map((spec) => ({ spec, to: destOf(spec.getName()) }));
+  const movable = plan.filter((p) => p.to !== undefined);
+  if (!movable.length) return [];
+  const stuck = movable.length < plan.length || decl.getDefaultImport() !== undefined;
+  const declType = decl.isTypeOnly();
+  const retargeted = stuck ? undefined : retarget(file, decl, movable[0]?.to);
+  const moved: Moved[] = [];
+  for (const { spec, to } of movable) {
+    if (to === undefined) continue;
+    moved.push({ name: spec.getName(), to });
+    if (to === retargeted) continue;
+    addNamed(file, to, spec.getName(), {
+      ...optionalAlias(spec.getAliasNode()?.getText()),
+      type: declType || spec.isTypeOnly(),
+    });
+    spec.remove();
+  }
+  if (!decl.wasForgotten() && !decl.getNamedImports().length && !decl.getDefaultImport()) {
+    decl.remove();
+  }
+  return moved;
+}
+
 export function moveNames(
   file: SourceFile,
   from: string,
@@ -43,41 +100,7 @@ export function moveNames(
   const moved: Moved[] = [];
   for (const decl of file.getImportDeclarations()) {
     if (decl.getModuleSpecifierValue() !== from || decl.getNamespaceImport()) continue;
-    const plan = decl.getNamedImports().map((spec) => ({ spec, to: destOf(spec.getName()) }));
-    const movable = plan.filter((p) => p.to !== undefined);
-    if (!movable.length) continue;
-    const stuck = movable.length < plan.length || decl.getDefaultImport() !== undefined;
-    const declType = decl.isTypeOnly();
-    const first = movable[0]?.to;
-    let retargeted: string | undefined;
-    if (!stuck && first !== undefined) {
-      const taken = file
-        .getImportDeclarations()
-        .some(
-          (d) =>
-            d !== decl &&
-            d.getModuleSpecifierValue() === first &&
-            !d.getNamespaceImport() &&
-            d.isTypeOnly() === declType,
-        );
-      if (!taken) {
-        decl.setModuleSpecifier(first);
-        retargeted = first;
-      }
-    }
-    for (const { spec, to } of movable) {
-      if (to === undefined) continue;
-      moved.push({ name: spec.getName(), to });
-      if (to === retargeted) continue;
-      addNamed(file, to, spec.getName(), {
-        ...optionalAlias(spec.getAliasNode()?.getText()),
-        type: declType || spec.isTypeOnly(),
-      });
-      spec.remove();
-    }
-    if (!decl.wasForgotten() && !decl.getNamedImports().length && !decl.getDefaultImport()) {
-      decl.remove();
-    }
+    moved.push(...moveDeclaration(file, decl, destOf));
   }
   return moved;
 }

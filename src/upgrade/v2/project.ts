@@ -6,7 +6,8 @@ import { COMMANDS, MOVED, RETIRED } from "../../cli/commands";
 import { findInstallRoot } from "../../cli/project";
 import { renderScaffold } from "../../scaffold/render";
 import type { RuleId } from "../rules";
-import { isTestFile, siteHit } from "./ast";
+import { isTestFile } from "./ast";
+import { type Plan, rewriteFile } from "./solid-edit";
 import type { RuleContext, RuleHit, RuleImpl } from "./engine";
 
 type Json = Record<string, unknown>;
@@ -227,18 +228,40 @@ function flushesItself(write: Node): boolean {
   });
 }
 
+const FLUSH_ADDED =
+  "A flush() now sits between the write and this read, so the read sees the write. Remove it if the test means the value before the flush.";
+
 export const solidTesting: RuleImpl = {
   source(file, ctx) {
     if (!isTestFile(ctx, file)) return [];
-    return statementsOf(file).flatMap((statements) =>
-      statements.flatMap((write, index) => {
-        const read = statements[index + 1];
-        const isWrite = /^set[A-Z]\w*\(/.test(callText(write) ?? "") && !flushesItself(write);
-        return isWrite && read && callText(read)?.startsWith("expect(")
-          ? [siteHit(ctx, file, "P-testing", read, "fix")]
-          : [];
-      }),
-    );
+    return rewriteFile(ctx, file, "P-testing", (_f, imports) => {
+      const plan: Plan = { edits: [], held: [] };
+      for (const statements of statementsOf(file)) {
+        statements.forEach((write, index) => {
+          const read = statements[index + 1];
+          const isWrite = /^set[A-Z]\w*\(/.test(callText(write) ?? "") && !flushesItself(write);
+          if (!isWrite || !read || !callText(read)?.startsWith("expect(")) return;
+          const flush = imports.local("flush", ["solid-js"], "solid-js");
+          if (flush === undefined) {
+            plan.held.push({ start: read.getStart(), status: "fix" });
+            return;
+          }
+          const text = file.getFullText();
+          const indent = text.slice(
+            text.lastIndexOf("\n", read.getStart() - 1) + 1,
+            read.getStart(),
+          );
+          plan.edits.push({
+            start: read.getStart(),
+            end: read.getStart(),
+            text: `${flush}();\n${indent}`,
+            status: "check",
+            message: FLUSH_ADDED,
+          });
+        });
+      }
+      return plan;
+    });
   },
   project(_root, ctx) {
     const pkg = readPackage(ctx);

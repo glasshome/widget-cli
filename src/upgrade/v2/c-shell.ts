@@ -16,7 +16,7 @@ import {
 } from "./jsx-tools";
 import { importedCalls, localsOf, SDK } from "./sdk-kit";
 import { lineRange, removeProperty } from "./sdk-syntax";
-import { type Plan, renameTags, rewriteFile } from "./solid-edit";
+import { type Edit, type Plan, renameTags, rewriteFile } from "./solid-edit";
 import { CORE, ruleWhy } from "./solid-kit";
 
 const emptyPlan = (): Plan => ({ edits: [], held: [] });
@@ -85,6 +85,68 @@ function handlerName(attr: Node): string | undefined {
   return [...HANDLERS].find((h) => h.toLowerCase() === lower);
 }
 
+function classifyHandler(access: Node, prop: string): Use | undefined {
+  const holder = access.getParent();
+  const attr = attrOfExpression(access);
+  if (attr && handlerName(attr) === prop) return { kind: "drop", node: attr, plain: true };
+  if (!Node.isCallExpression(holder) || holder.getExpression() !== access) return undefined;
+  const statement = holder.getParent();
+  const fn = holder.getFirstAncestor(
+    (a) => Node.isArrowFunction(a) || Node.isFunctionExpression(a),
+  );
+  const owner = fn ? attrOfExpression(fn) : undefined;
+  if (!owner || !Node.isJsxAttribute(owner)) return undefined;
+  if (Node.isArrowFunction(fn) && fn.getBody() === holder) {
+    return { kind: "drop", node: owner, plain: false };
+  }
+  return Node.isExpressionStatement(statement)
+    ? { kind: "drop", node: statement, plain: false }
+    : undefined;
+}
+
+function classifyTouch(access: Node): Use | undefined {
+  const holder = access.getParent();
+  if (!Node.isCallExpression(holder)) return undefined;
+  const property = holder.getParent();
+  const object = property?.getParent();
+  const attr = object ? attrOfExpression(object) : undefined;
+  if (
+    Node.isPropertyAssignment(property) &&
+    object &&
+    Node.isObjectLiteralExpression(object) &&
+    attr &&
+    Node.isJsxAttribute(attr) &&
+    attr.getNameNode().getText() === "style"
+  ) {
+    return { kind: "touch", property, object, attr };
+  }
+  return undefined;
+}
+
+function classifyDispose(access: Node, local: string): Use | undefined {
+  const holder = access.getParent();
+  const call = Node.isCallExpression(holder) && holder.getExpression() === access ? holder : access;
+  const parent = call.getParent();
+  if (Node.isExpressionStatement(parent)) return { kind: "drop", node: parent, plain: false };
+  if (Node.isCallExpression(parent) && parent.getExpression().getText() !== local) {
+    const statement = parent.getParent();
+    if (!Node.isExpressionStatement(statement)) return undefined;
+    return { kind: "drop", node: statement, plain: call === access };
+  }
+  const arrow = call.getFirstAncestor((a) => Node.isArrowFunction(a));
+  const outer = arrow?.getParent();
+  const statement = outer?.getParent();
+  if (
+    arrow &&
+    Node.isCallExpression(outer) &&
+    Node.isExpressionStatement(statement) &&
+    arrow.getBody() === call
+  ) {
+    return { kind: "drop", node: statement, plain: false };
+  }
+  return undefined;
+}
+
 function classify(access: Node, local: string): Use | undefined {
   if (Node.isJsxExpression(access)) {
     const owner = access.getParent();
@@ -94,70 +156,58 @@ function classify(access: Node, local: string): Use | undefined {
   }
   if (!Node.isPropertyAccessExpression(access)) return undefined;
   const prop = access.getName();
-  const holder = access.getParent();
   if (prop === "bindElement") {
     const attr = attrOfExpression(access);
     return attr && Node.isJsxAttribute(attr) && attr.getNameNode().getText() === "ref"
       ? { kind: "ref", attr }
       : undefined;
   }
-  if (HANDLERS.has(prop)) {
-    const attr = attrOfExpression(access);
-    if (attr && handlerName(attr) === prop) return { kind: "drop", node: attr, plain: true };
-    if (!Node.isCallExpression(holder) || holder.getExpression() !== access) return undefined;
-    const statement = holder.getParent();
-    const fn = holder.getFirstAncestor(
-      (a) => Node.isArrowFunction(a) || Node.isFunctionExpression(a),
-    );
-    const owner = fn ? attrOfExpression(fn) : undefined;
-    if (!owner || !Node.isJsxAttribute(owner)) return undefined;
-    if (Node.isArrowFunction(fn) && fn.getBody() === holder) {
-      return { kind: "drop", node: owner, plain: false };
-    }
-    return Node.isExpressionStatement(statement)
-      ? { kind: "drop", node: statement, plain: false }
-      : undefined;
+  if (HANDLERS.has(prop)) return classifyHandler(access, prop);
+  if (prop === "touchAction") return classifyTouch(access);
+  return prop === "dispose" ? classifyDispose(access, local) : undefined;
+}
+
+const owningTag = (node: Node) =>
+  node.getFirstAncestor((a) => Node.isJsxOpeningElement(a) || Node.isJsxSelfClosingElement(a));
+
+function dropEdit(use: Extract<Use, { kind: "drop" | "touch" }>): Edit | undefined {
+  if (use.kind === "drop") {
+    const { start, end } = Node.isJsxAttribute(use.node)
+      ? attrRange(use.node)
+      : lineRange(use.node);
+    return { start, end, text: "" };
   }
-  if (prop === "touchAction") {
-    if (!Node.isCallExpression(holder)) return undefined;
-    const property = holder.getParent();
-    const object = property?.getParent();
-    const attr = object ? attrOfExpression(object) : undefined;
-    if (
-      Node.isPropertyAssignment(property) &&
-      object &&
-      Node.isObjectLiteralExpression(object) &&
-      attr &&
-      Node.isJsxAttribute(attr) &&
-      attr.getNameNode().getText() === "style"
-    ) {
-      return { kind: "touch", property, object, attr };
-    }
-    return undefined;
+  const only = use.object.getChildrenOfKind(SyntaxKind.SyntaxList)[0]?.getChildren();
+  const props = only?.filter((c) => c.getKind() !== SyntaxKind.CommaToken) ?? [];
+  if (props.length === 1) return { ...attrRange(use.attr), text: "" };
+  return Node.isObjectLiteralExpression(use.object)
+    ? { ...removeProperty(use.object, use.property), text: "" }
+    : undefined;
+}
+
+/** The edits that turn the hook's reads into one `ref={gestures}`; the refs are listed unless every read sat on one element. */
+function gestureUseEdits(found: readonly Use[], local: string, message: string): Edit[] {
+  const bound = found.filter((u): u is Extract<Use, { kind: "ref" }> => u.kind === "ref");
+  const refEls = bound.map((u) => owningTag(u.attr));
+  const together = found.every((u) => {
+    const node = u.kind === "drop" ? u.node : u.kind === "touch" ? u.attr : undefined;
+    const el = node ? owningTag(node) : undefined;
+    return el === undefined || refEls.includes(el);
+  });
+  const plain = together && found.every((u) => u.kind !== "drop" || u.plain);
+  const edits: Edit[] = bound.map((use) => ({
+    start: use.attr.getStart(),
+    end: use.attr.getEnd(),
+    text: `ref={${local}}`,
+    status: plain ? ("done" as const) : ("check" as const),
+    ...(plain ? {} : { message }),
+  }));
+  for (const use of found) {
+    if (use.kind !== "drop" && use.kind !== "touch") continue;
+    const edit = dropEdit(use);
+    if (edit) edits.push(edit);
   }
-  if (prop === "dispose") {
-    const call =
-      Node.isCallExpression(holder) && holder.getExpression() === access ? holder : access;
-    const parent = call.getParent();
-    if (Node.isExpressionStatement(parent)) return { kind: "drop", node: parent, plain: false };
-    if (Node.isCallExpression(parent) && parent.getExpression().getText() !== local) {
-      const statement = parent.getParent();
-      if (!Node.isExpressionStatement(statement)) return undefined;
-      return { kind: "drop", node: statement, plain: call === access };
-    }
-    const arrow = call.getFirstAncestor((a) => Node.isArrowFunction(a));
-    const outer = arrow?.getParent();
-    const statement = outer?.getParent();
-    if (
-      arrow &&
-      Node.isCallExpression(outer) &&
-      Node.isExpressionStatement(statement) &&
-      arrow.getBody() === call
-    ) {
-      return { kind: "drop", node: statement, plain: false };
-    }
-  }
-  return undefined;
+  return edits;
 }
 
 export const gesturesRef: RuleImpl = {
@@ -175,7 +225,6 @@ export const gesturesRef: RuleImpl = {
         if (!refs.length) continue;
         const uses = refs.map((ref) => classify(ref.getParent() ?? ref, name.getText()));
         const found = uses.filter((u): u is Use => u !== undefined);
-        const bound = found.filter((u) => u.kind === "ref");
         if (
           found.length !== uses.length ||
           !found.some((u) => u.kind === "ref" || u.kind === "bound")
@@ -187,41 +236,7 @@ export const gesturesRef: RuleImpl = {
           });
           continue;
         }
-        const owner = (node: Node) =>
-          node.getFirstAncestor(
-            (a) => Node.isJsxOpeningElement(a) || Node.isJsxSelfClosingElement(a),
-          );
-        const refEls = bound.flatMap((u) => (u.kind === "ref" ? [owner(u.attr)] : []));
-        const together = found.every((u) => {
-          const node = u.kind === "drop" ? u.node : u.kind === "touch" ? u.attr : undefined;
-          const el = node ? owner(node) : undefined;
-          return el === undefined || refEls.includes(el);
-        });
-        const plain = together && found.every((u) => u.kind !== "drop" || u.plain);
-        for (const use of bound) {
-          plan.edits.push({
-            start: use.attr.getStart(),
-            end: use.attr.getEnd(),
-            text: `ref={${name.getText()}}`,
-            status: plain ? "done" : "check",
-            ...(plain ? {} : { message }),
-          });
-        }
-        for (const use of found) {
-          if (use.kind === "drop") {
-            const { start, end } = Node.isJsxAttribute(use.node)
-              ? attrRange(use.node)
-              : lineRange(use.node);
-            plan.edits.push({ start, end, text: "" });
-          } else if (use.kind === "touch") {
-            const only = use.object.getChildrenOfKind(SyntaxKind.SyntaxList)[0]?.getChildren();
-            const props = only?.filter((c) => c.getKind() !== SyntaxKind.CommaToken) ?? [];
-            if (props.length === 1) plan.edits.push({ ...attrRange(use.attr), text: "" });
-            else if (Node.isObjectLiteralExpression(use.object)) {
-              plan.edits.push({ ...removeProperty(use.object, use.property), text: "" });
-            }
-          }
-        }
+        plan.edits.push(...gestureUseEdits(found, name.getText(), message));
         imports.prune([CORE], "onCleanup");
       }
       return plan;
@@ -365,6 +380,16 @@ const DOORS: Record<string, string> = {
   ResponsiveDialogClose: "The sheet closes itself.",
 };
 
+function doorImports(file: SourceFile, name: string, message: string, plan: Plan): void {
+  for (const decl of file.getImportDeclarations()) {
+    for (const spec of decl.getNamedImports()) {
+      if (spec.getName() === name && decl.getModuleSpecifierValue() === SDK) {
+        plan.held.push({ start: spec.getStart(), status: "fix", message });
+      }
+    }
+  }
+}
+
 export const uiDoors: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-ui-doors", () => {
@@ -372,15 +397,7 @@ export const uiDoors: RuleImpl = {
       for (const [name, message] of Object.entries(DOORS)) {
         const tags = tagsNamed(file, localsOf(file, [SDK], name));
         for (const el of tags) plan.held.push({ start: el.getStart(), status: "fix", message });
-        if (!tags.length) {
-          for (const decl of file.getImportDeclarations()) {
-            for (const spec of decl.getNamedImports()) {
-              if (spec.getName() === name && decl.getModuleSpecifierValue() === SDK) {
-                plan.held.push({ start: spec.getStart(), status: "fix", message });
-              }
-            }
-          }
-        }
+        if (!tags.length) doorImports(file, name, message, plan);
       }
       return plan;
     });

@@ -139,11 +139,11 @@ const P_RULES = [
   },
   {
     id: "P-testing",
-    kind: "fix",
+    kind: "check",
     family: "P",
     title: "Tests flush before reading",
     before: "a write, then a read, in a test",
-    after: "testing-library 1, the read listed",
+    after: "flush() between them, testing-library 1",
     why: "Solid 2 applies writes on flush. Call flush() before reading.",
     example: {
       lang: "tsx",

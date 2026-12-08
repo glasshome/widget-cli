@@ -73,20 +73,23 @@ function swatchOptions(el: JsxTag): string | undefined {
 
 const PICKERS = ["ToggleGroup", "Select", "SwatchPicker", "Tabs"] as const;
 
+const OPTIONS: Record<
+  (typeof PICKERS)[number],
+  (el: JsxTag, file: SourceFile) => string | undefined
+> = {
+  ToggleGroup: (el, file) => toggleOptions(el, file),
+  Select: (el) => selectOptions(el),
+  SwatchPicker: (el) => swatchOptions(el),
+  Tabs: () => undefined,
+};
+
 export const choiceRule: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-choice", () => {
       const plan: Plan = { edits: [], held: [] };
       for (const picker of PICKERS) {
         for (const el of named(file, picker)) {
-          const filled =
-            picker === "ToggleGroup"
-              ? toggleOptions(el, file)
-              : picker === "Select"
-                ? selectOptions(el)
-                : picker === "SwatchPicker"
-                  ? swatchOptions(el)
-                  : undefined;
+          const filled = OPTIONS[picker](el, file);
           plan.held.push({
             start: el.getStart(),
             status: "fix",
@@ -186,28 +189,31 @@ function madeFromToggle(el: JsxTag, file: SourceFile, action: string): Made | un
   };
 }
 
+function unwrapGroups(file: SourceFile, plan: Plan): void {
+  for (const group of named(file, "ButtonGroup")) {
+    const ok =
+      !hasSpread(group) &&
+      attrsOf(group).every((a) => a.getNameNode().getText() === "class") &&
+      (attrsOf(group).length === 0 || hasKind(group, "glasshome-widget-stepper"));
+    if (!ok || !Node.isJsxElement(group)) {
+      plan.held.push({ start: group.getStart(), status: "fix", message: ACTION_HELD });
+      continue;
+    }
+    plan.edits.push({
+      start: group.getStart(),
+      end: group.getEnd(),
+      text: unwrapped(group) ?? "",
+      status: "done",
+    });
+  }
+}
+
 export const actionRule: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-action", (_file, imports) => {
       const plan: Plan = { edits: [], held: [] };
       const widget = (): string | undefined => imports.local("Widget", [SDK], SDK);
-      for (const group of named(file, "ButtonGroup")) {
-        const ok =
-          !hasSpread(group) &&
-          attrsOf(group).every((a) => a.getNameNode().getText() === "class") &&
-          (attrsOf(group).length === 0 || hasKind(group, "glasshome-widget-stepper"));
-        if (!ok || !Node.isJsxElement(group)) {
-          plan.held.push({ start: group.getStart(), status: "fix", message: ACTION_HELD });
-          continue;
-        }
-        const inner = unwrapped(group) ?? "";
-        plan.edits.push({
-          start: group.getStart(),
-          end: group.getEnd(),
-          text: inner,
-          status: "done",
-        });
-      }
+      unwrapGroups(file, plan);
       for (const [name, make] of [
         ["Button", madeFromButton],
         ["Toggle", madeFromToggle],

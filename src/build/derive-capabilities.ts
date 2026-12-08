@@ -157,13 +157,16 @@ const order = (a: CapabilityGrant, b: CapabilityGrant) =>
           ? 1
           : 0;
 
-/** The grants a widget's code needs; an authored grant that narrows a pair stands in for the derived one. */
-export function deriveCapabilities(input: DeriveInput): {
-  capabilities: CapabilityGrant[];
+interface Derivation {
+  derived: CapabilityGrant[];
   items: ReportItem[];
-} {
-  const authored = input.authored ?? [];
-  const domains = fieldDomains(input.schema);
+}
+
+function derivedFromCalls(
+  input: DeriveInput,
+  domains: ReadonlyMap<string, string>,
+  authored: readonly CapabilityGrant[],
+): Derivation {
   const items: ReportItem[] = [];
   const derived: CapabilityGrant[] = [];
   for (const domain of domains.values()) derived.push({ domain, access: "read" });
@@ -186,55 +189,83 @@ export function deriveCapabilities(input: DeriveInput): {
     if (grant) derived.push(grant);
     if (item) items.push(item);
   }
-  const sheetRows = input.sheet ?? [];
-  const opaque = sheetRows.some((row) => row.domains.length === 0);
-  const sheetKinds = new Set(sheetRows.flatMap((row) => row.domains));
-  const unreadable = items.length > 0 || opaque;
-  const hass = input.hass ?? [];
-  if (!authored.some((grant) => grant.access === "control")) {
-    for (const site of hass) {
-      items.push(
-        finding(
-          "CAP-hass-grant",
-          site,
-          "useHass().callService runs with no control capability, so the host refuses it.",
-        ),
-      );
-    }
-  }
+  return { derived, items };
+}
+
+function hassItems(
+  sites: readonly { file: string; line: number }[],
+  authored: readonly CapabilityGrant[],
+): ReportItem[] {
+  if (authored.some((grant) => grant.access === "control")) return [];
+  return sites.map((place) =>
+    finding(
+      "CAP-hass-grant",
+      place,
+      "useHass().callService runs with no control capability, so the host refuses it.",
+    ),
+  );
+}
+
+function keptGrants(
+  derived: readonly CapabilityGrant[],
+  authored: readonly CapabilityGrant[],
+): CapabilityGrant[] {
   const standsIn = (grant: CapabilityGrant) =>
     authored.some((a) => a.domain === grant.domain && a.access === grant.access && narrows(a));
   const wideControl = (domain: string) =>
     [...authored, ...derived.filter((grant) => !standsIn(grant))].some(
       (grant) => grant.domain === domain && grant.access === "control" && !narrows(grant),
     );
-  const kept = derived.filter(
+  return derived.filter(
     (grant) =>
       !standsIn(grant) &&
       !(grant.access === "read" && !narrows(grant) && wideControl(grant.domain)),
   );
-  if (!unreadable && hass.length === 0) {
-    for (const grant of authored.filter((held) => held.access === "control")) {
-      const used =
-        sheetKinds.has(grant.domain) ||
-        derived.some(
+}
+
+function unusedGrantItems(
+  input: DeriveInput,
+  authored: readonly CapabilityGrant[],
+  derived: readonly CapabilityGrant[],
+  sheetKinds: ReadonlySet<string>,
+): ReportItem[] {
+  return authored
+    .filter((held) => held.access === "control")
+    .filter(
+      (grant) =>
+        !sheetKinds.has(grant.domain) &&
+        !derived.some(
           (use) =>
             use.domain === grant.domain &&
             (use.access === grant.access || use.access === "control"),
-        );
-      if (!used) {
-        items.push(
-          finding(
-            "CAP-unused-grant",
-            { file: input.widgetFile ?? "src" },
-            `The ${grant.domain} ${grant.access} grant is not used by any setting or command in this widget.`,
-          ),
-        );
-      }
-    }
+        ),
+    )
+    .map((grant) =>
+      finding(
+        "CAP-unused-grant",
+        { file: input.widgetFile ?? "src" },
+        `The ${grant.domain} ${grant.access} grant is not used by any setting or command in this widget.`,
+      ),
+    );
+}
+
+/** The grants a widget's code needs; an authored grant that narrows a pair stands in for the derived one. */
+export function deriveCapabilities(input: DeriveInput): {
+  capabilities: CapabilityGrant[];
+  items: ReportItem[];
+} {
+  const authored = input.authored ?? [];
+  const { derived, items } = derivedFromCalls(input, fieldDomains(input.schema), authored);
+  const sheetRows = input.sheet ?? [];
+  const sheetKinds = new Set(sheetRows.flatMap((row) => row.domains));
+  const hass = input.hass ?? [];
+  const unreadable = items.length > 0 || sheetRows.some((row) => row.domains.length === 0);
+  items.push(...hassItems(hass, authored));
+  if (!unreadable && hass.length === 0) {
+    items.push(...unusedGrantItems(input, authored, derived, sheetKinds));
   }
   const capabilities: CapabilityGrant[] = [];
-  for (const grant of [...authored, ...kept]) {
+  for (const grant of [...authored, ...keptGrants(derived, authored)]) {
     if (!capabilities.some((held) => sameGrant(held, grant))) capabilities.push(grant);
   }
   return { capabilities: capabilities.sort(order), items };

@@ -95,14 +95,8 @@ export function scopeNames(scope: ScopeFunction, file: SourceFile, claimed: Set<
   };
 }
 
-export function rowFor(
-  pair: string,
-  data: Node | undefined,
-): { row: ServiceCommand; keys: Map<string, Node> } | undefined {
-  const rows = SERVICE_COMMANDS[pair];
-  if (!rows) return undefined;
-  const given = unwrapParens(data);
-  const object = given && given.getText() === "undefined" ? undefined : given;
+/** The keys of a service-call data object with the node that gives each its value, undefined for a shape that is not plain keys. */
+function dataKeys(object: Node | undefined): Map<string, Node> | undefined {
   const keys = new Map<string, Node>();
   if (object && !Node.isObjectLiteralExpression(object)) return undefined;
   for (const prop of object?.getProperties() ?? []) {
@@ -113,43 +107,61 @@ export function rowFor(
       keys.set(prop.getName(), prop.getNameNode());
     else return undefined;
   }
+  return keys;
+}
+
+const wantedKeys = (row: ServiceCommand): string[] =>
+  row.data === undefined
+    ? []
+    : typeof row.data === "string"
+      ? [row.data]
+      : [row.data.low, row.data.high];
+
+export function rowFor(
+  pair: string,
+  data: Node | undefined,
+): { row: ServiceCommand; keys: Map<string, Node> } | undefined {
+  const rows = SERVICE_COMMANDS[pair];
+  if (!rows) return undefined;
+  const given = unwrapParens(data);
+  const keys = dataKeys(given && given.getText() === "undefined" ? undefined : given);
+  if (!keys) return undefined;
   const names = [...keys.keys()].filter((k) => !(k === "code" && rows[0]?.command === "arm"));
   for (const row of rows) {
-    const want =
-      row.data === undefined
-        ? []
-        : typeof row.data === "string"
-          ? [row.data]
-          : [row.data.low, row.data.high];
+    const want = wantedKeys(row);
     if (want.length === names.length && want.every((k) => names.includes(k))) return { row, keys };
   }
   return undefined;
 }
 
+function fixedArgument(row: ServiceCommand, keys: Map<string, Node>): string {
+  if (typeof row.value === "object" && row.value !== null) {
+    const mode = (row.value as { mode: string }).mode;
+    const code = keys.get("code");
+    return `{ mode: ${JSON.stringify(mode)}${code ? `, code: ${code.getText()}` : ""} }`;
+  }
+  return row.value === true ? "true" : "false";
+}
+
+function colourArgument(value: Node): string {
+  const pair = unwrapParens(value);
+  if (pair && Node.isArrayLiteralExpression(pair) && pair.getElements().length === 2) {
+    const [h, s] = pair.getElements();
+    return `{ h: ${h?.getText() ?? ""}, s: ${s?.getText() ?? ""} }`;
+  }
+  return `{ h: ${asOperand(value)}[0], s: ${asOperand(value)}[1] }`;
+}
+
 export function runArgument(row: ServiceCommand, keys: Map<string, Node>, name: string): string {
   if (row.toggle) return `!${name}.value()`;
-  if (row.value !== undefined) {
-    if (typeof row.value === "object" && row.value !== null) {
-      const mode = (row.value as { mode: string }).mode;
-      const code = keys.get("code");
-      return `{ mode: ${JSON.stringify(mode)}${code ? `, code: ${code.getText()}` : ""} }`;
-    }
-    return row.value === true ? "true" : "false";
-  }
+  if (row.value !== undefined) return fixedArgument(row, keys);
   if (row.data === undefined) return "";
   if (typeof row.data !== "string") {
     return `{ low: ${keys.get(row.data.low)?.getText() ?? ""}, high: ${keys.get(row.data.high)?.getText() ?? ""} }`;
   }
   const value = keys.get(row.data);
   if (!value) return "";
-  if (row.hs) {
-    const pair = unwrapParens(value);
-    if (pair && Node.isArrayLiteralExpression(pair) && pair.getElements().length === 2) {
-      const [h, s] = pair.getElements();
-      return `{ h: ${h?.getText() ?? ""}, s: ${s?.getText() ?? ""} }`;
-    }
-    return `{ h: ${asOperand(value)}[0], s: ${asOperand(value)}[1] }`;
-  }
+  if (row.hs) return colourArgument(value);
   return row.scale ? `${asOperand(value)} * ${row.scale}` : value.getText();
 }
 

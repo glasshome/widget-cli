@@ -35,7 +35,7 @@ export const C_SHEET_RULES = [
         'const { dialogProps } = useWidgetDialog();\nreturn (<><Widget><Widget.Head /></Widget>\n  <WidgetDialog {...dialogProps} sheet={() => <Rows />} sheetSize="full" /></>);',
       after: 'return (<Widget sheet={() => <Rows />} sheetSize="full"><Widget.Head /></Widget>);',
     },
-    names: [{ module: SDK, names: ["WidgetDialog"] }],
+    names: [{ module: SDK, names: ["WidgetDialog", "useWidgetDialog"] }],
   },
   {
     id: "C-sheet-absent",

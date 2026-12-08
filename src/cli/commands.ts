@@ -112,15 +112,7 @@ function parseFailure(command: string, err: unknown): ParsedCommand {
   });
 }
 
-export function parseCommand(argv: string[]): ParsedCommand {
-  if (argv.includes("--version")) return { ok: true, command: "version", flags: {} };
-  if (argv.length === 0 || argv.includes("--help") || argv.includes("-h") || argv[0] === "help") {
-    return { ok: true, command: "help", flags: {} };
-  }
-
-  const lead = argv[0] === "--dir" ? 2 : argv[0]?.startsWith("--dir=") ? 1 : 0;
-  const [name = "", ...afterName] = argv.slice(lead);
-  const rest = [...argv.slice(0, lead), ...afterName];
+function refusedName(name: string): ParsedCommand | undefined {
   if (Object.hasOwn(RETIRED, name)) {
     return refuse({
       code: "command_retired",
@@ -135,6 +127,34 @@ export function parseCommand(argv: string[]): ParsedCommand {
       next: `Run bun widget ${MOVED[name]}`,
     });
   }
+  return undefined;
+}
+
+function refusedFlagValue(name: CommandName, parsed: ReturnType<typeof parseArgs>) {
+  const spec = COMMANDS[name];
+  for (const [flag, flagSpec] of Object.entries(spec.flags)) {
+    const given = parsed.values[flag];
+    if (!flagSpec.values || typeof given !== "string" || flagSpec.values.includes(given)) continue;
+    return refuse({
+      code: "flag_value_refused",
+      message: `--${flag} takes ${orList(flagSpec.values)}.`,
+      next: `bun widget ${name} --${flag} ${flagSpec.values[0]}`,
+    });
+  }
+  return undefined;
+}
+
+export function parseCommand(argv: string[]): ParsedCommand {
+  if (argv.includes("--version")) return { ok: true, command: "version", flags: {} };
+  if (argv.length === 0 || argv.includes("--help") || argv.includes("-h") || argv[0] === "help") {
+    return { ok: true, command: "help", flags: {} };
+  }
+
+  const lead = argv[0] === "--dir" ? 2 : argv[0]?.startsWith("--dir=") ? 1 : 0;
+  const [name = "", ...afterName] = argv.slice(lead);
+  const rest = [...argv.slice(0, lead), ...afterName];
+  const refused = refusedName(name);
+  if (refused) return refused;
   if (!isCommand(name)) {
     return refuse({
       code: "unknown_command",
@@ -165,17 +185,7 @@ export function parseCommand(argv: string[]): ParsedCommand {
     });
   }
 
-  for (const [flag, flagSpec] of Object.entries(spec.flags)) {
-    const given = parsed.values[flag];
-    if (!flagSpec.values || typeof given !== "string" || flagSpec.values.includes(given)) continue;
-    return refuse({
-      code: "flag_value_refused",
-      message: `--${flag} takes ${orList(flagSpec.values)}.`,
-      next: `bun widget ${name} --${flag} ${flagSpec.values[0]}`,
-    });
-  }
-
-  return { ok: true, command: name, flags: { ...parsed.values } };
+  return refusedFlagValue(name, parsed) ?? { ok: true, command: name, flags: { ...parsed.values } };
 }
 
 export function renderHelp(): string {

@@ -3,6 +3,7 @@ import {
   type ArrowFunction,
   type CallExpression,
   type FunctionExpression,
+  type ImportDeclaration,
   type JsxElement,
   type JsxSelfClosingElement,
   type ImportSpecifier,
@@ -88,23 +89,26 @@ function referencedElsewhere(file: SourceFile, local: string): boolean {
   });
 }
 
+function pruneSpecifiers(file: SourceFile, decl: ImportDeclaration, name: string): void {
+  for (const spec of decl.getNamedImports()) {
+    if (spec.getName() !== name) continue;
+    if (referencedElsewhere(file, spec.getAliasNode()?.getText() ?? name)) continue;
+    spec.remove();
+  }
+}
+
+const emptyImport = (decl: ImportDeclaration): boolean =>
+  !decl.wasForgotten() &&
+  !decl.getNamedImports().length &&
+  !decl.getDefaultImport() &&
+  !decl.getNamespaceImport();
+
 export function pruneImport(file: SourceFile, modules: readonly string[], name: string): void {
   for (const module of modules) {
     for (const decl of file.getImportDeclarations()) {
       if (decl.getModuleSpecifierValue() !== module) continue;
-      for (const spec of decl.getNamedImports()) {
-        if (spec.getName() !== name) continue;
-        if (referencedElsewhere(file, spec.getAliasNode()?.getText() ?? name)) continue;
-        spec.remove();
-      }
-      if (
-        !decl.wasForgotten() &&
-        !decl.getNamedImports().length &&
-        !decl.getDefaultImport() &&
-        !decl.getNamespaceImport()
-      ) {
-        decl.remove();
-      }
+      pruneSpecifiers(file, decl, name);
+      if (emptyImport(decl)) decl.remove();
     }
   }
 }

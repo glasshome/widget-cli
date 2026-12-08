@@ -138,47 +138,78 @@ function bodyOf(object: ObjectLiteralExpression): string[] {
 const foldText = (items: readonly string[]): string =>
   `{ ${items.join(", ")} }`.replace("{  }", "{}");
 
+type PlanImports = Parameters<Parameters<typeof rewriteFile>[3]>[1];
+
+function foldExtends(file: SourceFile, names: ReadonlySet<string>, plan: Plan): void {
+  for (const call of file.getDescendantsOfKind(SyntaxKind.CallExpression)) {
+    if (!isExtendCall(call)) continue;
+    const items = receiverIsShape(file, call, names) ? parts(file, call) : undefined;
+    if (!items) continue;
+    const parent = call.getParent();
+    if (isExtendCall(parent) && parent.getExpression().getFirstChild() === call) continue;
+    plan.edits.push({
+      start: call.getStart(),
+      end: call.getEnd(),
+      text: foldText(items),
+      status: "done",
+    });
+  }
+}
+
+function foldDefineConfig(file: SourceFile, plan: Plan, why: string): void {
+  for (const call of importedCalls(file, [SDK], "defineConfig")) {
+    const parent = call.getParent();
+    if (Node.isPropertyAccessExpression(parent) && parent.getExpression() === call) {
+      if (parent.getName() !== "extend" && !REFINERS.has(parent.getName())) {
+        plan.held.push({ start: parent.getStart(), status: "fix", message: why });
+      }
+      continue;
+    }
+    const arg = call.getArguments()[0];
+    if (call.getArguments().length === 1 && arg && Node.isObjectLiteralExpression(arg)) {
+      plan.edits.push({
+        start: call.getStart(),
+        end: call.getEnd(),
+        text: arg.getText(),
+        status: "done",
+      });
+    } else {
+      plan.held.push({ start: call.getStart(), status: "fix", message: why });
+    }
+  }
+}
+
+function renameConfigSchema(file: SourceFile, plan: Plan): void {
+  for (const object of defineWidgetObjects(file)) {
+    const prop = propertyNamed(object, "configSchema");
+    if (!prop) continue;
+    if (Node.isShorthandPropertyAssignment(prop)) {
+      plan.edits.push({
+        start: prop.getStart(),
+        end: prop.getEnd(),
+        text: "settings: configSchema",
+        status: "done",
+      });
+    } else if (Node.isPropertyAssignment(prop)) {
+      const key = prop.getNameNode();
+      plan.edits.push({
+        start: key.getStart(),
+        end: key.getEnd(),
+        text: "settings",
+        status: "done",
+      });
+    }
+  }
+}
+
 export const configFold: RuleImpl = {
   source(file, ctx) {
-    return rewriteFile(ctx, file, "C-config-fold", (_file, imports) => {
+    return rewriteFile(ctx, file, "C-config-fold", (_file, imports: PlanImports) => {
       const plan: Plan = { edits: [], held: [] };
       const names = shapeNames(file);
       const why = ruleWhy("C-config-fold");
-      const handled = new Set<Node>();
-      for (const call of file.getDescendantsOfKind(SyntaxKind.CallExpression)) {
-        if (!isExtendCall(call)) continue;
-        const items = receiverIsShape(file, call, names) ? parts(file, call) : undefined;
-        if (!items) continue;
-        const parent = call.getParent();
-        if (isExtendCall(parent) && parent.getExpression().getFirstChild() === call) continue;
-        plan.edits.push({
-          start: call.getStart(),
-          end: call.getEnd(),
-          text: foldText(items),
-          status: "done",
-        });
-        handled.add(call);
-      }
-      for (const call of importedCalls(file, [SDK], "defineConfig")) {
-        const parent = call.getParent();
-        if (Node.isPropertyAccessExpression(parent) && parent.getExpression() === call) {
-          if (parent.getName() !== "extend" && !REFINERS.has(parent.getName())) {
-            plan.held.push({ start: parent.getStart(), status: "fix", message: why });
-          }
-          continue;
-        }
-        const arg = call.getArguments()[0];
-        if (call.getArguments().length === 1 && arg && Node.isObjectLiteralExpression(arg)) {
-          plan.edits.push({
-            start: call.getStart(),
-            end: call.getEnd(),
-            text: arg.getText(),
-            status: "done",
-          });
-        } else {
-          plan.held.push({ start: call.getStart(), status: "fix", message: why });
-        }
-      }
+      foldExtends(file, names, plan);
+      foldDefineConfig(file, plan, why);
       for (const access of file.getDescendantsOfKind(SyntaxKind.PropertyAccessExpression)) {
         const receiver = access.getExpression();
         const member = access.getName();
@@ -187,26 +218,7 @@ export const configFold: RuleImpl = {
           plan.held.push({ start: access.getStart(), status: "fix", message: why });
         }
       }
-      for (const object of defineWidgetObjects(file)) {
-        const prop = propertyNamed(object, "configSchema");
-        if (!prop) continue;
-        if (Node.isShorthandPropertyAssignment(prop)) {
-          plan.edits.push({
-            start: prop.getStart(),
-            end: prop.getEnd(),
-            text: "settings: configSchema",
-            status: "done",
-          });
-        } else if (Node.isPropertyAssignment(prop)) {
-          const key = prop.getNameNode();
-          plan.edits.push({
-            start: key.getStart(),
-            end: key.getEnd(),
-            text: "settings",
-            status: "done",
-          });
-        }
-      }
+      renameConfigSchema(file, plan);
       if (plan.edits.length) imports.prune([SDK], "defineConfig");
       return plan;
     });
@@ -261,6 +273,44 @@ function readsIds(node: Node | undefined, ids: ReadonlySet<string>): boolean {
   return node !== undefined && Node.isPropertyAccessExpression(node) && ids.has(node.getName());
 }
 
+function callablesOf(file: SourceFile): Map<string, FunctionDeclaration | Expression> {
+  const callables = new Map<string, FunctionDeclaration | Expression>();
+  for (const fn of file.getFunctions()) {
+    const name = fn.getName();
+    if (name) callables.set(name, fn);
+  }
+  for (const decl of file.getVariableDeclarations()) {
+    const init = decl.getInitializer();
+    if (init && (Node.isArrowFunction(init) || Node.isFunctionExpression(init))) {
+      callables.set(decl.getName(), init);
+    }
+  }
+  return callables;
+}
+
+function idParameters(
+  call: CallExpression,
+  target: FunctionDeclaration | Expression | undefined,
+  ids: ReadonlySet<string>,
+): Node[] {
+  if (
+    !target ||
+    !(
+      Node.isFunctionDeclaration(target) ||
+      Node.isArrowFunction(target) ||
+      Node.isFunctionExpression(target)
+    )
+  ) {
+    return [];
+  }
+  return call.getArguments().flatMap((arg, index) => {
+    const param = target.getParameters()[index];
+    return param && isStringArray(param.getTypeNode()?.getText()) && readsIds(arg, ids)
+      ? [param]
+      : [];
+  });
+}
+
 export const readonlyIds: RuleImpl = {
   source(file, ctx) {
     const ids = idFields(file);
@@ -272,37 +322,15 @@ export const readonlyIds: RuleImpl = {
         pending.push({ node: decl, status: "fix", message });
       }
     }
-    const callables = new Map<string, FunctionDeclaration | Expression>();
-    for (const fn of file.getFunctions()) {
-      const name = fn.getName();
-      if (name) callables.set(name, fn);
-    }
-    for (const decl of file.getVariableDeclarations()) {
-      const init = decl.getInitializer();
-      if (init && (Node.isArrowFunction(init) || Node.isFunctionExpression(init))) {
-        callables.set(decl.getName(), init);
-      }
-    }
+    const callables = callablesOf(file);
     for (const call of file.getDescendantsOfKind(SyntaxKind.CallExpression)) {
       const callee = call.getExpression();
       const target = Node.isIdentifier(callee) ? callables.get(callee.getText()) : undefined;
-      if (
-        !target ||
-        !(
-          Node.isFunctionDeclaration(target) ||
-          Node.isArrowFunction(target) ||
-          Node.isFunctionExpression(target)
-        )
-      ) {
-        continue;
-      }
-      call.getArguments().forEach((arg, index) => {
-        const param = target.getParameters()[index];
-        if (param && isStringArray(param.getTypeNode()?.getText()) && readsIds(arg, ids)) {
-          if (!pending.some((p) => p.node === param))
-            pending.push({ node: param, status: "fix", message });
+      for (const param of idParameters(call, target, ids)) {
+        if (!pending.some((p) => p.node === param)) {
+          pending.push({ node: param, status: "fix", message });
         }
-      });
+      }
     }
     return flushHits(ctx, file, "C-readonly-ids", pending);
   },
@@ -444,46 +472,48 @@ function chainTop(id: Node): Node {
 
 const ZOD_HELD = "SDK 2 has no zod. Pass an accept guard that returns the value or undefined.";
 
+function zodState(file: SourceFile, roots: ReadonlySet<string>, plan: Plan): Set<Node> {
+  const inState = new Set<Node>();
+  for (const call of importedCalls(file, [SDK], "useWidgetState")) {
+    const [, schema, fallback] = call.getArguments();
+    if (!schema || !fallback || !rootOf(schema) || !roots.has(rootOf(schema) ?? "")) continue;
+    inState.add(schema);
+    if (simpleSchema(schema, roots)) {
+      plan.edits.push({
+        start: schema.getStart(),
+        end: fallback.getStart(),
+        text: "",
+        status: "done",
+      });
+    } else {
+      plan.held.push({ start: call.getStart(), status: "fix", message: ZOD_HELD });
+    }
+  }
+  return inState;
+}
+
+function looseZod(file: SourceFile, inState: ReadonlySet<Node>, plan: Plan): void {
+  const seen = new Set<number>();
+  for (const id of importedReads(file, [SDK], "z")) {
+    const top = chainTop(id);
+    const inside = top.getAncestors().some((a) => inState.has(a)) || inState.has(top);
+    if (inside || seen.has(top.getStart())) continue;
+    const edited = top.getFirstAncestor((a) =>
+      plan.edits.some((e) => e.start <= a.getStart() && a.getEnd() <= e.end),
+    );
+    if (edited) continue;
+    seen.add(top.getStart());
+    plan.held.push({ start: top.getStart(), status: "fix", message: ZOD_HELD });
+  }
+}
+
 export const zodRule: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-zod", (_file, imports) => {
       const plan: Plan = { edits: [], held: [] };
       const roots = new Set(localsOf(file, [SDK], "z"));
       if (!roots.size) return plan;
-      const inState = new Set<Node>();
-      for (const call of importedCalls(file, [SDK], "useWidgetState")) {
-        const [, schema, fallback] = call.getArguments();
-        if (!schema || !fallback || !rootOf(schema) || !roots.has(rootOf(schema) ?? "")) continue;
-        inState.add(schema);
-        if (simpleSchema(schema, roots)) {
-          plan.edits.push({
-            start: schema.getStart(),
-            end: fallback.getStart(),
-            text: "",
-            status: "done",
-          });
-        } else {
-          plan.held.push({ start: call.getStart(), status: "fix", message: ZOD_HELD });
-        }
-      }
-      const seen = new Set<number>();
-      for (const id of importedReads(file, [SDK], "z")) {
-        const top = chainTop(id);
-        if (
-          top.getAncestors().some((a) => inState.has(a)) ||
-          inState.has(top) ||
-          seen.has(top.getStart())
-        )
-          continue;
-        if (
-          top.getFirstAncestor((a) =>
-            plan.edits.some((e) => e.start <= a.getStart() && a.getEnd() <= e.end),
-          )
-        )
-          continue;
-        seen.add(top.getStart());
-        plan.held.push({ start: top.getStart(), status: "fix", message: ZOD_HELD });
-      }
+      looseZod(file, zodState(file, roots, plan), plan);
       if (plan.edits.length) imports.prune([SDK], "z");
       return plan;
     });

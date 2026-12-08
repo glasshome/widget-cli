@@ -1,5 +1,11 @@
 import { KIND_ALIASES } from "@glasshome/widget-contract";
-import { Node, SyntaxKind } from "ts-morph";
+import {
+  type BinaryExpression,
+  type CallExpression,
+  Node,
+  type PropertyAccessExpression,
+  SyntaxKind,
+} from "ts-morph";
 import type { RuleImpl } from "./engine";
 import { DATA_MODULES, HASS_DOOR, Hoister, importedCalls } from "./sdk-kit";
 import { wrapped } from "./sdk-syntax";
@@ -43,23 +49,31 @@ interface Scaled {
   zero: boolean;
 }
 
+/** The binary expression one step above `node`, past any parentheses, and the side `node` sits on. */
+function arithmeticParent(
+  node: Node,
+): { parent: BinaryExpression; left: boolean; other: Node | undefined } | undefined {
+  let parent = node.getParent();
+  let via: Node = node;
+  while (parent && Node.isParenthesizedExpression(parent)) {
+    via = parent;
+    parent = parent.getParent();
+  }
+  if (!parent || !Node.isBinaryExpression(parent)) return undefined;
+  const left = parent.getLeft() === via;
+  return { parent, left, other: unwrapParens(left ? parent.getRight() : parent.getLeft()) };
+}
+
 function scaledNode(read: Node, scale: number): Scaled | undefined {
   let node: Node = read;
   let factor = 1;
   let zero = false;
   for (;;) {
-    let parent = node.getParent();
-    let via: Node = node;
-    while (parent && Node.isParenthesizedExpression(parent)) {
-      via = parent;
-      parent = parent.getParent();
-    }
-    if (!parent || !Node.isBinaryExpression(parent)) return undefined;
+    const step = arithmeticParent(node);
+    if (!step || !step.other || !Node.isNumericLiteral(step.other)) return undefined;
+    const { parent, left } = step;
     const op = parent.getOperatorToken().getKind();
-    const left = parent.getLeft() === via;
-    const other = unwrapParens(left ? parent.getRight() : parent.getLeft());
-    if (!other || !Node.isNumericLiteral(other)) return undefined;
-    const n = other.getLiteralValue();
+    const n = step.other.getLiteralValue();
     const fallback = op === SyntaxKind.QuestionQuestionToken || op === SyntaxKind.BarBarToken;
     if (fallback && left && n === 0 && factor === 1) zero = true;
     else if (op === SyntaxKind.AsteriskToken) factor *= n;
@@ -82,6 +96,26 @@ function roundedDirectly(node: Node): boolean {
   );
 }
 
+/** The edit that turns a typed attribute read into the view's field, undefined when the read has no field. */
+function fieldEdit(read: AttributeRead): Edit | undefined {
+  if (read.key === undefined) return undefined;
+  const row = fieldRow(viewOf(read.receiver)?.kind, read.key);
+  const scaled = row?.scale === undefined ? undefined : scaledNode(read.read, row.scale);
+  if (!row || (row.scale !== undefined && !scaled)) return undefined;
+  const target = scaled?.node ?? read.read;
+  const message =
+    row.note ?? (row.scale === undefined ? undefined : WHOLE_PERCENT(String(row.field)));
+  const careful = message !== undefined && !(scaled && roundedDirectly(scaled.node));
+  const text = fieldText(read, row);
+  return {
+    start: target.getStart(),
+    end: target.getEnd(),
+    text: scaled?.zero ? paren(target, `${text} ?? 0`) : text,
+    status: careful ? "check" : "done",
+    ...(careful ? { message } : {}),
+  };
+}
+
 export const viewFields: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-view-fields", (_file, imports) => {
@@ -90,26 +124,13 @@ export const viewFields: RuleImpl = {
       for (const access of file.getDescendantsOfKind(SyntaxKind.PropertyAccessExpression)) {
         const read = attributeRead(access);
         if (!read || isWriteTarget(read.read)) continue;
-        const kind = viewOf(read.receiver)?.kind;
         if (read.key === undefined) {
           plan.held.push({ start: access.getStart(), status: "fix", message: ALL_ATTRIBUTES });
           continue;
         }
-        const row = fieldRow(kind, read.key);
-        const scaled = row?.scale === undefined ? undefined : scaledNode(read.read, row.scale);
-        if (row && (row.scale === undefined || scaled)) {
-          const target = scaled?.node ?? read.read;
-          const message =
-            row.note ?? (row.scale === undefined ? undefined : WHOLE_PERCENT(String(row.field)));
-          const careful = message !== undefined && !(scaled && roundedDirectly(scaled.node));
-          const text = fieldText(read, row);
-          plan.edits.push({
-            start: target.getStart(),
-            end: target.getEnd(),
-            text: scaled?.zero ? paren(target, `${text} ?? 0`) : text,
-            status: careful ? "check" : "done",
-            ...(careful ? { message } : {}),
-          });
+        const edit = fieldEdit(read);
+        if (edit) {
+          plan.edits.push(edit);
           continue;
         }
         const bound = hoister.bind(read.read, HASS_DOOR);
@@ -165,48 +186,59 @@ const TO_FIELD = "Move to the typed field for this kind.";
 const LIFTED_RAW =
   "A computed key can name friendly_name, unit_of_measurement, device_class or icon, which are fields of the view and not in the raw attributes.";
 
+const LIFTED_KEYS = ["friendly_name", "unit_of_measurement", "device_class", "icon"];
+
+function attributeFieldEdit(call: CallExpression): Edit | undefined {
+  const [entity, key, fallback] = call.getArguments();
+  const literal = key && Node.isStringLiteral(key) ? key.getLiteralText() : undefined;
+  const row =
+    literal === undefined || !entity ? undefined : fieldRow(viewOf(entity)?.kind, literal);
+  if (!entity || !row || row.scale !== undefined) return undefined;
+  const tail = fallback ? ` ?? ${asOperand(fallback)}` : "";
+  const body = `${asOperand(entity)}?.${String(row.field)}${row.part === undefined ? "" : `?.${row.part}`}`;
+  return {
+    start: call.getStart(),
+    end: call.getEnd(),
+    text: wrapped(call, `${body}${tail}`),
+    status: row.note ? "check" : "done",
+    ...(row.note ? { message: row.note } : {}),
+  };
+}
+
+function rawAttributeEdit(call: CallExpression, bound: string): Edit {
+  const [entity, key, fallback] = call.getArguments();
+  const literal = key && Node.isStringLiteral(key) ? key.getLiteralText() : undefined;
+  const tail = fallback ? ` ?? ${asOperand(fallback)}` : "";
+  const lifted = literal === undefined || LIFTED_KEYS.includes(literal);
+  return {
+    start: call.getStart(),
+    end: call.getEnd(),
+    text: wrapped(
+      call,
+      `${bound}.raw(${entity?.getText()})?.attributes${literal === undefined ? `[${key?.getText()}]` : keyAccess(literal)}${tail}`,
+    ),
+    status: "check",
+    message: lifted && literal === undefined ? LIFTED_RAW : TO_FIELD,
+  };
+}
+
 export const attributeReadRule: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-attribute-read", (_file, imports) => {
       const plan: Plan = { edits: [], held: [] };
       const hoister = new Hoister(file, imports);
       for (const call of importedCalls(file, DATA_MODULES, "getEntityAttribute")) {
-        const [entity, key, fallback] = call.getArguments();
+        const [entity, key] = call.getArguments();
         if (!entity || !key || call.getArguments().length > 3) continue;
-        const kind = viewOf(entity)?.kind;
-        const literal = Node.isStringLiteral(key) ? key.getLiteralText() : undefined;
-        const row = literal === undefined ? undefined : fieldRow(kind, literal);
-        const tail = fallback ? ` ?? ${asOperand(fallback)}` : "";
-        const receiver = asOperand(entity);
-        if (row && row.scale === undefined) {
-          const body = `${receiver}?.${String(row.field)}${row.part === undefined ? "" : `?.${row.part}`}`;
-          plan.edits.push({
-            start: call.getStart(),
-            end: call.getEnd(),
-            text: wrapped(call, `${body}${tail}`),
-            status: row.note ? "check" : "done",
-            ...(row.note ? { message: row.note } : {}),
-          });
+        const edit = attributeFieldEdit(call);
+        if (edit) {
+          plan.edits.push(edit);
           continue;
         }
         const bound = hoister.bind(call, HASS_DOOR);
         if (bound === undefined) {
           plan.held.push({ start: call.getStart(), status: "fix", message: RAW_HELD });
-          continue;
-        }
-        const lifted =
-          literal === undefined ||
-          ["friendly_name", "unit_of_measurement", "device_class", "icon"].includes(literal);
-        plan.edits.push({
-          start: call.getStart(),
-          end: call.getEnd(),
-          text: wrapped(
-            call,
-            `${bound}.raw(${entity.getText()})?.attributes${literal === undefined ? `[${key.getText()}]` : keyAccess(literal)}${tail}`,
-          ),
-          status: "check" as const,
-          message: lifted && literal === undefined ? LIFTED_RAW : TO_FIELD,
-        });
+        } else plan.edits.push(rawAttributeEdit(call, bound));
       }
       plan.edits.push(...hoister.edits());
       if (plan.edits.length) imports.prune(DATA_MODULES, "getEntityAttribute");
@@ -274,32 +306,35 @@ function caseLiterals(access: Node): string[] {
     });
 }
 
+function domainEdit(access: PropertyAccessExpression, plan: Plan): void {
+  const view = viewOf(access.getExpression());
+  if (!view) return;
+  const words = [comparedLiteral(access), ...caseLiterals(access)].filter(
+    (w): w is string => w !== undefined,
+  );
+  const alias = words.find((word) => word in KIND_ALIASES);
+  if (alias !== undefined) {
+    plan.held.push({ start: access.getStart(), status: "fix", message: DOMAIN_ALIAS(alias) });
+    return;
+  }
+  const edit: Edit = {
+    start: access.getNameNode().getStart(),
+    end: access.getNameNode().getEnd(),
+    text: "kind",
+  };
+  const sure =
+    words.length > 0 || (view.kind !== undefined && !["switch", "scene"].includes(view.kind));
+  plan.edits.push(
+    sure ? { ...edit, status: "done" } : { ...edit, status: "check", message: DOMAIN_READ },
+  );
+}
+
 export const viewKind: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-view-kind", () => {
       const plan: Plan = { edits: [], held: [] };
       for (const access of file.getDescendantsOfKind(SyntaxKind.PropertyAccessExpression)) {
-        if (access.getName() !== "domain" || isWriteTarget(access)) continue;
-        const view = viewOf(access.getExpression());
-        if (!view) continue;
-        const words = [comparedLiteral(access), ...caseLiterals(access)].filter(
-          (w): w is string => w !== undefined,
-        );
-        const alias = words.find((word) => word in KIND_ALIASES);
-        if (alias !== undefined) {
-          plan.held.push({ start: access.getStart(), status: "fix", message: DOMAIN_ALIAS(alias) });
-          continue;
-        }
-        const edit: Edit = {
-          start: access.getNameNode().getStart(),
-          end: access.getNameNode().getEnd(),
-          text: "kind",
-        };
-        const sure =
-          words.length > 0 || (view.kind !== undefined && !["switch", "scene"].includes(view.kind));
-        plan.edits.push(
-          sure ? { ...edit, status: "done" } : { ...edit, status: "check", message: DOMAIN_READ },
-        );
+        if (access.getName() === "domain" && !isWriteTarget(access)) domainEdit(access, plan);
       }
       for (const pattern of file.getDescendantsOfKind(SyntaxKind.BindingElement)) {
         const names = pattern.getPropertyNameNode()?.getText() ?? pattern.getName();

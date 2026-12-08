@@ -44,9 +44,9 @@ function messageFor(name: string): string {
   return `${name} is not readable; use a theme colour or a name READABLE_CSS lists.`;
 }
 
-function scan(ctx: RuleContext, paths: readonly string[]): RuleHit[] {
-  const texts = paths.map((path) => ({ path, text: ctx.read(path) ?? "" }));
-  const widgetOf = (path: string) => path.split("/").slice(0, 2).join("/");
+const widgetOf = (path: string) => path.split("/").slice(0, 2).join("/");
+
+function declaredNames(texts: readonly { path: string; text: string }[]): Set<string> {
   const declared = new Set<string>();
   for (const { path, text } of texts) {
     for (const form of DECLARED) {
@@ -55,30 +55,40 @@ function scan(ctx: RuleContext, paths: readonly string[]): RuleHit[] {
       }
     }
   }
+  return declared;
+}
+
+/** Each unreadable name in one stylesheet, once per line, in the order the scan meets them. */
+function fileHits(path: string, text: string, declared: ReadonlySet<string>): RuleHit[] {
   const hits: RuleHit[] = [];
-  for (const { path, text } of texts) {
-    const seen = new Set<string>();
-    const add = (name: string, index: number) => {
-      const line = lineOf(text, index);
-      const key = `${line}:${name}`;
-      if (seen.has(key)) return;
-      seen.add(key);
-      hits.push({ rule: "C-css-vars", file: path, line, status: "fix", message: messageFor(name) });
-    };
-    for (const name of Object.keys(CSS_RENAMES)) {
-      const pattern = new RegExp(`(?<![\\w-])${name}(?![\\w-])`, "g");
-      for (const match of text.matchAll(pattern)) add(name, match.index);
-    }
-    for (const form of READ_FORMS) {
-      for (const match of text.matchAll(form)) {
-        const name = match[1];
-        if (!name || name in CSS_RENAMES || declared.has(`${widgetOf(path)}|${name}`)) continue;
-        const kind = cssReadVerdict(name).kind;
-        if (kind === "read" || kind === "warn") continue;
-        add(name, match.index + match[0].indexOf(name));
-      }
+  const seen = new Set<string>();
+  const add = (name: string, index: number) => {
+    const line = lineOf(text, index);
+    const key = `${line}:${name}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    hits.push({ rule: "C-css-vars", file: path, line, status: "fix", message: messageFor(name) });
+  };
+  for (const name of Object.keys(CSS_RENAMES)) {
+    const pattern = new RegExp(`(?<![\\w-])${name}(?![\\w-])`, "g");
+    for (const match of text.matchAll(pattern)) add(name, match.index);
+  }
+  for (const form of READ_FORMS) {
+    for (const match of text.matchAll(form)) {
+      const name = match[1];
+      if (!name || name in CSS_RENAMES || declared.has(`${widgetOf(path)}|${name}`)) continue;
+      const kind = cssReadVerdict(name).kind;
+      if (kind === "read" || kind === "warn") continue;
+      add(name, match.index + match[0].indexOf(name));
     }
   }
+  return hits;
+}
+
+function scan(ctx: RuleContext, paths: readonly string[]): RuleHit[] {
+  const texts = paths.map((path) => ({ path, text: ctx.read(path) ?? "" }));
+  const declared = declaredNames(texts);
+  const hits = texts.flatMap(({ path, text }) => fileHits(path, text, declared));
   return hits.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
 }
 

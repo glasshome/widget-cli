@@ -13,7 +13,7 @@ import {
   retireHooks,
 } from "./sheet-kit";
 import { localReferences } from "./ast";
-import { type Plan, rewriteFile } from "./solid-edit";
+import { type Edit, type Plan, rewriteFile } from "./solid-edit";
 import { ruleWhy } from "./solid-kit";
 import {
   type ComponentFn,
@@ -70,39 +70,47 @@ function wrapExamined(file: SourceFile): ComponentFn[] {
   return widgetComponents(file).filter((fn) => !rendersWidget(file, fn));
 }
 
+/** The `hold` property of a gesture config whose only job is opening the dialog, when its hook is read only inside `root`. */
+function openingHold(
+  fn: ComponentFn,
+  root: Node,
+  openers: ReadonlySet<string>,
+  call: Node,
+): Node[] {
+  const decl = call.getParent();
+  const name = Node.isVariableDeclaration(decl) ? decl.getNameNode() : undefined;
+  if (!name || !Node.isIdentifier(name) || !fn.containsRange(call.getStart(), call.getEnd())) {
+    return [];
+  }
+  const reads = localReferences(name).filter((ref) => ref !== name);
+  if (!reads.every((ref) => root.containsRange(ref.getStart(), ref.getEnd()))) return [];
+  const config = Node.isCallExpression(call) ? unwrapParens(call.getArguments()[0]) : undefined;
+  const body = config && Node.isArrowFunction(config) ? unwrapParens(config.getBody()) : undefined;
+  if (!body || !Node.isObjectLiteralExpression(body)) return [];
+  return body.getProperties().filter((prop) => {
+    if (propertyKey(prop) !== "hold" || !Node.isPropertyAssignment(prop)) return false;
+    const value = prop.getInitializer();
+    if (!value || !Node.isObjectLiteralExpression(value)) return false;
+    const [only] = value.getProperties();
+    const action =
+      only && Node.isPropertyAssignment(only) && only.getName() === "action"
+        ? only.getInitializer()
+        : undefined;
+    return (
+      value.getProperties().length === 1 && action !== undefined && openers.has(action.getText())
+    );
+  });
+}
+
 function holdsOpeningDialog(
   file: SourceFile,
   fn: ComponentFn,
   root: Node,
   openers: ReadonlySet<string>,
 ): Node[] {
-  const dead: Node[] = [];
-  for (const call of importedCalls(file, [SDK], "useWidgetGestures")) {
-    if (!fn.containsRange(call.getStart(), call.getEnd())) continue;
-    const decl = call.getParent();
-    const name = Node.isVariableDeclaration(decl) ? decl.getNameNode() : undefined;
-    if (!name || !Node.isIdentifier(name)) continue;
-    const reads = localReferences(name).filter((ref) => ref !== name);
-    if (!reads.every((ref) => root.containsRange(ref.getStart(), ref.getEnd()))) continue;
-    const config = unwrapParens(call.getArguments()[0]);
-    const body =
-      config && Node.isArrowFunction(config) ? unwrapParens(config.getBody()) : undefined;
-    if (!body || !Node.isObjectLiteralExpression(body)) continue;
-    for (const prop of body.getProperties()) {
-      if (propertyKey(prop) !== "hold" || !Node.isPropertyAssignment(prop)) continue;
-      const value = prop.getInitializer();
-      if (!value || !Node.isObjectLiteralExpression(value)) continue;
-      const [only] = value.getProperties();
-      const action =
-        only && Node.isPropertyAssignment(only) && only.getName() === "action"
-          ? only.getInitializer()
-          : undefined;
-      if (value.getProperties().length === 1 && action && openers.has(action.getText())) {
-        dead.push(prop);
-      }
-    }
-  }
-  return dead;
+  return importedCalls(file, [SDK], "useWidgetGestures").flatMap((call) =>
+    openingHold(fn, root, openers, call),
+  );
 }
 
 export const widgetWrap: RuleImpl = {
@@ -123,20 +131,12 @@ export const widgetWrap: RuleImpl = {
   },
 };
 
-function wrapOne(
-  ctx: RuleContext,
-  file: SourceFile,
-  fn: ComponentFn,
-  expr: Node,
-  imports: Parameters<Parameters<typeof rewriteFile>[3]>[1],
-  plan: Plan,
-  why: string,
-): Plan["held"] {
-  const unsafe = (): Plan["held"] => [{ start: expr.getStart(), status: "fix", message: NO_WRAP }];
+/** The element a returned expression wraps, and the one WidgetDialog beside it; undefined for a shape the upgrade cannot read. */
+function wrapShape(file: SourceFile, expr: Node): { root: JsxTag; dialog?: JsxTag } | undefined {
   let root: Node | undefined;
   let dialog: JsxTag | undefined;
   if (Node.isJsxElement(expr) || Node.isJsxSelfClosingElement(expr)) {
-    if (dialogTags(file).includes(expr)) return unsafe();
+    if (dialogTags(file).includes(expr)) return undefined;
     root = expr;
   } else if (Node.isJsxFragment(expr)) {
     const kids = fragmentKids(expr);
@@ -148,7 +148,34 @@ function wrapOne(
       root = kids.find((kid) => kid !== dialog);
     } else if (kids.length === 1) root = kids[0];
   }
-  if (!root || !(Node.isJsxElement(root) || Node.isJsxSelfClosingElement(root))) return unsafe();
+  if (!root || !(Node.isJsxElement(root) || Node.isJsxSelfClosingElement(root))) return undefined;
+  return dialog ? { root, dialog } : { root };
+}
+
+function dropHolds(holds: readonly Node[]): Edit[] {
+  return holds.flatMap((hold) => {
+    if (!Node.isPropertyAssignment(hold)) return [];
+    const object = hold.getParentIfKind(SyntaxKind.ObjectLiteralExpression);
+    if (!object) return [];
+    return [
+      { ...removeProperty(object, hold), text: "", status: "check" as const, message: HOLD_GONE },
+    ];
+  });
+}
+
+function wrapOne(
+  ctx: RuleContext,
+  file: SourceFile,
+  fn: ComponentFn,
+  expr: Node,
+  imports: Parameters<Parameters<typeof rewriteFile>[3]>[1],
+  plan: Plan,
+  why: string,
+): Plan["held"] {
+  const unsafe = (): Plan["held"] => [{ start: expr.getStart(), status: "fix", message: NO_WRAP }];
+  const shape = wrapShape(file, expr);
+  if (!shape) return unsafe();
+  const { root, dialog } = shape;
   if (/^[A-Z]/.test(tagText(root)) && importedFromRelative(file, tagText(root))) return unsafe();
   const local = imports.local("Widget", [SDK], SDK);
   if (local === undefined) return unsafe();
@@ -179,17 +206,7 @@ function wrapOne(
     ...(listed ? { message: movesSheet(moved) ? `${why} ${MOUNTED}` : why } : {}),
   });
   if (dialog) prune("WidgetDialog");
-  for (const hold of holds) {
-    if (!Node.isPropertyAssignment(hold)) continue;
-    const object = hold.getParentIfKind(SyntaxKind.ObjectLiteralExpression);
-    if (!object) continue;
-    plan.edits.push({
-      ...removeProperty(object, hold),
-      text: "",
-      status: "check",
-      message: HOLD_GONE,
-    });
-  }
+  plan.edits.push(...dropHolds(holds));
   plan.edits.push(
     ...retireHooks(hooks, [...dead, ...holds], new Set(["dialogProps", "openDialog"]), prune),
   );
@@ -207,6 +224,46 @@ function pairOf(
   return widget && dialog ? { widget, dialog } : undefined;
 }
 
+interface SheetMove {
+  file: SourceFile;
+  ctx: RuleContext;
+  fragment: JsxFragment;
+  pair: { widget: JsxTag; dialog: JsxTag };
+  scope: ComponentFn;
+  why: string;
+  plan: Plan;
+  prune: (name: string) => void;
+}
+
+function moveSheet(move: SheetMove): void {
+  const { file, ctx, fragment, pair, scope, why, plan, prune } = move;
+  const hooks: DialogHook[] = dialogHooksIn(file, scope);
+  const result = classifyDialog(
+    pair.dialog,
+    hooks,
+    headNameText(pair.widget, file),
+    widgetNameOf(ctx, file),
+  );
+  if (!result.ok || conflicts(pair.widget, result.moved)) {
+    plan.held.push({
+      start: pair.dialog.getStart(),
+      status: "fix",
+      message: result.ok || result.reason === "tabs" ? why : GENERIC,
+    });
+    return;
+  }
+  plan.edits.push({
+    start: fragment.getStart(),
+    end: fragment.getEnd(),
+    text: withAttrs(file, fragment, pair.widget, result.moved),
+    ...(movesSheet(result.moved)
+      ? { status: "check" as const, message: MOUNTED }
+      : { status: "done" as const }),
+  });
+  prune("WidgetDialog");
+  plan.edits.push(...retireHooks(hooks, result.dead, new Set(["dialogProps"]), prune));
+}
+
 export const widgetSheet: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-widget-sheet", (_file, imports) => {
@@ -220,31 +277,7 @@ export const widgetSheet: RuleImpl = {
         const scope = scopeOf(fragment);
         if (!pair || !scope) continue;
         handled.add(pair.dialog);
-        const hooks: DialogHook[] = dialogHooksIn(file, scope);
-        const result = classifyDialog(
-          pair.dialog,
-          hooks,
-          headNameText(pair.widget, file),
-          widgetNameOf(ctx, file),
-        );
-        if (!result.ok || conflicts(pair.widget, result.moved)) {
-          plan.held.push({
-            start: pair.dialog.getStart(),
-            status: "fix",
-            message: result.ok || result.reason === "tabs" ? why : GENERIC,
-          });
-          continue;
-        }
-        plan.edits.push({
-          start: fragment.getStart(),
-          end: fragment.getEnd(),
-          text: withAttrs(file, fragment, pair.widget, result.moved),
-          ...(movesSheet(result.moved)
-            ? { status: "check" as const, message: MOUNTED }
-            : { status: "done" as const }),
-        });
-        prune("WidgetDialog");
-        plan.edits.push(...retireHooks(hooks, result.dead, new Set(["dialogProps"]), prune));
+        moveSheet({ file, ctx, fragment, pair, scope, why, plan, prune });
       }
       for (const dialog of dialogTags(file)) {
         const scope = scopeOf(dialog);

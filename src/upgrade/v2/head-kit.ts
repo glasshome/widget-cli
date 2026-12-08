@@ -1,5 +1,12 @@
 import { KIND_ALIASES, ON_MEANING } from "@glasshome/widget-contract";
-import { type JsxAttribute, Node, type SourceFile, SyntaxKind } from "ts-morph";
+import {
+  type BinaryExpression,
+  type CallExpression,
+  type JsxAttribute,
+  Node,
+  type SourceFile,
+  SyntaxKind,
+} from "ts-morph";
 import { attrValue, type JsxTag } from "./jsx-tools";
 import { importedCalls, SDK } from "./sdk-kit";
 import { unwrapParens } from "./widget-kit";
@@ -50,6 +57,33 @@ function readsFirst(file: SourceFile, node: Node | undefined, field: string): bo
   return body === `props.config.${field}`;
 }
 
+function callActive(file: SourceFile, node: CallExpression, info: FirstEntity) {
+  const callee = node.getExpression();
+  if (Node.isIdentifier(callee) && callee.getText() === "isOpen" && !node.getArguments().length) {
+    return info.kind === "cover" || info.kind === "valve" ? "open" : undefined;
+  }
+  const names = importedCalls(file, [SDK], "isEntityActive");
+  return names.includes(node) && readsFirst(file, node.getArguments()[0], info.field)
+    ? "same"
+    : undefined;
+}
+
+function stateActive(file: SourceFile, node: BinaryExpression, info: FirstEntity) {
+  if (node.getOperatorToken().getText() !== "===") return undefined;
+  const left = node.getLeft();
+  const right = node.getRight();
+  const meaning = info.kind ? (ON_MEANING as Record<string, unknown>)[info.kind] : undefined;
+  const same =
+    Array.isArray(meaning) &&
+    meaning.length === 1 &&
+    Node.isStringLiteral(right) &&
+    right.getLiteralText() === meaning[0] &&
+    Node.isPropertyAccessExpression(left) &&
+    left.getName() === "state" &&
+    readsFirst(file, left.getExpression(), info.field);
+  return same ? "same" : undefined;
+}
+
 export function sameActive(
   file: SourceFile,
   expr: Node,
@@ -57,36 +91,11 @@ export function sameActive(
 ): "same" | "open" | undefined {
   const node = unwrapParens(expr);
   if (!node) return undefined;
-  if (Node.isCallExpression(node)) {
-    const callee = node.getExpression();
-    if (Node.isIdentifier(callee) && callee.getText() === "isOpen" && !node.getArguments().length) {
-      return info.kind === "cover" || info.kind === "valve" ? "open" : undefined;
-    }
-    const names = importedCalls(file, [SDK], "isEntityActive");
-    return names.includes(node) && readsFirst(file, node.getArguments()[0], info.field)
-      ? "same"
-      : undefined;
-  }
+  if (Node.isCallExpression(node)) return callActive(file, node, info);
   if (Node.isPropertyAccessExpression(node) && node.getName() === "on") {
     return readsFirst(file, node.getExpression(), info.field) ? "same" : undefined;
   }
-  if (Node.isBinaryExpression(node) && node.getOperatorToken().getText() === "===") {
-    const left = node.getLeft();
-    const right = node.getRight();
-    const meaning = info.kind ? (ON_MEANING as Record<string, unknown>)[info.kind] : undefined;
-    if (
-      Array.isArray(meaning) &&
-      meaning.length === 1 &&
-      Node.isStringLiteral(right) &&
-      right.getLiteralText() === meaning[0] &&
-      Node.isPropertyAccessExpression(left) &&
-      left.getName() === "state" &&
-      readsFirst(file, left.getExpression(), info.field)
-    ) {
-      return "same";
-    }
-  }
-  return undefined;
+  return Node.isBinaryExpression(node) ? stateActive(file, node, info) : undefined;
 }
 
 export function chainKinds(expr: Node, manifestName: string | undefined): string[] | undefined {

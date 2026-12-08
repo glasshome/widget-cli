@@ -55,6 +55,38 @@ export async function runPreview(
     return failed(err instanceof Error ? err.message : String(err));
   }
 
+  return reportSummary(summary);
+}
+
+type Summary = Awaited<ReturnType<typeof import("./capture").capturePreviews>>;
+
+function listed(failures: Summary["failures"], line: (f: Summary["failures"][number]) => string) {
+  return failures.map((f) => `  · ${line(f)}`).join("\n");
+}
+
+function reportFailures(failures: Record<"hangs" | "integrity" | "crashes", Summary["failures"]>) {
+  if (failures.crashes.length) {
+    log.error(
+      `Widget crashed (no image written):\n${listed(failures.crashes, (f) => `${f.widget}  ${f.detail}`)}`,
+    );
+  }
+  // Real miss: a render still too slow after one retry. Its slot is left without
+  // a PNG; everything else rendered.
+  if (failures.hangs.length) {
+    log.warn(
+      `Too slow to render, even after a retry (no image written):\n${listed(failures.hangs, (f) => `${f.widget}  ${f.detail}`)}`,
+    );
+  }
+  // Should never happen: a bundle's bytes changed mid-run. This is a real
+  // problem, not a slow render.
+  if (failures.integrity.length) {
+    log.error(
+      `A bundle changed while rendering (report this):\n${listed(failures.integrity, (f) => f.widget)}`,
+    );
+  }
+}
+
+function reportSummary(summary: Summary): CommandResult {
   const hangs = summary.failures.filter((f) => f.kind === "hang");
   const integrity = summary.failures.filter((f) => f.kind === "integrity");
   const crashes = summary.failures.filter((f) => f.kind === "crash");
@@ -62,44 +94,18 @@ export async function runPreview(
     ...new Set(summary.failures.filter((f) => f.kind === "network").map((f) => f.widget)),
   ];
   const attempted = summary.shots + hangs.length + crashes.length;
+  const broken = hangs.length > 0 || integrity.length > 0 || crashes.length > 0;
 
   // Headline: plain count of what landed in preview/. A miss only matters if a
   // render could not complete (hangs) or a bundle changed under us (integrity).
   const out = color.cyan("preview/");
-  if (hangs.length || integrity.length || crashes.length) {
-    log.warn(`Rendered ${summary.shots} of ${attempted} previews into ${out}`);
-  } else {
-    log.success(`Rendered ${summary.shots} previews (light + dark) into ${out}`);
-  }
+  if (broken) log.warn(`Rendered ${summary.shots} of ${attempted} previews into ${out}`);
+  else log.success(`Rendered ${summary.shots} previews (light + dark) into ${out}`);
 
   if (summary.skipped.length) {
     log.message(color.dim(`No examples to render: ${summary.skipped.join(", ")}`));
   }
-
-  if (crashes.length) {
-    log.error(
-      `Widget crashed (no image written):\n` +
-        crashes.map((f) => `  · ${f.widget}  ${f.detail}`).join("\n"),
-    );
-  }
-
-  // Real miss: a render still too slow after one retry. Its slot is left without
-  // a PNG; everything else rendered.
-  if (hangs.length) {
-    log.warn(
-      `Too slow to render, even after a retry (no image written):\n` +
-        hangs.map((f) => `  · ${f.widget}  ${f.detail}`).join("\n"),
-    );
-  }
-
-  // Should never happen: a bundle's bytes changed mid-run. This is a real
-  // problem, not a slow render.
-  if (integrity.length) {
-    log.error(
-      `A bundle changed while rendering (report this):\n` +
-        integrity.map((f) => `  · ${f.widget}`).join("\n"),
-    );
-  }
+  reportFailures({ hangs, integrity, crashes });
 
   // Informational, not a failure: some widgets have no offline data and reach
   // for the network. The request is blocked and nothing leaves the machine; the
@@ -113,9 +119,7 @@ export async function runPreview(
     );
   }
 
-  return hangs.length || integrity.length || crashes.length
-    ? failed("Some previews did not render.")
-    : { items: [] };
+  return broken ? failed("Some previews did not render.") : { items: [] };
 }
 
 export interface SweepFlags {

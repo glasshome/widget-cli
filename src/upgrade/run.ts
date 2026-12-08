@@ -258,6 +258,39 @@ function summarize(rules: RulesRun, sdkMajor: number | null, listed: number): Up
   };
 }
 
+function sdkNotMoved(
+  moved: semver.SemVer | null,
+  rules: RulesRun,
+  sdkMajor: number | null,
+): UpgradeResult {
+  return {
+    ...refused({
+      code: "sdk_not_moved",
+      message: `${SDK_PKG} in package.json still resolves to ${moved ? `SDK ${moved.major}` : "no known version"}. The rewrites stay; git checkout . undoes them.`,
+      next: `Set ${SDK_PKG} to ^${BUILT_SDK_MAJOR} in package.json, then run ${RERUN_LINE}`,
+    }),
+    summary: summarize(rules, sdkMajor, 0),
+  };
+}
+
+async function installFailure(
+  root: string,
+  deps: UpgradeDeps,
+  rules: RulesRun,
+  sdkMajor: number | null,
+): Promise<UpgradeResult | undefined> {
+  const installed = await deps.install(findInstallRoot(root).root);
+  if (installed.ok) return undefined;
+  return {
+    ...refused({
+      code: "install_failed",
+      message: `bun install failed: ${installed.stderr}. The rewrites stay; git checkout . undoes them.`,
+      next: "Fix the cause above, then run bun widget upgrade --allow-dirty",
+    }),
+    summary: summarize(rules, sdkMajor, 0),
+  };
+}
+
 export async function runUpgrade(
   cwd: string,
   options: UpgradeOptions = {},
@@ -289,29 +322,11 @@ export async function runUpgrade(
   }
 
   const moved = projectSdkVersion(root);
-  if (moved?.major !== BUILT_SDK_MAJOR) {
-    return {
-      ...refused({
-        code: "sdk_not_moved",
-        message: `${SDK_PKG} in package.json still resolves to ${moved ? `SDK ${moved.major}` : "no known version"}. The rewrites stay; git checkout . undoes them.`,
-        next: `Set ${SDK_PKG} to ^${BUILT_SDK_MAJOR} in package.json, then run ${RERUN_LINE}`,
-      }),
-      summary: summarize(rules, sdkMajor, 0),
-    };
-  }
+  if (moved?.major !== BUILT_SDK_MAJOR) return sdkNotMoved(moved, rules, sdkMajor);
 
   if (rules.edits > 0 || installIsStale(root)) {
-    const installed = await deps.install(findInstallRoot(root).root);
-    if (!installed.ok) {
-      return {
-        ...refused({
-          code: "install_failed",
-          message: `bun install failed: ${installed.stderr}. The rewrites stay; git checkout . undoes them.`,
-          next: "Fix the cause above, then run bun widget upgrade --allow-dirty",
-        }),
-        summary: summarize(rules, sdkMajor, 0),
-      };
-    }
+    const failed = await installFailure(root, deps, rules, sdkMajor);
+    if (failed) return failed;
   }
 
   const built = await deps.build(root);

@@ -1,6 +1,13 @@
 import type { WeatherForecast } from "@glasshome/widget-sdk";
 import { dirname } from "node:path";
-import { Node, type ObjectLiteralExpression, SyntaxKind } from "ts-morph";
+import {
+  type CallExpression,
+  Node,
+  type ObjectLiteralExpression,
+  type SourceFile,
+  SyntaxKind,
+  type TypeAliasDeclaration,
+} from "ts-morph";
 import type { RuleImpl } from "./engine";
 import { DATA_MODULES, importedCalls, SDK } from "./sdk-kit";
 import { defineWidgetObjects, lineRange, manifestObjects, removeProperty } from "./sdk-syntax";
@@ -55,55 +62,59 @@ function targetLiteral(call: Node): Node | undefined {
     : undefined;
 }
 
+function shapeHeld(file: SourceFile, plan: Plan): void {
+  for (const access of file.getDescendantsOfKind(SyntaxKind.PropertyAccessExpression)) {
+    const name = access.getName();
+    if (name === "entityHistory") {
+      plan.held.push({ start: access.getNameNode().getStart(), status: "fix", message: TIMELINE });
+    } else if (!(name in FORECAST_KEYS) && typeName(access.getExpression()) === "WeatherForecast") {
+      plan.held.push({
+        start: access.getNameNode().getStart(),
+        status: "fix",
+        message: NOT_FORECAST(name),
+      });
+    }
+  }
+}
+
+function watchErrorHeld(file: SourceFile, plan: Plan): void {
+  const watched = WATCH_HOOKS.some((hook) => localNames(file, DATA_MODULES, hook).length > 0);
+  if (!watched) return;
+  for (const access of file.getDescendantsOfKind(SyntaxKind.PropertyAccessExpression)) {
+    const owner = access.getExpression();
+    if (
+      access.getName() === "message" &&
+      Node.isPropertyAccessExpression(owner) &&
+      owner.getName() === "error"
+    ) {
+      plan.held.push({
+        start: access.getNameNode().getStart(),
+        status: "fix",
+        message: WATCH_ERROR,
+      });
+    }
+  }
+}
+
+function statisticHeld(file: SourceFile, plan: Plan): void {
+  for (const hook of ["useEntityStatistics", "useEntityHistory"]) {
+    for (const call of importedCalls(file, DATA_MODULES, hook)) {
+      const literal = targetLiteral(call);
+      const text = literal && Node.isStringLiteral(literal) ? literal.getLiteralText() : "";
+      if (text.includes(":")) {
+        plan.held.push({ start: call.getStart(), status: "fix", message: STATISTIC_ID });
+      }
+    }
+  }
+}
+
 export const watchShapes: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-watch-shapes", () => {
       const plan: Plan = { edits: [], held: [] };
-      for (const access of file.getDescendantsOfKind(SyntaxKind.PropertyAccessExpression)) {
-        const name = access.getName();
-        if (name === "entityHistory") {
-          plan.held.push({
-            start: access.getNameNode().getStart(),
-            status: "fix",
-            message: TIMELINE,
-          });
-        } else if (
-          !(name in FORECAST_KEYS) &&
-          typeName(access.getExpression()) === "WeatherForecast"
-        ) {
-          plan.held.push({
-            start: access.getNameNode().getStart(),
-            status: "fix",
-            message: NOT_FORECAST(name),
-          });
-        }
-      }
-      const watched = WATCH_HOOKS.some((hook) => localNames(file, DATA_MODULES, hook).length > 0);
-      for (const access of watched
-        ? file.getDescendantsOfKind(SyntaxKind.PropertyAccessExpression)
-        : []) {
-        const owner = access.getExpression();
-        if (
-          access.getName() === "message" &&
-          Node.isPropertyAccessExpression(owner) &&
-          owner.getName() === "error"
-        ) {
-          plan.held.push({
-            start: access.getNameNode().getStart(),
-            status: "fix",
-            message: WATCH_ERROR,
-          });
-        }
-      }
-      for (const hook of ["useEntityStatistics", "useEntityHistory"]) {
-        for (const call of importedCalls(file, DATA_MODULES, hook)) {
-          const literal = targetLiteral(call);
-          const text = literal && Node.isStringLiteral(literal) ? literal.getLiteralText() : "";
-          if (text.includes(":")) {
-            plan.held.push({ start: call.getStart(), status: "fix", message: STATISTIC_ID });
-          }
-        }
-      }
+      shapeHeld(file, plan);
+      watchErrorHeld(file, plan);
+      statisticHeld(file, plan);
       return plan;
     });
   },
@@ -121,6 +132,57 @@ function settingsName(file: Node): string | undefined {
   return undefined;
 }
 
+/** The edit for one reference to a config alias, or undefined when the reference stays as it is. */
+function propsReference(
+  ref: Node,
+  file: SourceFile,
+  settings: string,
+  calls: readonly CallExpression[],
+): Edit | undefined {
+  const holder = ref.getParent();
+  if (ref.getSourceFile() !== file || !Node.isTypeReference(holder)) return undefined;
+  const member = holder.getParent();
+  const literal = member?.getParent();
+  const param = literal?.getParent();
+  if (
+    Node.isPropertySignature(member) &&
+    member.getName() === "config" &&
+    Node.isTypeLiteral(literal) &&
+    literal.getMembers().length === 1 &&
+    Node.isParameterDeclaration(param)
+  ) {
+    return {
+      start: literal.getStart(),
+      end: literal.getEnd(),
+      text: `WidgetProps<typeof ${settings}>`,
+      status: "done",
+    };
+  }
+  const call = calls.find(
+    (c) => c.getTypeArguments().length === 1 && c.getTypeArguments()[0] === holder,
+  );
+  return call
+    ? { start: holder.getStart() - 1, end: holder.getEnd() + 1, text: "", status: "done" }
+    : undefined;
+}
+
+function aliasPlan(
+  alias: TypeAliasDeclaration,
+  file: SourceFile,
+  settings: string,
+  calls: readonly CallExpression[],
+): { edits: Edit[]; others: number } {
+  const edits: Edit[] = [];
+  let others = 0;
+  for (const ref of alias.getNameNode().findReferencesAsNodes()) {
+    if (ref === alias.getNameNode()) continue;
+    const edit = propsReference(ref, file, settings, calls);
+    if (edit) edits.push(edit);
+    else others += 1;
+  }
+  return { edits, others };
+}
+
 export const widgetProps: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-widget-props", (_file, imports) => {
@@ -131,47 +193,7 @@ export const widgetProps: RuleImpl = {
       for (const alias of file.getTypeAliases()) {
         const type = alias.getTypeNode()?.getText().replace(/\s+/g, " ");
         if (type !== `Infer<typeof ${settings}>`) continue;
-        const edits: Edit[] = [];
-        let others = 0;
-        for (const ref of alias.getNameNode().findReferencesAsNodes()) {
-          if (ref === alias.getNameNode()) continue;
-          const holder = ref.getParent();
-          if (ref.getSourceFile() !== file || !Node.isTypeReference(holder)) {
-            others += 1;
-            continue;
-          }
-          const literal = holder.getParent()?.getParent();
-          const member = holder.getParent();
-          const param = literal?.getParent();
-          if (
-            Node.isPropertySignature(member) &&
-            member.getName() === "config" &&
-            Node.isTypeLiteral(literal) &&
-            literal.getMembers().length === 1 &&
-            Node.isParameterDeclaration(param)
-          ) {
-            edits.push({
-              start: literal.getStart(),
-              end: literal.getEnd(),
-              text: `WidgetProps<typeof ${settings}>`,
-              status: "done",
-            });
-            continue;
-          }
-          const call = calls.find(
-            (c) => c.getTypeArguments().length === 1 && c.getTypeArguments()[0] === holder,
-          );
-          if (call) {
-            edits.push({
-              start: holder.getStart() - 1,
-              end: holder.getEnd() + 1,
-              text: "",
-              status: "done",
-            });
-            continue;
-          }
-          others += 1;
-        }
+        const { edits, others } = aliasPlan(alias, file, settings, calls);
         if (!edits.length) continue;
         imports.local("WidgetProps", [SDK], SDK, true);
         if (others === 0 && !alias.isExported()) {
@@ -209,6 +231,52 @@ function namesSteps(node: Node): boolean {
   });
 }
 
+function addedStep(
+  object: ObjectLiteralExpression,
+  manifest: ObjectLiteralExpression | undefined,
+  n: number,
+): Edit {
+  const props = object.getProperties();
+  const at = props.findIndex((p) => p === manifest?.getParent());
+  const after = props[at + 1];
+  const step = `migrate: { ${n}: (config) => config },`;
+  if (after) {
+    return {
+      start: after.getStart(),
+      end: after.getStart(),
+      text: `${step}\n${indentOf(after)}`,
+      status: "done",
+    };
+  }
+  const end = props[at]?.getEnd() ?? object.getEnd() - 1;
+  return { start: end, end, text: `, ${step.replace(/,$/, "")}`, status: "done" };
+}
+
+function versionNumber(manifest: ObjectLiteralExpression | undefined): number | undefined {
+  const version = manifest?.getProperty("configVersion");
+  const literal = Node.isPropertyAssignment(version) ? version.getInitializer() : undefined;
+  return literal && Node.isNumericLiteral(literal) ? literal.getLiteralValue() : undefined;
+}
+
+function stepsPlan(object: ObjectLiteralExpression, file: SourceFile, plan: Plan): void {
+  const manifest = manifestObjects(file).find((m) => m.getParent()?.getParent() === object);
+  const version = manifest?.getProperty("configVersion");
+  const n = versionNumber(manifest);
+  if (version && manifest && n !== undefined) {
+    const { start, end } = removeProperty(manifest, version);
+    plan.edits.push({ start, end, text: "", status: "done" });
+  } else if (version) {
+    plan.held.push({ start: version.getStart(), status: "fix", message: STEPS_UNREAD });
+  }
+  const declared = object.getProperty("manifest");
+  if (declared && !manifest) {
+    plan.held.push({ start: declared.getStart(), status: "fix", message: STEPS_UNREAD });
+  }
+  if (n !== undefined && n > 1 && !object.getProperty("migrate")) {
+    plan.edits.push(addedStep(object, manifest, n));
+  }
+}
+
 export const migrateSteps: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-migrate-steps", () => {
@@ -217,41 +285,7 @@ export const migrateSteps: RuleImpl = {
       const marker = `${dirname(rel)}/.schema-hash`;
       for (const object of defineWidgetObjects(file)) {
         const fn = migrateFunction(object);
-        const manifest = manifestObjects(file).find((m) => m.getParent()?.getParent() === object);
-        const version = manifest?.getProperty("configVersion");
-        const literal = Node.isPropertyAssignment(version) ? version.getInitializer() : undefined;
-        const n = literal && Node.isNumericLiteral(literal) ? literal.getLiteralValue() : undefined;
-        if (version && manifest && n !== undefined) {
-          const { start, end } = removeProperty(manifest, version);
-          plan.edits.push({ start, end, text: "", status: "done" });
-        } else if (version) {
-          plan.held.push({ start: version.getStart(), status: "fix", message: STEPS_UNREAD });
-        }
-        const declared = object.getProperty("manifest");
-        if (declared && !manifest) {
-          plan.held.push({ start: declared.getStart(), status: "fix", message: STEPS_UNREAD });
-        }
-        if (n !== undefined && n > 1 && !object.getProperty("migrate")) {
-          const props = object.getProperties();
-          const at = props.findIndex((p) => p === manifest?.getParent());
-          const after = props[at + 1];
-          const step = `migrate: { ${n}: (config) => config },`;
-          plan.edits.push(
-            after
-              ? {
-                  start: after.getStart(),
-                  end: after.getStart(),
-                  text: `${step}\n${indentOf(after)}`,
-                  status: "done",
-                }
-              : {
-                  start: props[at]?.getEnd() ?? object.getEnd() - 1,
-                  end: props[at]?.getEnd() ?? object.getEnd() - 1,
-                  text: `, ${step.replace(/,$/, "")}`,
-                  status: "done",
-                },
-          );
-        }
+        stepsPlan(object, file, plan);
         if (fn) plan.held.push({ start: fn.getStart(), status: "fix", message: STEPS });
         if (ctx.read(marker) !== null) ctx.write(marker, null);
       }

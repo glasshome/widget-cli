@@ -4,6 +4,8 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import {
   type CallExpression,
   type Expression,
+  type JsxOpeningElement,
+  type JsxSelfClosingElement,
   Node,
   type ObjectLiteralExpression,
   Project,
@@ -107,6 +109,17 @@ const isRoot = (statement: Node): boolean =>
     Node.isEnumDeclaration(statement)
   );
 
+function namedStatements(statement: Node): Node[] {
+  return statement.getDescendantsOfKind(ts.SyntaxKind.Identifier).flatMap((id) => {
+    const symbol = id.getSymbol();
+    const target = symbol?.getAliasedSymbol() ?? symbol;
+    return (target?.getDeclarations() ?? []).flatMap((decl) => {
+      const next = declaringStatement(decl);
+      return next ? [next] : [];
+    });
+  });
+}
+
 /** What the entry runs: its exports and effects, then every top-level declaration they name, across files. */
 function reachable(entry: SourceFile | undefined): Live {
   const live = new Set<Node>();
@@ -115,14 +128,7 @@ function reachable(entry: SourceFile | undefined): Live {
     const statement = queue.pop() as Node;
     if (live.has(statement)) continue;
     live.add(statement);
-    for (const id of statement.getDescendantsOfKind(ts.SyntaxKind.Identifier)) {
-      const symbol = id.getSymbol();
-      const target = symbol?.getAliasedSymbol() ?? symbol;
-      for (const decl of target?.getDeclarations() ?? []) {
-        const next = declaringStatement(decl);
-        if (next && !live.has(next)) queue.push(next);
-      }
-    }
+    queue.push(...namedStatements(statement).filter((next) => !live.has(next)));
   }
   return (node) => {
     const statement = topStatement(node);
@@ -208,24 +214,33 @@ function isSheetCallback(owner: Node): boolean {
   );
 }
 
+function settingsValue(definition: ObjectLiteralExpression): Node | undefined {
+  const prop = definition.getProperty("settings");
+  if (prop && Node.isPropertyAssignment(prop)) return unwrap(prop.getInitializer());
+  if (prop && Node.isShorthandPropertyAssignment(prop)) {
+    return prop
+      .getValueSymbol()
+      ?.getDeclarations()
+      .find((decl) => Node.isVariableDeclaration(decl))
+      ?.getInitializer();
+  }
+  return undefined;
+}
+
+function settingsOfCall(call: Node): ObjectLiteralExpression | undefined {
+  const arg = Node.isCallExpression(call) ? unwrap(call.getArguments()[0]) : undefined;
+  if (!arg || !Node.isObjectLiteralExpression(arg)) return undefined;
+  const found = settingsValue(arg);
+  const value = found && Node.isIdentifier(found) ? boundInitializer(found) : found;
+  return value && Node.isObjectLiteralExpression(value) ? value : undefined;
+}
+
 function settingsOf(files: readonly SourceFile[]): ObjectLiteralExpression | undefined {
   for (const file of files) {
     for (const call of file.getDescendantsOfKind(ts.SyntaxKind.CallExpression)) {
       if (!isSdkCall(call, ["defineWidget"])) continue;
-      const arg = unwrap(call.getArguments()[0]);
-      if (!arg || !Node.isObjectLiteralExpression(arg)) continue;
-      const prop = arg.getProperty("settings");
-      let value: Node | undefined;
-      if (prop && Node.isPropertyAssignment(prop)) value = unwrap(prop.getInitializer());
-      else if (prop && Node.isShorthandPropertyAssignment(prop)) {
-        value = prop
-          .getValueSymbol()
-          ?.getDeclarations()
-          .find((decl) => Node.isVariableDeclaration(decl))
-          ?.getInitializer();
-      }
-      if (value && Node.isIdentifier(value)) value = boundInitializer(value);
-      if (value && Node.isObjectLiteralExpression(value)) return value;
+      const value = settingsOfCall(call);
+      if (value) return value;
     }
   }
   return undefined;
@@ -282,31 +297,29 @@ function isHomeFacts(node: Node | undefined): boolean {
 const isHookField = (name: string): name is keyof typeof HOOK_READS =>
   Object.hasOwn(HOOK_READS, name);
 
-function readsIn(
-  file: SourceFile,
-  place: (node: Node) => { file: string; line: number },
-  live: Live,
-): HomeRead[] {
+type Placer = (node: Node) => { file: string; line: number };
+
+function propertyReads(file: SourceFile, place: Placer, live: Live): HomeRead[] {
+  return file
+    .getDescendantsOfKind(ts.SyntaxKind.PropertyAccessExpression)
+    .filter((access) => isHookField(access.getName()) && isHomeFacts(access.getExpression()))
+    .filter((access) => live(access))
+    .map((access) => ({ field: access.getName() as keyof typeof HOOK_READS, ...place(access) }));
+}
+
+function elementReads(file: SourceFile, place: Placer, live: Live): HomeRead[] {
   const reads: HomeRead[] = [];
-  for (const access of file.getDescendantsOfKind(ts.SyntaxKind.PropertyAccessExpression)) {
-    const name = access.getName();
-    if (isHookField(name) && isHomeFacts(access.getExpression())) {
-      if (live(access)) reads.push({ field: name, ...place(access) });
-    }
-  }
   for (const access of file.getDescendantsOfKind(ts.SyntaxKind.ElementAccessExpression)) {
     const arg = access.getArgumentExpression();
-    if (
-      arg &&
-      Node.isStringLiteral(arg) &&
-      isHookField(arg.getLiteralValue()) &&
-      isHomeFacts(access.getExpression())
-    ) {
-      if (live(access)) {
-        reads.push({ field: arg.getLiteralValue() as keyof typeof HOOK_READS, ...place(access) });
-      }
-    }
+    if (!arg || !Node.isStringLiteral(arg) || !isHookField(arg.getLiteralValue())) continue;
+    if (!isHomeFacts(access.getExpression()) || !live(access)) continue;
+    reads.push({ field: arg.getLiteralValue() as keyof typeof HOOK_READS, ...place(access) });
   }
+  return reads;
+}
+
+function bindingReads(file: SourceFile, place: Placer, live: Live): HomeRead[] {
+  const reads: HomeRead[] = [];
   for (const pattern of file.getDescendantsOfKind(ts.SyntaxKind.ObjectBindingPattern)) {
     const decl = pattern.getParent();
     if (!Node.isVariableDeclaration(decl) || !isHomeFacts(decl.getInitializer())) continue;
@@ -318,26 +331,33 @@ function readsIn(
   return reads;
 }
 
+function readsIn(file: SourceFile, place: Placer, live: Live): HomeRead[] {
+  return [
+    ...propertyReads(file, place, live),
+    ...elementReads(file, place, live),
+    ...bindingReads(file, place, live),
+  ];
+}
+
+function isHass(node: Node | undefined): boolean {
+  const at = unwrap(node);
+  if (!at) return false;
+  if (isSdkCall(at, ["useHass"])) return true;
+  return Node.isIdentifier(at) && isHass(boundInitializer(at));
+}
+
 function hassCallsIn(file: SourceFile, place: (node: Node) => Place, live: Live): Place[] {
-  const found: Place[] = [];
-  const isHass = (node: Node | undefined): boolean => {
-    const at = unwrap(node);
-    if (!at) return false;
-    if (isSdkCall(at, ["useHass"])) return true;
-    return Node.isIdentifier(at) && isHass(boundInitializer(at));
-  };
-  for (const access of file.getDescendantsOfKind(ts.SyntaxKind.PropertyAccessExpression)) {
-    if (access.getName() === "callService" && isHass(access.getExpression())) {
-      if (live(access)) found.push(place(access));
-    }
-  }
+  const found = file
+    .getDescendantsOfKind(ts.SyntaxKind.PropertyAccessExpression)
+    .filter((access) => access.getName() === "callService" && isHass(access.getExpression()))
+    .filter((access) => live(access))
+    .map(place);
   for (const pattern of file.getDescendantsOfKind(ts.SyntaxKind.ObjectBindingPattern)) {
     const decl = pattern.getParent();
     if (!Node.isVariableDeclaration(decl) || !isHass(decl.getInitializer())) continue;
     for (const element of pattern.getElements()) {
-      if ((element.getPropertyNameNode()?.getText() ?? element.getName()) === "callService") {
-        if (live(element)) found.push(place(element));
-      }
+      const name = element.getPropertyNameNode()?.getText() ?? element.getName();
+      if (name === "callService" && live(element)) found.push(place(element));
     }
   }
   return found;
@@ -350,6 +370,25 @@ interface Place {
 
 const SHEET_PARTS = ["Section", "Row", "Control"];
 
+function isSheetPart(element: JsxOpeningElement | JsxSelfClosingElement): boolean {
+  const tag = element.getTagNameNode();
+  if (!Node.isPropertyAccessExpression(tag) || !SHEET_PARTS.includes(tag.getName())) return false;
+  return declarationsOf(tag.getExpression()).some(
+    (decl) =>
+      Node.isImportSpecifier(decl) &&
+      decl.getName() === "Sheet" &&
+      isSdkModule(decl.getImportDeclaration().getModuleSpecifierValue()),
+  );
+}
+
+function domainsOf(element: JsxOpeningElement | JsxSelfClosingElement): string[] {
+  return element
+    .getAttributes()
+    .flatMap((attribute) => attribute.getDescendantsOfKind(ts.SyntaxKind.StringLiteral))
+    .map((literal) => literal.getLiteralValue().split(".")[0] as string)
+    .filter(isKind);
+}
+
 /** Sheet parts that run commands on the entities they are handed; `domains` are the kinds named by literals. */
 function sheetRowsIn(file: SourceFile, live: Live): { domains: string[] }[] {
   const found: { domains: string[] }[] = [];
@@ -358,24 +397,7 @@ function sheetRowsIn(file: SourceFile, live: Live): { domains: string[] }[] {
     ...file.getDescendantsOfKind(ts.SyntaxKind.JsxOpeningElement),
   ];
   for (const element of elements) {
-    const tag = element.getTagNameNode();
-    if (!Node.isPropertyAccessExpression(tag) || !SHEET_PARTS.includes(tag.getName())) continue;
-    const owner = tag.getExpression();
-    const fromSdk = declarationsOf(owner).some(
-      (decl) =>
-        Node.isImportSpecifier(decl) &&
-        decl.getName() === "Sheet" &&
-        isSdkModule(decl.getImportDeclaration().getModuleSpecifierValue()),
-    );
-    if (!fromSdk || !live(element)) continue;
-    const domains: string[] = [];
-    for (const attribute of element.getAttributes()) {
-      for (const literal of attribute.getDescendantsOfKind(ts.SyntaxKind.StringLiteral)) {
-        const word = literal.getLiteralValue().split(".")[0] as string;
-        if (isKind(word)) domains.push(word);
-      }
-    }
-    found.push({ domains });
+    if (isSheetPart(element) && live(element)) found.push({ domains: domainsOf(element) });
   }
   return found;
 }
