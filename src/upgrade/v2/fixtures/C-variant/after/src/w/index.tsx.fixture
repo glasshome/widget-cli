@@ -1,0 +1,10 @@
+import { Widget } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  return (
+    <>
+      <Widget>a</Widget>
+      <Widget>b</Widget>
+    </>
+  );
+}

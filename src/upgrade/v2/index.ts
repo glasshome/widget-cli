@@ -70,6 +70,18 @@ import {
   ownDialog,
   schemaForm,
 } from "./c-dialog";
+import { deadProps, gesturesRef, statusValue, uiDoors, variantRule, widgetParts } from "./c-shell";
+import {
+  chipRule,
+  colorValue,
+  controlRule,
+  inputRule,
+  labelRule,
+  meterRule,
+  ownControl,
+  slidesRule,
+  stepperRule,
+} from "./c-controls";
 import { sdkConfig } from "./sdk-config";
 import {
   sdkCamera,
@@ -243,4 +255,19 @@ export const RULE_IMPLS = {
   "C-debug-data": debugData,
   "C-schema-form": schemaForm,
   "C-own-dialog": ownDialog,
+  "C-variant": variantRule,
+  "C-dead-props": deadProps,
+  "C-gestures-ref": gesturesRef,
+  "C-widget-x": widgetParts,
+  "C-status-value": statusValue,
+  "C-ui-doors": uiDoors,
+  "C-own-control": ownControl,
+  "C-color-value": colorValue,
+  "C-chip": chipRule,
+  "C-meter": meterRule,
+  "C-stepper": stepperRule,
+  "C-control": controlRule,
+  "C-input": inputRule,
+  "C-label": labelRule,
+  "C-slides": slidesRule,
 } satisfies Record<RuleId, RuleImpl>;

@@ -1,0 +1,16 @@
+import { useWidgetGestures } from "@glasshome/widget-sdk";
+
+export default function Aura(props) {
+  const g = useWidgetGestures(() => ({ tap: toggle }));
+  return (
+    <div
+      ref={g}
+      onPointerDown={(e) => {
+        drag.start(e);
+      }}
+      style={{ color: "red" }}
+    >
+      a
+    </div>
+  );
+}

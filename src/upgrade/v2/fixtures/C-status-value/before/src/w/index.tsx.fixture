@@ -1,0 +1,30 @@
+import { Widget, WidgetIcon, WidgetTitle } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  return (
+    <Widget>
+      <Widget.Icon icon="mdi:lamp" />
+      <Widget.Title>{name()}</Widget.Title>
+      <Widget.Status>{state()}</Widget.Status>
+      <Widget.Value>{v()}</Widget.Value>
+    </Widget>
+  );
+}
+
+export function Flat(props) {
+  return (
+    <div>
+      <WidgetIcon icon="mdi:lamp" />
+      <WidgetTitle>Lamp</WidgetTitle>
+    </div>
+  );
+}
+
+export function Odd(props) {
+  return (
+    <div>
+      <Widget.Title>{name()}</Widget.Title>
+      <Widget.Status>{state()}</Widget.Status>
+    </div>
+  );
+}

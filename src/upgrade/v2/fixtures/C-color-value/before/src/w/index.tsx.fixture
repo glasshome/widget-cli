@@ -1,0 +1,17 @@
+import { ColorDisc, parseColor } from "@glasshome/ui";
+
+export default function W(props) {
+  const swatch = parseColor(`hsb(${h()}, ${s()}%, 100%)`);
+  const css = () => swatch.toString("css");
+  const odd = parseColor("#f80");
+  return (
+    <>
+      <ColorDisc
+        value={parseColor(`hsb(${h()}, ${s()}%, 100%)`)}
+        onChangeEnd={(c) => send(c.getChannelValue("hue"), c.getChannelValue("saturation"))}
+      />
+      <ColorDisc value={swatch} onChangeEnd={(c) => send(c.toString("hex"))} />
+      <b style={{ background: css() }}>{String(odd)}</b>
+    </>
+  );
+}

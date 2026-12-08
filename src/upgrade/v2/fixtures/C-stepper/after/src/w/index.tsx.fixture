@@ -1,0 +1,11 @@
+import { Widget, WidgetStepper, useEntityCommand } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const target = useEntityCommand(scope, "setpoint");
+  return (
+    <>
+      <Widget.Control command={target} label={t("w.target")} />
+      <WidgetStepper label={t("w.count")} onStep={(d) => setCount(count() + d)} />
+    </>
+  );
+}

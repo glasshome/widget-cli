@@ -1,0 +1,18 @@
+import { Carousel, CarouselContent, CarouselDots, CarouselItem } from "@glasshome/ui";
+
+export default function W(props) {
+  return (
+    <Carousel opts={{ loop: true }} plugins={[Autoplay({ delay: 5000 })]}>
+      <CarouselContent>
+        <For each={photos()}>
+          {(p) => (
+            <CarouselItem>
+              <img src={p} />
+            </CarouselItem>
+          )}
+        </For>
+      </CarouselContent>
+      <CarouselDots />
+    </Carousel>
+  );
+}
