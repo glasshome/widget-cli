@@ -38,11 +38,6 @@
       "what": "Codes and exit status"
     },
     {
-      "id": "D-80",
-      "targets": ["widget-cli@1.0.0"],
-      "what": "Version and floor at publish"
-    },
-    {
       "id": "D-85",
       "targets": ["widget-cli@1.0.0"],
       "what": "Release track next, one install story"
