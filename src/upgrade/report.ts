@@ -34,8 +34,9 @@ export function formatUpgradeHead(result: UpgradeResult): string[] {
 export function formatUpgradeTail(result: UpgradeResult): string[] {
   if (result.refusal) return [];
   const { summary, build } = result;
-  if (result.diff !== undefined) {
-    return [...result.diff.trimEnd().split("\n"), "", "next   bun widget upgrade"];
+  if (!("ok" in build)) {
+    const diff = result.diff?.trimEnd().split("\n") ?? [];
+    return [...diff, "", "build  not run  (--dry)", "next   bun widget upgrade"];
   }
   const built = build.ok
     ? `build  ok  (bun widget build, ${build.widgets} ${plural(build.widgets, "widget", "widgets")})`

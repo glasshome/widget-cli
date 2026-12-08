@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { cli, gitCopy } from "../../test-fixtures/run-copy";
+import { cli, gitCopy, runCopy } from "../../test-fixtures/run-copy";
 import { BUILD_RULES } from "../build/rules";
 import type { CommandResult } from "../cli/report";
 import { ruleDoc } from "./rules";
@@ -119,4 +119,26 @@ test("--json prints summary, items and build", () => {
     "items",
     "summary",
   ]);
+});
+
+test("--dry says the build did not run", () => {
+  const run = cli(gitCopy("zod-config"), ["upgrade", "--dry"]);
+  expect(run.stdout.toString()).toContain("build  not run  (--dry)");
+  const json = JSON.parse(
+    cli(gitCopy("zod-config"), ["upgrade", "--dry", "--json"]).stdout.toString(),
+  );
+  expect(json.build).toEqual({ ran: false });
+});
+
+test("a run that edits nothing prints one JSON document on stdout", () => {
+  const run = cli(gitCopy("one-widget"), ["upgrade", "--json"]);
+  const json = JSON.parse(run.stdout.toString());
+  expect(json.summary.already).toBe(true);
+  expect(json.build.ran).toBeUndefined();
+});
+
+test("a refusal under --json is one JSON document and exit 1", () => {
+  const run = cli(runCopy("zod-config"), ["upgrade", "--json"]);
+  expect(run.exitCode).toBe(1);
+  expect(JSON.parse(run.stdout.toString()).refusal.code).toBe("not_a_repo");
 });

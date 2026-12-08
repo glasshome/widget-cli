@@ -1,4 +1,4 @@
-import { appendFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "bun:test";
 import { exitCode } from "../cli/report";
@@ -105,7 +105,78 @@ test("a failed install refuses and says the rewrites stay", async () => {
     code: "install_failed",
     message:
       "bun install failed: 404 @glasshome/widget-sdk@9.9.9. The rewrites stay; git checkout . undoes them.",
+    next: "Fix the cause above, then run bun widget upgrade --allow-dirty",
   });
+});
+
+function installSdk(dir: string, version: string, declared: string): void {
+  const sdk = join(dir, "node_modules/@glasshome/widget-sdk");
+  mkdirSync(sdk, { recursive: true });
+  writeFileSync(
+    join(sdk, "package.json"),
+    JSON.stringify({ name: "@glasshome/widget-sdk", version }),
+  );
+  writeFileSync(join(dir, ".gitignore"), "node_modules\n");
+  writeFileSync(
+    join(dir, "package.json"),
+    JSON.stringify({
+      name: "z",
+      workspaces: [],
+      devDependencies: { "@glasshome/widget-sdk": declared },
+    }),
+  );
+  Bun.spawnSync(["git", "add", ".gitignore", "package.json"], { cwd: dir });
+  Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "sdk"], {
+    cwd: dir,
+  });
+}
+
+test("a project whose package.json stays on SDK 1 refuses instead of reporting success", async () => {
+  const dir = gitCopy("one-widget");
+  writeJsonAndCommit(dir, "package.json", {
+    name: "z",
+    devDependencies: { "@glasshome/widget-sdk": "^1.36.1" },
+  });
+  calls.length = 0;
+  const result = await runUpgrade(dir, {}, deps);
+  expect(result.refusal?.code).toBe("sdk_not_moved");
+  expect(result.refusal?.next).toContain("^2");
+  expect(calls).toEqual([]);
+  expect(exitCode(result)).toBe(1);
+});
+
+test("an installed SDK of another major than package.json installs even with no rewrite", async () => {
+  const dir = gitCopy("one-widget");
+  installSdk(dir, "1.36.1", "^2.0.0");
+  calls.length = 0;
+  await runUpgrade(dir, {}, deps);
+  expect(calls).toEqual([`install ${dir}`, `build ${dir}`]);
+});
+
+test("a retry after a failed install is told the dirty files are its own", async () => {
+  const dir = gitCopy("zod-config");
+  installSdk(dir, "1.36.1", "^2.0.0");
+  appendFileSync(join(dir, "src/old/index.tsx"), "\n");
+  const result = await runUpgrade(dir, {}, deps);
+  expect(result.refusal?.code).toBe("dirty_tree");
+  expect(result.refusal?.message).toContain(
+    "a previous upgrade run left these changes: re-run with --allow-dirty to continue",
+  );
+  expect(result.refusal?.next).toBe("bun widget upgrade --allow-dirty");
+});
+
+test("a git-ignored project folder is named as such and never told to git init", async () => {
+  const refusal = (await runUpgrade(runCopy("zod-config"), {}, deps)).refusal;
+  expect(refusal?.code).toBe("not_a_repo");
+  expect(refusal?.message).toContain("ignored by git");
+  expect(refusal?.next).toBe("bun widget upgrade --allow-dirty");
+});
+
+test("a malformed package.json refuses with a code", async () => {
+  const dir = gitCopy("one-widget");
+  writeFileSync(join(dir, "package.json"), "{ nope");
+  const result = await runUpgrade(dir, {}, deps);
+  expect(result.refusal?.code).toBe("not_a_project");
 });
 
 test("a build refusal is the run's refusal", async () => {
@@ -116,7 +187,7 @@ test("a build refusal is the run's refusal", async () => {
     { ...deps, build: async () => ({ refusal, items: [] }) },
   );
   expect(result.refusal).toEqual(refusal);
-  expect(result.build.ok).toBe(false);
+  expect(result.build).toMatchObject({ ok: false });
 });
 
 test("finds the SDK in whichever section declares it", () => {

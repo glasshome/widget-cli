@@ -40,7 +40,6 @@ export interface UpgradeDeps {
 export interface UpgradeOptions {
   to?: string;
   dry?: boolean;
-  json?: boolean;
   allowDirty?: boolean;
 }
 
@@ -56,7 +55,7 @@ interface UpgradeSummary {
 
 export type UpgradeResult = CommandResult & {
   summary: UpgradeSummary;
-  build: { ok: boolean; errors: number; widgets: number };
+  build: { ok: boolean; errors: number; widgets: number } | { ran: false };
   diff?: string;
 };
 
@@ -111,10 +110,16 @@ function readPackage(root: string): PackageManifest {
   return JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as PackageManifest;
 }
 
+function declaredSdkVersion(root: string): semver.SemVer | null {
+  const pkg = readPackage(root);
+  const section = sdkDependencySection(pkg);
+  const range = section ? pkg[section]?.[SDK_PKG] : undefined;
+  return range && semver.validRange(range) ? semver.minVersion(range) : null;
+}
+
 function projectSdkVersion(root: string): semver.SemVer | null {
-  const section = sdkDependencySection(readPackage(root));
-  const range = section ? readPackage(root)[section]?.[SDK_PKG] : undefined;
-  if (range && semver.validRange(range)) return semver.minVersion(range);
+  const declared = declaredSdkVersion(root);
+  if (declared) return declared;
   const installed = getInstalledSdkVersion(root);
   return installed ? semver.parse(installed) : null;
 }
@@ -165,15 +170,20 @@ async function preflight(
   return { sdk, pins };
 }
 
+function installIsStale(root: string): boolean {
+  const declared = declaredSdkVersion(root);
+  if (!declared) return false;
+  const installed = getInstalledSdkVersion(root);
+  return installed === null || semver.major(installed) !== declared.major;
+}
+
 function git(root: string, ...args: string[]): { ok: boolean; out: string } {
   const proc = Bun.spawnSync(["git", "-C", root, ...args], { stderr: "ignore" });
   return { ok: proc.exitCode === 0, out: proc.stdout.toString() };
 }
 
 function gitGuard(root: string): CliRefusal | null {
-  const inside = git(root, "rev-parse", "--is-inside-work-tree");
-  const tracked = inside.ok && !git(root, "check-ignore", "-q", ".").ok;
-  if (!tracked) {
+  if (!git(root, "rev-parse", "--is-inside-work-tree").ok) {
     return {
       code: "not_a_repo",
       message:
@@ -181,13 +191,29 @@ function gitGuard(root: string): CliRefusal | null {
       next: `git init && git add . && git commit -m "before SDK 2"`,
     };
   }
+  if (git(root, "check-ignore", "-q", ".").ok) {
+    return {
+      code: "not_a_repo",
+      message:
+        "This project folder is ignored by git, so git cannot undo the rewrites. Remove it from the ignore rules, or accept that and continue.",
+      next: "bun widget upgrade --allow-dirty",
+    };
+  }
   const prefix = git(root, "rev-parse", "--show-prefix").out.trim();
   const first = git(root, "status", "--porcelain", "-uall", "--", ".").out.split("\n")[0];
   if (!first) return null;
-  const path = first.slice(3).replace(/^"|"$/g, "");
+  const raw = first.slice(3).replace(/^"|"$/g, "");
+  const path = raw.startsWith(prefix) ? raw.slice(prefix.length) : raw;
+  if (installIsStale(root)) {
+    return {
+      code: "dirty_tree",
+      message: `${path} has uncommitted changes, and the installed SDK does not match package.json: a previous upgrade run left these changes: re-run with --allow-dirty to continue.`,
+      next: "bun widget upgrade --allow-dirty",
+    };
+  }
   return {
     code: "dirty_tree",
-    message: `${path.startsWith(prefix) ? path.slice(prefix.length) : path} has uncommitted changes. upgrade rewrites files in place; commit first so git checkout . undoes it.`,
+    message: `${path} has uncommitted changes. upgrade rewrites files in place; commit first so git checkout . undoes it.`,
     next: COMMIT_LINE,
   };
 }
@@ -256,18 +282,31 @@ export async function runUpgrade(
     return {
       items,
       summary: summarize(rules, sdkMajor, 0),
-      build: { ok: true, errors: 0, widgets: rules.widgets },
+      build: { ran: false },
       diff: dryDiff(root, rules.written),
     };
   }
 
-  if (rules.edits > 0) {
+  const moved = projectSdkVersion(root);
+  if (moved?.major !== BUILT_SDK_MAJOR) {
+    return {
+      ...refused({
+        code: "sdk_not_moved",
+        message: `${SDK_PKG} in package.json still resolves to ${moved ? `SDK ${moved.major}` : "no known version"}. The rewrites stay; git checkout . undoes them.`,
+        next: `Set ${SDK_PKG} to ^${BUILT_SDK_MAJOR} in package.json, then run bun widget upgrade --allow-dirty`,
+      }),
+      summary: summarize(rules, sdkMajor, 0),
+    };
+  }
+
+  if (rules.edits > 0 || installIsStale(root)) {
     const installed = await deps.install(findInstallRoot(root).root);
     if (!installed.ok) {
       return {
         ...refused({
           code: "install_failed",
           message: `bun install failed: ${installed.stderr}. The rewrites stay; git checkout . undoes them.`,
+          next: "Fix the cause above, then run bun widget upgrade --allow-dirty",
         }),
         summary: summarize(rules, sdkMajor, 0),
       };

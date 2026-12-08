@@ -43,7 +43,8 @@ type CliCode =
   | "install_failed"
   | "sdk_too_old"
   | "registry_unreachable"
-  | "to_wrong_major";
+  | "to_wrong_major"
+  | "sdk_not_moved";
 
 export interface CliRefusal {
   code: CliCode | HubErrorCode;

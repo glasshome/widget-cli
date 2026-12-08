@@ -150,7 +150,6 @@ switch (command) {
     const result = await runUpgrade(resolveWidgetDir(), {
       to: str(flags.to),
       dry: flags.dry === true,
-      json,
       allowDirty: flags["allow-dirty"] === true,
     });
     finish(result, {
