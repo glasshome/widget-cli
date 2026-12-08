@@ -8,13 +8,6 @@ import { getInstalledSdkVersion } from "./sdk-version";
 
 export type WidgetManifest = PublishedManifest & { version?: string };
 
-export interface Registry {
-  version: number;
-  generatedAt: string;
-  baseUrl: string;
-  widgets: Array<WidgetManifest & { bundleUrl: string }>;
-}
-
 export interface BundleInfo {
   raw: number;
   gzip: number;
@@ -64,13 +57,6 @@ export function readManifest(cwd: string, widgetName: string): WidgetManifest {
 export function writeManifest(cwd: string, widgetName: string, manifest: WidgetManifest): void {
   const manifestPath = resolve(cwd, "src", widgetName, "manifest.json");
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-}
-
-/** Read dist/registry.json if it exists. */
-export function readRegistry(cwd: string): Registry | null {
-  const registryPath = resolve(cwd, "dist", "registry.json");
-  if (!existsSync(registryPath)) return null;
-  return JSON.parse(readFileSync(registryPath, "utf-8"));
 }
 
 export function distPaths(cwd: string, name: string): WidgetDistPaths {

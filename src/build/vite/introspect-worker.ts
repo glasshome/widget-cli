@@ -1,5 +1,5 @@
 /**
- * Long-lived introspection worker for `bun widget connect`.
+ * Long-lived introspection worker for `bun widget dev`.
  *
  * Newline-delimited JSON over stdio. Every request carries an id: a widget
  * bundle can print at module-eval time, and without id pairing one stray line

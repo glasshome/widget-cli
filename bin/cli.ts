@@ -22,7 +22,7 @@ Commands:
   add                    Add a new widget to the project (prompts, or --name <widget> [--description <text>])
   build [name...]        Typecheck, build and check widgets into dist/<widget>/
                          --json prints the result as JSON
-  connect <url>          Connect to a running dashboard for live testing
+  dev [name...]          Rebuild on every save; with --dash <url> also upload to a running dashboard
                          --re-auth discards stored credentials and re-runs device approval
   preview [name...]      Screenshot widgets' examples (light + dark) into preview/
                          --isolate gives every render its own browser process
@@ -51,7 +51,8 @@ Examples:
   glasshome-widget add
   glasshome-widget add --name plant --description "How thirsty the plant is"
   glasshome-widget build
-  glasshome-widget connect http://localhost:3333
+  glasshome-widget dev
+  glasshome-widget dev --dash http://localhost:3333
   glasshome-widget preview
   glasshome-widget preview clock
   glasshome-widget preview light --sizes 150x156,340x242 --theme dark
@@ -160,15 +161,15 @@ switch (effectiveCommand) {
     break;
   }
 
-  case "connect": {
-    const url = args[0];
-    if (!url) {
-      log.error("Missing required argument: <url>");
-      log.info("Usage: glasshome-widget connect <dashboard-api-url>");
-      process.exit(1);
-    }
-    const { runConnect } = await import("../src/commands/connect");
-    await runConnect(url, resolveWidgetDir(), { reAuth: flags["re-auth"] === true });
+  case "dev": {
+    const widgetDir = resolveWidgetDir();
+    const { runDev } = await import("../src/commands/dev");
+    const result = await runDev(widgetDir, {
+      dash: str(flags.dash),
+      reAuth: flags["re-auth"] === true,
+      only: args.length > 0 ? args : undefined,
+    });
+    finish(result, { json });
     break;
   }
 

@@ -76,7 +76,7 @@ export async function serveHarness(
     .filter((n) => (only.length ? only.includes(n) : true))
     .sort();
 
-  const manifestPath = (name: string) => resolve(projectDir, "src", name, "manifest.json");
+  const manifestPath = (name: string) => widgetDistPaths(distDir, name).manifest;
   const withManifest = new Set(widgets.filter((name) => existsSync(manifestPath(name))));
   const withCss = new Set(widgets.filter((name) => existsSync(widgetDistPaths(distDir, name).css)));
 

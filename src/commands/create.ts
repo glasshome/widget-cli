@@ -204,7 +204,7 @@ export async function runCreate() {
       steps.push(color.cyan(`cd ${projectName}`));
       if (cancelled(shouldInstall) || !shouldInstall) steps.push(color.cyan("bun install"));
     }
-    steps.push(cmd("bun widget connect <url>", "connect to a dashboard for live testing"));
+    steps.push(cmd("bun widget dev --dash <url>", "rebuild on save and upload to a dashboard"));
     steps.push(cmd("bun widget add", "add another widget"));
     steps.push(cmd("bun widget build", "build all widgets"));
     steps.push(cmd("bun widget validate", "validate all widgets"));

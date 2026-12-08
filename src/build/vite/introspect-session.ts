@@ -131,7 +131,7 @@ function oneShotSession(timeoutMs: number | undefined): IntrospectSession {
 /**
  * A worker reused across rebuilds, for callers that own a session.
  *
- * Only `bun widget connect`'s watch loop does: it is the one call site that
+ * Only `bun widget dev`'s watch loop does: it is the one call site that
  * re-pays the per-check process boot tax on every save.
  */
 export function createIntrospectSession(options?: IntrospectSessionOptions): IntrospectSession {

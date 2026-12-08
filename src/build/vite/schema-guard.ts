@@ -160,7 +160,7 @@ async function checkedDefinition(args: GuardArgs): Promise<WidgetIntrospection |
 export async function runSchemaGuard(args: {
   outFile: string;
   widgetName: string;
-  /** Persistent worker to reuse. Only `bun widget connect`'s watch loop passes one. */
+  /** Persistent worker to reuse. Only `bun widget dev`'s watch loop passes one. */
   session?: IntrospectSession;
   /** Reads the bundle when no session is given. Defaults to one subprocess per call. */
   introspect?: Introspector;

@@ -7,6 +7,8 @@ import { STAGE_CSP, startStageServer } from "./stage-server";
 const dist = mkdtempSync(join(tmpdir(), "stage-server-"));
 mkdirSync(join(dist, "w"));
 writeFileSync(join(dist, "w", "index.js"), "export default 1");
+mkdirSync(join(dist, "w", "chunks"));
+writeFileSync(join(dist, "w", "chunks", "lazy-ab12.js"), "export default 2");
 let server: ReturnType<typeof startStageServer>;
 
 beforeAll(() => {
@@ -63,4 +65,13 @@ test("a request that names another host is refused", async () => {
 test("icons answer the dash route's contract", async () => {
   const res = await fetch(`${server.origin}/iconify/mdi.json?icons=home`);
   expect(((await res.json()) as { icons: Record<string, unknown> }).icons.home).toBeDefined();
+});
+
+test("a widget's chunks are served beside its bundle, and nothing else under chunks", async () => {
+  const chunk = await fetch(`${server.origin}/dist/w/chunks/lazy-ab12.js`);
+  expect(chunk.status).toBe(200);
+  expect(await chunk.text()).toBe("export default 2");
+  expect((await fetch(`${server.origin}/dist/w/chunks/missing.js`)).status).toBe(404);
+  expect((await fetch(`${server.origin}/dist/other/chunks/lazy-ab12.js`)).status).toBe(404);
+  expect((await fetch(`${server.origin}/dist/w/chunks/..%2Findex.js`)).status).toBe(404);
 });

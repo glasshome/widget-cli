@@ -23,19 +23,19 @@ interface StoredAuthFile {
 // Legacy shape written by older CLI versions (hub auth only, no hosts key)
 type LegacyStoredAuth = HubAuth;
 
-const AUTH_DIR = join(homedir(), ".glasshome");
-const AUTH_FILE = join(AUTH_DIR, "auth.json");
+const authDir = () => join(homedir(), ".glasshome");
+const authFile = () => join(authDir(), "auth.json");
 
 function ensureDir(): void {
-  if (!existsSync(AUTH_DIR)) {
-    mkdirSync(AUTH_DIR, { recursive: true, mode: 0o700 });
+  if (!existsSync(authDir())) {
+    mkdirSync(authDir(), { recursive: true, mode: 0o700 });
   }
 }
 
 function readAuthFile(): StoredAuthFile {
-  if (!existsSync(AUTH_FILE)) return { hosts: {} };
+  if (!existsSync(authFile())) return { hosts: {} };
   try {
-    const raw = JSON.parse(readFileSync(AUTH_FILE, "utf-8")) as StoredAuthFile | LegacyStoredAuth;
+    const raw = JSON.parse(readFileSync(authFile(), "utf-8")) as StoredAuthFile | LegacyStoredAuth;
     // Migrate legacy format (hub-only, no hosts key)
     if ("accessToken" in raw) {
       return { hub: raw as HubAuth, hosts: {} };
@@ -49,7 +49,7 @@ function readAuthFile(): StoredAuthFile {
 
 function writeAuthFile(data: StoredAuthFile): void {
   ensureDir();
-  writeFileSync(AUTH_FILE, JSON.stringify(data, null, 2), { mode: 0o600 });
+  writeFileSync(authFile(), JSON.stringify(data, null, 2), { mode: 0o600 });
 }
 
 // --- Host-keyed token storage (for device auth / widget connect) ---

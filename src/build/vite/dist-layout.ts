@@ -19,14 +19,3 @@ export function widgetDistPaths(outDir: string, name: string): WidgetDistPaths {
 }
 
 export const registryBundleUrl = (name: string): string => `./${name}/index.js`;
-
-/** The widget a registry `bundleUrl` points into. */
-export function bundleUrlSlug(bundleUrl: string): string {
-  const slug = /^\.\/([^/]+)\/index\.js$/.exec(bundleUrl)?.[1];
-  if (!slug) {
-    throw new Error(
-      `dist/registry.json names ${bundleUrl}, which is no dist/<widget>/index.js. Run \`bun run build\` again.`,
-    );
-  }
-  return slug;
-}
