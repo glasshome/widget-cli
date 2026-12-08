@@ -9,6 +9,7 @@ import { withQuietStdout } from "../utils/quiet";
 import { emitFiles } from "../utils/sidecars";
 import { resolveTypescript, runTypecheck } from "../utils/typecheck";
 import { projectSdkRefusal } from "../utils/widget-build";
+import { projectCompilerCap } from "./compiler-cap";
 import { checkManifest, checkWidget } from "./checks";
 import { buildWidgets } from "./vite";
 import type { IntrospectSession } from "./vite/introspect-session";
@@ -155,6 +156,9 @@ export async function runBuild(
 
   const refusedTypes = typecheck(cwd, deps);
   if (refusedTypes) return refusedTypes;
+
+  const cappedCompiler = projectCompilerCap(cwd);
+  if (cappedCompiler) return { refusal: cappedCompiler, items: [], widgets: [] };
 
   const refusal = await bundle(cwd, options);
   if (refusal) return { refusal, items: [], widgets: [] };

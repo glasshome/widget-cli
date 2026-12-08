@@ -7,7 +7,8 @@ type CliCode =
   | "typecheck_failed"
   | "build_failed"
   | "widget_not_found"
-  | "sdk_major_unsupported";
+  | "sdk_major_unsupported"
+  | "compiler_above_cap";
 
 export interface CliRefusal {
   code: CliCode | HubErrorCode;
