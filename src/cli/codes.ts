@@ -36,7 +36,8 @@ type CliCode =
   | "sweep_isolate"
   | "upgrade_failed"
   | "preview_deps_missing"
-  | "preview_failed";
+  | "preview_failed"
+  | "bun_too_old";
 
 export interface CliRefusal {
   code: CliCode | HubErrorCode;

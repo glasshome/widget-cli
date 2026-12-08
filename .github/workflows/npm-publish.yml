@@ -108,5 +108,8 @@ jobs:
         if: ${{ steps.gate.outputs.go == 'true' }}
       - run: bun run test
         if: ${{ steps.gate.outputs.go == 'true' }}
-      - run: npm publish --provenance --access public
+      - run: |
+          set -euo pipefail
+          tag=$(bun scripts/dist-tag.ts "$(node -p "require('./package.json').version")")
+          npm publish --provenance --access public ${tag:+--tag "$tag"}
         if: ${{ steps.gate.outputs.go == 'true' }}

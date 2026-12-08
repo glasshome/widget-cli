@@ -1,6 +1,8 @@
 #!/usr/bin/env bun
 import { resolve } from "node:path";
 import { intro } from "@clack/prompts";
+import pkg from "../package.json";
+import { bunFloorVerdict } from "../src/cli/bun-floor";
 import { parseCommand, renderHelp } from "../src/cli/commands";
 import { CLI_BIN } from "../src/cli/names";
 import { findProject } from "../src/cli/project";
@@ -9,6 +11,20 @@ import { lintSource } from "../src/utils/lint-source";
 import { getCliVersion, notifyCliUpdate, notifySdkUpdate } from "../src/utils/version";
 
 const argv = process.argv.slice(2);
+const floor = bunFloorVerdict(Bun.version, pkg.engines.bun);
+if (floor.kind === "refuse") {
+  finish(
+    {
+      refusal: {
+        code: floor.code,
+        message: `Bun ${Bun.version} is below ${pkg.engines.bun}.`,
+        next: floor.next,
+      },
+      items: [],
+    },
+    { json: argv.includes("--json") },
+  );
+}
 const parsed = parseCommand(argv);
 
 if (!parsed.ok) finish({ refusal: parsed.refusal, items: [] }, { json: argv.includes("--json") });
