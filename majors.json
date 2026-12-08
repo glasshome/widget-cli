@@ -33,11 +33,6 @@
       "what": "^2 preview before dash 1.6 stable"
     },
     {
-      "id": "D-76",
-      "targets": ["widget-cli@1.0.0"],
-      "what": "One build path"
-    },
-    {
       "id": "D-79",
       "targets": ["widget-cli@1.0.0"],
       "what": "Codes and exit status"
