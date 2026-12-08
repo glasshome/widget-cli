@@ -71,6 +71,22 @@ function runOf(button: JsxTag, closer: string | undefined): string {
   return value.getText();
 }
 
+const QUIET_DANGER =
+  "Only the last action draws red in SDK 2; this one draws as an outline. Move it last if it is the main action.";
+
+const isDanger = (button: JsxTag) => /destructive|danger/i.test(textAttr(button, "variant") ?? "");
+
+function footerButtons(file: SourceFile, dialog: JsxTag): JsxTag[] {
+  const [footer] = tagsNamed(file, localsOf(file, UI_AND_SDK, "ResponsiveDialogFooter")).filter(
+    (el) => dialog.containsRange(el.getPos(), el.getEnd()),
+  );
+  return footer
+    ? tagsNamed(file, localsOf(file, UI_AND_SDK, "Button")).filter((b) =>
+        footer.containsRange(b.getPos(), b.getEnd()),
+      )
+    : [];
+}
+
 function pageText(file: SourceFile, dialog: JsxTag): string {
   const within = (names: string[]) => {
     const locals = names.flatMap((name) => localsOf(file, UI_AND_SDK, name));
@@ -79,7 +95,6 @@ function pageText(file: SourceFile, dialog: JsxTag): string {
   const [content] = within(["ResponsiveDialogContent"]);
   const [titleEl] = within(["ResponsiveDialogTitle"]);
   const [lineEl] = within(["ResponsiveDialogDescription"]);
-  const [footer] = within(["ResponsiveDialogFooter"]);
   const title =
     (titleEl ? labelOf(titleEl) : undefined) ??
     (content ? textAttr(content, "ariaLabel", "aria-label") : undefined);
@@ -92,25 +107,18 @@ function pageText(file: SourceFile, dialog: JsxTag): string {
   const size = classSize(content);
   if (size) fields.push(`size: "${size}"`);
   const closer = closerOf(dialog);
-  const buttons = footer
-    ? tagsNamed(file, localsOf(file, UI_AND_SDK, "Button")).filter((b) =>
-        footer.containsRange(b.getPos(), b.getEnd()),
-      )
-    : [];
+  const buttons = footerButtons(file, dialog);
   if (buttons.length) {
-    const actions = buttons.map(
-      (b) => `{ label: ${labelOf(b) ?? '""'}, run: ${runOf(b, closer)} }`,
-    );
+    const actions = buttons.map((b) => {
+      const tone = isDanger(b) ? `, tone: "danger"` : "";
+      return `{ label: ${labelOf(b) ?? '""'}, run: ${runOf(b, closer)}${tone} }`;
+    });
     fields.push(`actions: [${actions.join(", ")}]`);
   }
   const rest = remaining(file, content);
   if (rest) fields.push(`view: () => ${rest}`);
   const lead = rest ? "Open a page from the tap" : "Open a confirm from the tap";
-  const loud = buttons.filter((b) => /destructive|danger/i.test(textAttr(b, "variant") ?? ""));
-  const tone = loud.length
-    ? ` SheetAction has no danger tone yet, so the destructive look of ${loud.map((b) => labelOf(b) ?? "a button").join(", ")} is dropped.`
-    : "";
-  return `${lead}: widget.openSheet({ ${fields.join(", ")} }).${tone}`;
+  return `${lead}: widget.openSheet({ ${fields.join(", ")} }).`;
 }
 
 function remaining(file: SourceFile, content: JsxTag): string | undefined {
@@ -147,6 +155,9 @@ export const ownDialog: RuleImpl = {
           status: "fix",
           message: pageText(file, dialog),
         });
+        for (const button of footerButtons(file, dialog).slice(0, -1).filter(isDanger)) {
+          plan.held.push({ start: button.getStart(), status: "fix", message: QUIET_DANGER });
+        }
       }
       return plan;
     });

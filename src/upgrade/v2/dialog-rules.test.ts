@@ -91,3 +91,66 @@ test("C-dialog-open reads a binding's references in its own file when the SDK ty
     "src/b/index.tsx:5:done",
   ]);
 });
+
+test("C-own-dialog lists a destructive footer button as a danger action", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "shell-rules-"));
+  dirs.push(dir);
+  mkdirSync(join(dir, "src/w"), { recursive: true });
+  writeFileSync(
+    join(dir, "src/w/index.tsx"),
+    lines(
+      'import { Button, ResponsiveDialog, ResponsiveDialogContent, ResponsiveDialogFooter, ResponsiveDialogHeader, ResponsiveDialogTitle } from "@glasshome/ui";',
+      "export function W(props) {",
+      "  return (",
+      "    <ResponsiveDialog open={props.open} onOpenChange={props.close}>",
+      "      <ResponsiveDialogContent>",
+      "        <ResponsiveDialogHeader>",
+      '          <ResponsiveDialogTitle>{t("todo.delete")}</ResponsiveDialogTitle>',
+      "        </ResponsiveDialogHeader>",
+      "        <ResponsiveDialogFooter>",
+      '          <Button onClick={keep}>{t("common.cancel")}</Button>',
+      '          <Button variant="destructive" onClick={remove}>{t("todo.delete")}</Button>',
+      "        </ResponsiveDialogFooter>",
+      "      </ResponsiveDialogContent>",
+      "    </ResponsiveDialog>",
+      "  );",
+      "}",
+    ),
+  );
+  const run = await runRules(dir, { only: ["C-own-dialog"] });
+  expect(run.hits.map((h) => h.message)).toEqual([
+    'Open a confirm from the tap: widget.openSheet({ title: t("todo.delete"), actions: [{ label: t("common.cancel"), run: keep }, { label: t("todo.delete"), run: remove, tone: "danger" }] }).',
+  ]);
+});
+
+test("C-own-dialog lists a destructive button that is not last, since it draws as an outline", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "shell-rules-"));
+  dirs.push(dir);
+  mkdirSync(join(dir, "src/w"), { recursive: true });
+  writeFileSync(
+    join(dir, "src/w/index.tsx"),
+    lines(
+      'import { Button, ResponsiveDialog, ResponsiveDialogContent, ResponsiveDialogFooter, ResponsiveDialogHeader, ResponsiveDialogTitle } from "@glasshome/ui";',
+      "export function W(props) {",
+      "  return (",
+      "    <ResponsiveDialog open={props.open} onOpenChange={props.close}>",
+      "      <ResponsiveDialogContent>",
+      "        <ResponsiveDialogHeader>",
+      '          <ResponsiveDialogTitle>{t("todo.edit")}</ResponsiveDialogTitle>',
+      "        </ResponsiveDialogHeader>",
+      "        <ResponsiveDialogFooter>",
+      '          <Button variant="destructive" onClick={remove}>{t("todo.delete")}</Button>',
+      '          <Button onClick={save}>{t("todo.save")}</Button>',
+      "        </ResponsiveDialogFooter>",
+      "      </ResponsiveDialogContent>",
+      "    </ResponsiveDialog>",
+      "  );",
+      "}",
+    ),
+  );
+  const run = await runRules(dir, { only: ["C-own-dialog"] });
+  expect(run.hits.map((h) => `${h.status}:${h.line} ${h.message}`)).toEqual([
+    'fix:4 Open a confirm from the tap: widget.openSheet({ title: t("todo.edit"), actions: [{ label: t("todo.delete"), run: remove, tone: "danger" }, { label: t("todo.save"), run: save }] }).',
+    "fix:10 Only the last action draws red in SDK 2; this one draws as an outline. Move it last if it is the main action.",
+  ]);
+});
