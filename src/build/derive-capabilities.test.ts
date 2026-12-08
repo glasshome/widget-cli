@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { runCopy as copyFixture } from "../../test-fixtures/run-copy";
 import { exitCode } from "../cli/report";
 import { renderScaffold } from "../scaffold/render";
-import { commandCalls, deriveCapabilities, homeReads } from "./derive-capabilities";
+import { commandCalls, deriveCapabilities, hassCalls, homeReads } from "./derive-capabilities";
 import { runBuild } from "./run-build";
 
 const made: string[] = [];
@@ -56,11 +56,20 @@ test("a control grant per command kind and a read grant per entity field", () =>
   ).toEqual({
     capabilities: [
       { domain: "light", access: "control" },
-      { domain: "light", access: "read" },
       { domain: "sensor", access: "read" },
     ],
     items: [],
   });
+});
+
+test("a read beside a wide control of its domain is omitted", () => {
+  const authored = [{ domain: "sensor", access: "control" }] as const;
+  expect(
+    deriveCapabilities({ schema, calls: [], reads: [], authored: [...authored] }).capabilities,
+  ).toEqual([
+    { domain: "light", access: "read" },
+    { domain: "sensor", access: "control" },
+  ]);
 });
 
 test("a daylight read derives the sun read", () => {
@@ -184,7 +193,6 @@ test("the Start porch gets its light control grant", async () => {
   expect(exitCode(await runBuild(porch))).toBe(0);
   expect(readJson(join(porch, "dist/porch/manifest.json")).capabilities).toEqual([
     { domain: "light", access: "control" },
-    { domain: "light", access: "read" },
   ]);
 });
 
@@ -192,15 +200,109 @@ test("the build writes derived capabilities", async () => {
   const dir = runCopy("derive");
   expect(exitCode(await runBuild(dir))).toBe(0);
   const manifest = (name: string) => readJson(join(dir, `dist/${name}/manifest.json`));
-  expect(manifest("lamps").capabilities).toEqual([
-    { domain: "light", access: "control" },
-    { domain: "light", access: "read" },
-  ]);
+  expect(manifest("lamps").capabilities).toEqual([{ domain: "light", access: "control" }]);
   expect(manifest("sky").capabilities).toEqual([{ domain: "sun", access: "read" }]);
   expect(manifest("porch").capabilities ?? []).toEqual([]);
-  expect(manifest("scripted").capabilities).toEqual([
-    { domain: "script", access: "control" },
-    { domain: "script", access: "read" },
-  ]);
+  expect(manifest("scripted").capabilities).toEqual([{ domain: "script", access: "control" }]);
   expect("needs" in manifest("scripted")).toBe(false);
+});
+
+test("an authored grant no setting or command uses warns", () => {
+  const result = deriveCapabilities({
+    schema,
+    calls: [],
+    reads: [],
+    authored: [{ domain: "lock", access: "control" }],
+    widgetFile: "src/idle/index.tsx",
+  });
+  expect(result.capabilities).toContainEqual({ domain: "lock", access: "control" });
+  expect(result.items).toEqual([
+    expect.objectContaining({
+      status: "warn",
+      rule: "CAP-unused-grant",
+      file: "src/idle/index.tsx",
+      message: "The lock control grant is not used by any setting or command in this widget.",
+    }),
+  ]);
+});
+
+test("a grant a field uses, or a widget with an unreadable call, does not warn", () => {
+  expect(
+    deriveCapabilities({
+      schema,
+      calls: [],
+      reads: [],
+      authored: [{ domain: "light", access: "read" }],
+    }).items,
+  ).toEqual([]);
+  expect(
+    deriveCapabilities({
+      schema,
+      calls: [],
+      reads: [],
+      authored: [{ domain: "weather", access: "read" }],
+    }).items,
+  ).toEqual([]);
+  expect(
+    deriveCapabilities({
+      schema,
+      calls: [{ field: null, command: null, ...at }],
+      reads: [],
+      authored: [{ domain: "lock", access: "control" }],
+    }).items.map((item) => item.rule),
+  ).toEqual(["CAP-command-kind"]);
+});
+
+test("callService with no control grant warns at the call", () => {
+  const site = { file: "src/hasser/index.tsx", line: 7 };
+  expect(deriveCapabilities({ schema: empty, calls: [], reads: [], hass: [site] }).items).toEqual([
+    expect.objectContaining({ rule: "CAP-hass-grant", ...site }),
+  ]);
+  expect(
+    deriveCapabilities({
+      schema: empty,
+      calls: [],
+      reads: [],
+      hass: [site],
+      authored: [{ domain: "script", access: "control" }],
+    }).items,
+  ).toEqual([]);
+});
+
+test("a sheet scope warns when the settings hold entities of different kinds", () => {
+  const result = deriveCapabilities({
+    schema,
+    calls: [{ field: "lamp", scope: true, command: "power", ...at }],
+    reads: [],
+  });
+  expect(result.items.map((item) => item.rule)).toEqual(["CAP-command-kind"]);
+  expect(result.capabilities).toContainEqual({ domain: "light", access: "control" });
+});
+
+test("hass call sites are found", () => {
+  expect(hassCalls(join(runCopy("derive"), "src/hasser"))).toEqual([
+    { file: "src/hasser/index.tsx", line: 7 },
+  ]);
+});
+
+test("a call in a barrel the bundle drops grants nothing", async () => {
+  const dir = runCopy("derive");
+  expect(commandCalls(join(dir, "src/barrel"))).toEqual([]);
+  const result = await runBuild(dir, { only: ["barrel"] });
+  expect(exitCode(result)).toBe(0);
+  expect(readJson(join(dir, "dist/barrel/manifest.json")).capabilities).toEqual([
+    { domain: "light", access: "read" },
+  ]);
+});
+
+test("the build reports the hass and unused-grant warnings", async () => {
+  const dir = runCopy("derive");
+  const result = await runBuild(dir);
+  expect(result.items.map((item) => [item.rule, item.file])).toEqual(
+    expect.arrayContaining([
+      ["CAP-hass-grant", "src/hasser/index.tsx"],
+      ["CAP-unused-grant", "src/idle/index.tsx"],
+    ]),
+  );
+  expect(exitCode(result)).toBe(0);
 });

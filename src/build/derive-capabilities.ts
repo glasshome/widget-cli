@@ -12,6 +12,7 @@ import { HOOK_READS } from "./vite/schema-guard";
 
 export interface CommandCall {
   field: string | null;
+  scope?: true;
   command: string | null;
   file: string;
   line: number;
@@ -30,17 +31,23 @@ const parsed = (widgetDir: string): Parsed =>
     require("./capability-calls") as { parseCapabilityCalls: typeof parseCapabilityCalls }
   ).parseCapabilityCalls(widgetDir);
 
-/** Every `useEntityCommand` call in the widget's import closure; ts-morph loads on first use. */
+/** Every `useEntityCommand` call in the code the entry reaches; ts-morph loads on first use. */
 export const commandCalls = (widgetDir: string): CommandCall[] => parsed(widgetDir).calls;
 
-/** Every read of a `useHome()` field that reads a fixed entity, in the widget's import closure. */
+/** Every read of a `useHome()` field that reads a fixed entity, in the code the entry reaches. */
 export const homeReads = (widgetDir: string): HomeRead[] => parsed(widgetDir).reads;
+
+/** Every `useHass().callService` in the code the entry reaches. */
+export const hassCalls = (widgetDir: string): { file: string; line: number }[] =>
+  parsed(widgetDir).hass;
 
 interface DeriveInput {
   schema: Record<string, unknown> | undefined;
   calls: readonly CommandCall[];
   reads: readonly (keyof typeof HOOK_READS)[];
   authored?: readonly CapabilityGrant[];
+  hass?: readonly { file: string; line: number }[];
+  widgetFile?: string;
 }
 
 const kindOf = (domain: string): Kind | undefined =>
@@ -73,7 +80,7 @@ function judge(
   call: CommandCall,
   domains: ReadonlyMap<string, string>,
   authored: readonly CapabilityGrant[],
-): { grant?: CapabilityGrant; item?: ReportItem } {
+): { grant?: CapabilityGrant; item?: ReportItem; used?: CapabilityGrant[] } {
   const row =
     call.command !== null && Object.hasOwn(COMMANDS, call.command)
       ? COMMANDS[call.command as keyof typeof COMMANDS]
@@ -89,14 +96,15 @@ function judge(
   }
   const kinds: readonly Kind[] = row.kinds;
   const control = authored.filter((grant) => grant.access === "control");
-  const named = control.some((grant) => {
+  const namedGrants = control.filter((grant) => {
     const kind = kindOf(grant.domain);
     return kind !== undefined && kinds.includes(kind);
   });
+  const named = namedGrants.length > 0;
   const addFix = `add a control capability for ${orWords(kinds)}.`;
   const domain = call.field === null ? undefined : domains.get(call.field);
   if (domain === undefined) {
-    if (named) return {};
+    if (named) return { used: namedGrants };
     return {
       item: commandItem(
         call,
@@ -107,7 +115,7 @@ function judge(
   }
   const kind = kindOf(domain);
   if (kind === undefined || !kinds.includes(kind)) {
-    if (named) return {};
+    if (named) return { used: namedGrants };
     return {
       item: commandItem(
         call,
@@ -158,15 +166,65 @@ export function deriveCapabilities(input: DeriveInput): {
   for (const field of input.reads) {
     derived.push({ domain: HOOK_READS[field].split(".")[0] as string, access: "read" });
   }
+  const entityKinds = new Set(domains.values());
   for (const call of input.calls) {
-    const { grant, item } = judge(call, domains, authored);
+    if (call.scope && entityKinds.size > 1) {
+      items.push(
+        commandItem(
+          call,
+          `This sheet's scope holds the first entity setting (${call.field}), and the settings hold ${[...entityKinds].join(", ")} entities.`,
+          "Target the entity setting you mean with useEntity(() => props.config.<field>).",
+        ),
+      );
+    }
+    const { grant, item, used } = judge(call, domains, authored);
+    if (used) derived.push(...used);
     if (grant) derived.push(grant);
     if (item) items.push(item);
   }
+  const unreadable = items.length > 0;
+  const hass = input.hass ?? [];
+  if (!authored.some((grant) => grant.access === "control")) {
+    for (const site of hass) {
+      items.push(
+        finding(
+          "CAP-hass-grant",
+          site,
+          "useHass().callService runs with no control capability, so the host refuses it.",
+        ),
+      );
+    }
+  }
   const standsIn = (grant: CapabilityGrant) =>
     authored.some((a) => a.domain === grant.domain && a.access === grant.access && narrows(a));
+  const wideControl = (domain: string) =>
+    [...authored, ...derived.filter((grant) => !standsIn(grant))].some(
+      (grant) => grant.domain === domain && grant.access === "control" && !narrows(grant),
+    );
+  const kept = derived.filter(
+    (grant) =>
+      !standsIn(grant) &&
+      !(grant.access === "read" && !narrows(grant) && wideControl(grant.domain)),
+  );
+  if (!unreadable && hass.length === 0) {
+    for (const grant of authored.filter((held) => held.access === "control")) {
+      const used = derived.some(
+        (use) =>
+          use.domain === grant.domain && (use.access === grant.access || use.access === "control"),
+      );
+      if (!used) {
+        items.push(
+          finding(
+            "CAP-unused-grant",
+            { file: input.widgetFile ?? "src" },
+            `The ${grant.domain} ${grant.access} grant is not used by any setting or command in this widget.`,
+          ),
+        );
+      }
+    }
+  }
   const capabilities: CapabilityGrant[] = [];
-  for (const grant of [...authored, ...derived.filter((grant) => !standsIn(grant))]) {
+  for (const grant of [...authored, ...kept]) {
     if (!capabilities.some((held) => sameGrant(held, grant))) capabilities.push(grant);
   }
   return { capabilities: capabilities.sort(order), items };

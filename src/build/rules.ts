@@ -47,6 +47,16 @@ const RULES = {
       "A command call grants nothing: its target or word is not one the build can match to a kind.",
     fix: "Target a field.entity setting, or add a control capability for the command's kinds.",
   },
+  "CAP-unused-grant": {
+    status: "warn",
+    message: "A control capability no setting or command of the widget uses.",
+    fix: "Remove the grant, or use it from a field.entity setting.",
+  },
+  "CAP-hass-grant": {
+    status: "warn",
+    message: "useHass().callService runs with no control capability, so the host refuses it.",
+    fix: 'Add a control capability for the domain you call, such as { domain: "script", access: "control" }.',
+  },
   "CSS-private": {
     status: "error",
     message: "A name starting --_ is private to @glasshome/ui.",

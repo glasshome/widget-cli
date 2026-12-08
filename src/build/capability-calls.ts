@@ -13,12 +13,22 @@ import type { CommandCall, HomeRead } from "./derive-capabilities";
 import { HOOK_READS } from "./vite/schema-guard";
 
 const SDK = "@glasshome/widget-sdk";
+const isSdkModule = (specifier: string | undefined) =>
+  specifier === SDK || specifier === `${SDK}/hass`;
+
 const EXTENSIONS = [".tsx", ".ts", ".jsx", ".js"];
 
 const project = new Project({
   skipAddingFilesFromTsConfig: true,
   skipFileDependencyResolution: true,
-  compilerOptions: { noLib: true, types: [], jsx: ts.JsxEmit.Preserve, allowJs: true },
+  compilerOptions: {
+    noLib: true,
+    types: [],
+    jsx: ts.JsxEmit.Preserve,
+    allowJs: true,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+  },
 });
 
 function resolveRelative(from: string, specifier: string, root: string): string | null {
@@ -66,6 +76,59 @@ function closureOf(widgetDir: string, root: string): SourceFile[] {
   return files;
 }
 
+type Live = (node: Node) => boolean;
+
+const topStatement = (node: Node): Node | undefined => {
+  let at: Node | undefined = node;
+  while (at && !Node.isSourceFile(at.getParent())) at = at.getParent();
+  return at;
+};
+
+/** The top-level statement a top-level declaration sits in. */
+function declaringStatement(decl: Node): Node | undefined {
+  if (Node.isVariableDeclaration(decl)) {
+    const statement = decl.getVariableStatement();
+    return statement && Node.isSourceFile(statement.getParent()) ? statement : undefined;
+  }
+  return Node.isSourceFile(decl.getParent()) ? decl : undefined;
+}
+
+const isRoot = (statement: Node): boolean =>
+  Node.isExportAssignment(statement) ||
+  (Node.isExportable(statement) && statement.isExported()) ||
+  !(
+    Node.isVariableStatement(statement) ||
+    Node.isFunctionDeclaration(statement) ||
+    Node.isClassDeclaration(statement) ||
+    Node.isImportDeclaration(statement) ||
+    Node.isInterfaceDeclaration(statement) ||
+    Node.isTypeAliasDeclaration(statement) ||
+    Node.isEnumDeclaration(statement)
+  );
+
+/** What the entry runs: its exports and effects, then every top-level declaration they name, across files. */
+function reachable(entry: SourceFile | undefined): Live {
+  const live = new Set<Node>();
+  const queue: Node[] = entry ? entry.getStatements().filter(isRoot) : [];
+  while (queue.length > 0) {
+    const statement = queue.pop() as Node;
+    if (live.has(statement)) continue;
+    live.add(statement);
+    for (const id of statement.getDescendantsOfKind(ts.SyntaxKind.Identifier)) {
+      const symbol = id.getSymbol();
+      const target = symbol?.getAliasedSymbol() ?? symbol;
+      for (const decl of target?.getDeclarations() ?? []) {
+        const next = declaringStatement(decl);
+        if (next && !live.has(next)) queue.push(next);
+      }
+    }
+  }
+  return (node) => {
+    const statement = topStatement(node);
+    return statement !== undefined && live.has(statement);
+  };
+}
+
 const unwrap = (node: Node | undefined): Node | undefined => {
   let at = node;
   while (
@@ -84,7 +147,7 @@ function isSdkName(callee: Node, names: readonly string[]): boolean {
     return declarationsOf(callee).some(
       (decl) =>
         Node.isImportSpecifier(decl) &&
-        decl.getImportDeclaration().getModuleSpecifierValue() === SDK &&
+        isSdkModule(decl.getImportDeclaration().getModuleSpecifierValue()) &&
         names.includes(decl.getName()),
     );
   }
@@ -182,17 +245,21 @@ function firstEntityField(settings: ObjectLiteralExpression | undefined): string
   return null;
 }
 
-function fieldOf(target: Expression | undefined, firstEntity: () => string | null): string | null {
+function fieldOf(
+  target: Expression | undefined,
+  firstEntity: () => string | null,
+): { field: string | null; scope?: true } {
   const node = unwrap(target);
-  if (!node) return null;
+  if (!node) return { field: null };
   const direct = configKey(arrowBody(node));
-  if (direct) return direct;
-  if (!Node.isIdentifier(node)) return null;
+  if (direct) return { field: direct };
+  if (!Node.isIdentifier(node)) return { field: null };
   const bound = boundInitializer(node);
-  if (isSdkCall(bound, ["useEntity", "useEntities"]))
-    return configKey(arrowBody(bound.getArguments()[0]));
+  if (isSdkCall(bound, ["useEntity", "useEntities"])) {
+    return { field: configKey(arrowBody(bound.getArguments()[0])) };
+  }
   const owner = firstParameterOf(node);
-  return owner && isSheetCallback(owner) ? firstEntity() : null;
+  return owner && isSheetCallback(owner) ? { field: firstEntity(), scope: true } : { field: null };
 }
 
 function isHomeAccessor(node: Node | undefined): boolean {
@@ -217,12 +284,13 @@ const isHookField = (name: string): name is keyof typeof HOOK_READS =>
 function readsIn(
   file: SourceFile,
   place: (node: Node) => { file: string; line: number },
+  live: Live,
 ): HomeRead[] {
   const reads: HomeRead[] = [];
   for (const access of file.getDescendantsOfKind(ts.SyntaxKind.PropertyAccessExpression)) {
     const name = access.getName();
     if (isHookField(name) && isHomeFacts(access.getExpression())) {
-      reads.push({ field: name, ...place(access) });
+      if (live(access)) reads.push({ field: name, ...place(access) });
     }
   }
   for (const access of file.getDescendantsOfKind(ts.SyntaxKind.ElementAccessExpression)) {
@@ -233,7 +301,9 @@ function readsIn(
       isHookField(arg.getLiteralValue()) &&
       isHomeFacts(access.getExpression())
     ) {
-      reads.push({ field: arg.getLiteralValue() as keyof typeof HOOK_READS, ...place(access) });
+      if (live(access)) {
+        reads.push({ field: arg.getLiteralValue() as keyof typeof HOOK_READS, ...place(access) });
+      }
     }
   }
   for (const pattern of file.getDescendantsOfKind(ts.SyntaxKind.ObjectBindingPattern)) {
@@ -241,15 +311,46 @@ function readsIn(
     if (!Node.isVariableDeclaration(decl) || !isHomeFacts(decl.getInitializer())) continue;
     for (const element of pattern.getElements()) {
       const name = element.getPropertyNameNode()?.getText() ?? element.getName();
-      if (isHookField(name)) reads.push({ field: name, ...place(element) });
+      if (isHookField(name) && live(element)) reads.push({ field: name, ...place(element) });
     }
   }
   return reads;
 }
 
+function hassCallsIn(file: SourceFile, place: (node: Node) => Place, live: Live): Place[] {
+  const found: Place[] = [];
+  const isHass = (node: Node | undefined): boolean => {
+    const at = unwrap(node);
+    if (!at) return false;
+    if (isSdkCall(at, ["useHass"])) return true;
+    return Node.isIdentifier(at) && isHass(boundInitializer(at));
+  };
+  for (const access of file.getDescendantsOfKind(ts.SyntaxKind.PropertyAccessExpression)) {
+    if (access.getName() === "callService" && isHass(access.getExpression())) {
+      if (live(access)) found.push(place(access));
+    }
+  }
+  for (const pattern of file.getDescendantsOfKind(ts.SyntaxKind.ObjectBindingPattern)) {
+    const decl = pattern.getParent();
+    if (!Node.isVariableDeclaration(decl) || !isHass(decl.getInitializer())) continue;
+    for (const element of pattern.getElements()) {
+      if ((element.getPropertyNameNode()?.getText() ?? element.getName()) === "callService") {
+        if (live(element)) found.push(place(element));
+      }
+    }
+  }
+  return found;
+}
+
+interface Place {
+  file: string;
+  line: number;
+}
+
 export function parseCapabilityCalls(widgetDir: string): {
   calls: CommandCall[];
   reads: HomeRead[];
+  hass: Place[];
 } {
   const root = resolve(widgetDir, "../..");
   const files = closureOf(resolve(widgetDir), root);
@@ -260,15 +361,17 @@ export function parseCapabilityCalls(widgetDir: string): {
   let first: string | null | undefined;
   const firstEntity = () =>
     first === undefined ? (first = firstEntityField(settingsOf(files))) : first;
+  const live = reachable(files[0]);
   const calls: CommandCall[] = [];
   const reads: HomeRead[] = [];
+  const hass: Place[] = [];
   for (const file of files) {
     for (const call of file.getDescendantsOfKind(ts.SyntaxKind.CallExpression)) {
-      if (!isSdkCall(call, ["useEntityCommand"])) continue;
+      if (!isSdkCall(call, ["useEntityCommand"]) || !live(call)) continue;
       const [target, command] = call.getArguments();
       const word = unwrap(command);
       calls.push({
-        field: fieldOf(target as Expression | undefined, firstEntity),
+        ...fieldOf(target as Expression | undefined, firstEntity),
         command:
           word && (Node.isStringLiteral(word) || Node.isNoSubstitutionTemplateLiteral(word))
             ? word.getLiteralValue()
@@ -276,7 +379,8 @@ export function parseCapabilityCalls(widgetDir: string): {
         ...place(call),
       });
     }
-    reads.push(...readsIn(file, place));
+    reads.push(...readsIn(file, place, live));
+    hass.push(...hassCallsIn(file, place, live));
   }
-  return { calls, reads };
+  return { calls, reads, hass };
 }

@@ -1,0 +1,7 @@
+import { useEntityCommand } from "@glasshome/widget-sdk";
+
+export const label = "Barrel";
+
+export function useDead(props: { config: { lamp: string[] } }) {
+  return useEntityCommand(() => props.config.lamp, "power");
+}
