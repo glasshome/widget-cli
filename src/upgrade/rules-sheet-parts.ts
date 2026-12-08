@@ -26,13 +26,13 @@ export const C_SHEET_PARTS_RULES = [
     kind: "fix",
     family: "C",
     title: "Entity rows become `rows`",
-    before: "PanelRows and PanelEntityRow in a section",
+    before: "PanelEntityRow per item in a section, with or without PanelRows and within",
     after: "rows on the section, the wrappers gone",
     why: "PanelEntityRow is gone. Put the id in a Sheet.Section's rows. The sheet already lists the first entity field's entities when it holds two or more, so delete a section that lists only those.",
     example: {
       lang: "tsx",
       before:
-        '<Sheet.Section label={t("porch.lights")}>\n  <PanelRows><For each={lights()}>{(e) => <PanelEntityRow entityId={e().id} />}</For></PanelRows>\n</Sheet.Section>',
+        '<Sheet.Section label={t("porch.lights")}>\n  <For each={lights()}>{(e) => <PanelEntityRow entityId={e().id} within={name()} />}</For>\n</Sheet.Section>',
       after: '<Sheet.Section label={t("porch.lights")} rows={lights()} />',
     },
     names: [{ module: SDK, names: ["PanelEntityRow", "PanelRows"] }],

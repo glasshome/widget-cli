@@ -8,6 +8,7 @@ import {
   SyntaxKind,
 } from "ts-morph";
 import { localReferences } from "./ast";
+import { debugMemoOf } from "./debug-memo";
 import { emptyPlan } from "./dialog-kit";
 import type { RuleImpl } from "./engine";
 import { firstEntity } from "./head-kit";
@@ -78,6 +79,7 @@ function readsOf(name: Node): Read[] | undefined {
 
 interface Config {
   count: string | undefined;
+  exactCount: boolean;
   words: string[];
   icon: boolean;
   ok: boolean;
@@ -85,10 +87,15 @@ interface Config {
 
 function configOf(call: CallExpression): Config {
   const arg = unwrapParens(call.getArguments()[0]);
-  const bad: Config = { count: undefined, words: [], icon: false, ok: false };
+  const bad: Config = { count: undefined, exactCount: false, words: [], icon: false, ok: false };
   if (!arg || !Node.isObjectLiteralExpression(arg)) return bad;
-  const out: Config = { count: undefined, words: [], icon: false, ok: true };
+  const out: Config = { count: undefined, exactCount: false, words: [], icon: false, ok: true };
   for (const prop of arg.getProperties()) {
+    if (Node.isShorthandPropertyAssignment(prop) && prop.getName() === "entities") {
+      out.count = "entities().length";
+      out.exactCount = true;
+      continue;
+    }
     if (!Node.isPropertyAssignment(prop)) return bad;
     const init = prop.getInitializer();
     const key = prop.getName();
@@ -98,6 +105,7 @@ function configOf(call: CallExpression): Config {
       if (Node.isPropertyAccessExpression(body)) out.count = `${body.getText()}.length`;
     } else if (key === "entities" && init && Node.isIdentifier(init)) {
       out.count = `${init.getText()}().length`;
+      out.exactCount = true;
     } else if (key === "emptyStateConfig" && init && Node.isObjectLiteralExpression(init)) {
       for (const inner of init.getProperties()) {
         if (!Node.isPropertyAssignment(inner)) return bad;
@@ -245,8 +253,9 @@ export const emptyState: RuleImpl = {
               start: read.call.getStart(),
               end: read.call.getEnd(),
               text: config.count,
-              status: "check",
-              message: COUNT_MSG,
+              ...(config.exactCount
+                ? { status: "done" as const }
+                : { status: "check" as const, message: COUNT_MSG }),
             });
           }
         }
@@ -269,6 +278,8 @@ export const emptyState: RuleImpl = {
   },
 };
 
+const GUARD_GONE =
+  "The guard that kept the debug view empty without an entity is gone; the view now opens with none.";
 const NO_DEBUG =
   "The SDK shows config and entities in the debug view. Pass only extras through debug.";
 
@@ -278,24 +289,14 @@ export const debugExtras: RuleImpl = {
       const plan = emptyPlan();
       const builders = importedCalls(file, [SDK], "buildDebugData");
       const handled = new Set<Node>();
-      const memos = localsOf(file, ["solid-js"], "createMemo");
       for (const decl of file.getDescendantsOfKind(SyntaxKind.VariableDeclaration)) {
-        const init = decl.getInitializer();
         const statement = decl.getVariableStatement();
         const name = decl.getNameNode();
-        if (!init || !Node.isCallExpression(init) || !Node.isIdentifier(name) || !statement)
+        if (!Node.isIdentifier(name) || !statement || statement.getDeclarations().length !== 1)
           continue;
-        if (
-          !memos.includes(init.getExpression().getText()) ||
-          statement.getDeclarations().length !== 1
-        )
-          continue;
-        const arrow = init.getArguments()[0];
-        const body =
-          arrow && Node.isArrowFunction(arrow) ? unwrapParens(arrow.getBody()) : undefined;
-        const build =
-          body && Node.isCallExpression(body) && builders.includes(body) ? body : undefined;
-        if (!build) continue;
+        const memo = debugMemoOf(file, decl);
+        if (!memo) continue;
+        const { build, guarded } = memo;
         const refs = localReferences(name).filter(
           (r): r is Identifier => r !== name && Node.isIdentifier(r),
         );
@@ -309,15 +310,18 @@ export const debugExtras: RuleImpl = {
         if (!["debug", "debugData"].includes(attr.getNameNode().getText())) continue;
         const extras = build.getArguments()[2];
         handled.add(build);
+        const status = guarded ? ("check" as const) : ("done" as const);
+        const note = guarded ? { message: GUARD_GONE } : {};
         plan.edits.push(
           extras
             ? {
                 start: attr.getStart(),
                 end: attr.getEnd(),
                 text: `debug={${extras.getText()}}`,
-                status: "done",
+                status,
+                ...note,
               }
-            : { ...attrRange(attr), text: "", status: "done" },
+            : { ...attrRange(attr), text: "", status, ...note },
         );
         plan.edits.push({ ...lineRange(statement), text: "" });
         imports.prune([SDK], "buildDebugData");

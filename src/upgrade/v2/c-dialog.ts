@@ -1,4 +1,5 @@
 import { Node, type SourceFile, SyntaxKind } from "ts-morph";
+import { debugMemoOf } from "./debug-memo";
 import { emptyPlan } from "./dialog-kit";
 import type { RuleImpl } from "./engine";
 import {
@@ -245,6 +246,15 @@ function plainJson(node: Node | undefined): boolean {
   return false;
 }
 
+function builtByDebugMemo(file: SourceFile, node: Node | undefined): boolean {
+  const callee = node && Node.isCallExpression(node) ? node.getExpression() : undefined;
+  if (!callee || !Node.isIdentifier(callee)) return false;
+  const decl = file
+    .getDescendantsOfKind(SyntaxKind.VariableDeclaration)
+    .find((d) => d.getName() === callee.getText());
+  return decl !== undefined && debugMemoOf(file, decl) !== undefined;
+}
+
 export const debugData: RuleImpl = {
   source(file, ctx) {
     return rewriteFile(ctx, file, "C-debug-data", () => {
@@ -253,7 +263,7 @@ export const debugData: RuleImpl = {
       const widgets = localsOf(file, [SDK], "Widget");
       for (const el of [...dialogTags(file), ...tagsNamed(file, widgets)]) {
         const attr = attrNamed(el, "debugData");
-        if (attr && !plainJson(attrValue(attr))) {
+        if (attr && !plainJson(attrValue(attr)) && !builtByDebugMemo(file, attrValue(attr))) {
           plan.held.push({ start: attr.getStart(), status: "fix", message });
         }
       }

@@ -52,7 +52,7 @@ export const C_COMMAND_RULES = [
       after:
         'const entity = useEntityCommand(() => props.config.entity, "power");\nconst flip = () => entity.run(!entity.value());',
     },
-    names: NONE,
+    names: [{ module: SDK, names: ["useService"] }],
   },
   {
     id: "C-service-shortcuts",
@@ -69,6 +69,6 @@ export const C_COMMAND_RULES = [
       after:
         'const entity = useEntityCommand(() => props.config.entity, "power");\n<button onClick={() => entity.run(!entity.value())}>{t("porch.flip")}</button>',
     },
-    names: [{ module: SDK, names: ["useToggle", "useTurnOff", "useTurnOn"] }],
+    names: [{ module: SDK, names: ["useService", "useToggle", "useTurnOff", "useTurnOn"] }],
   },
 ] as const satisfies readonly UpgradeRule[];

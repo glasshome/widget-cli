@@ -56,6 +56,32 @@ const RULE_TITLES: ReadonlyMap<string, string> = new Map(
   UPGRADE_RULES.map((rule) => [rule.id, rule.title]),
 );
 
+const MISSING_EXPORT =
+  /^TS(?:2305|2724): Module '"([^"]+)"' has no exported member(?: named)? '(\w+)'/;
+
+function namedImports(items: readonly ReportItem[]): ReadonlyMap<string, ReadonlySet<string>> {
+  const named = new Map<string, Set<string>>();
+  for (const item of items) {
+    if (item.status !== "fix") continue;
+    const rule = UPGRADE_RULES.find((r) => r.id === item.rule);
+    const key = (module: string) => `${item.file}\0${module}`;
+    for (const entry of rule?.names ?? []) {
+      const names = named.get(key(entry.module)) ?? new Set<string>();
+      for (const name of entry.names === "*" ? [] : entry.names) names.add(name);
+      named.set(key(entry.module), names);
+    }
+  }
+  return named;
+}
+
+function namesMissingImport(
+  item: ReportItem,
+  named: ReadonlyMap<string, ReadonlySet<string>>,
+): boolean {
+  const match = MISSING_EXPORT.exec(item.message);
+  return match !== null && named.get(`${item.file}\0${match[1]}`)?.has(match[2] ?? "") === true;
+}
+
 export function toItems(hits: RuleHit[], build: CommandResult): ReportItem[] {
   const items: ReportItem[] = [];
   for (const hit of hits) {
@@ -73,8 +99,9 @@ export function toItems(hits: RuleHit[], build: CommandResult): ReportItem[] {
   const listed = new Set(
     items.filter((item) => item.status === "fix").map((item) => `${item.file}:${item.line}`),
   );
+  const named = namedImports(items);
   for (const item of build.items) {
-    if (listed.has(`${item.file}:${item.line}`)) continue;
+    if (listed.has(`${item.file}:${item.line}`) || namesMissingImport(item, named)) continue;
     if (item.status === "error") items.push({ ...item, status: "fix" });
     else if (item.status === "warn") items.push({ ...item, status: "check" });
     else items.push(item);

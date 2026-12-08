@@ -1,0 +1,12 @@
+import { defineWidget, useEntities, Widget } from "@glasshome/widget-sdk";
+
+function Shorthand(props) {
+  const entities = useEntities(() => props.config.entities);
+  return (
+    <Widget empty={{ title: t("none") }} sheet={entities().length > 1 ? () => <More /> : undefined}>
+      <b>{entities().length}</b>
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Shorthand });

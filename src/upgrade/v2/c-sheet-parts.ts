@@ -1,4 +1,4 @@
-import { Node, type SourceFile } from "ts-morph";
+import { type JsxElement, Node, type SourceFile } from "ts-morph";
 import type { RuleImpl } from "./engine";
 import {
   attrNamed,
@@ -13,7 +13,7 @@ import {
 import { localsOf, SDK } from "./sdk-kit";
 import { UI_AND_SDK } from "./dialog-kit";
 import { renameImported } from "./sdk-syntax";
-import { type Plan, renameTags, rewriteFile } from "./solid-edit";
+import { type Edit, type Plan, renameTags, rewriteFile } from "./solid-edit";
 import { reindent, columnOf, unwrapParens } from "./widget-kit";
 
 const SPREAD =
@@ -118,7 +118,12 @@ function itemId(param: string, text: string): boolean {
   return [`${param}().id`, `${param}.id`, `${param}()`, param].includes(text.replace(/\s+/g, ""));
 }
 
-function listRows(rows: JsxTag, file: SourceFile): string | undefined {
+interface RowList {
+  list: string;
+  within: boolean;
+}
+
+function listRows(rows: JsxTag, file: SourceFile): RowList | undefined {
   const kids = meaningfulChildren(rows);
   const [only] = kids;
   if (kids.length !== 1 || !only) return undefined;
@@ -140,8 +145,25 @@ function listRows(rows: JsxTag, file: SourceFile): string | undefined {
   const props = attrsOf(body);
   const id = attrNamed(body, "entityId")?.getInitializer();
   const value = id && Node.isJsxExpression(id) ? id.getExpression() : undefined;
-  if (props.length !== 1 || !value || !itemId(param.getName(), value.getText())) return undefined;
-  return list.getText();
+  const within = attrNamed(body, "within");
+  const extra = props.filter((a) => a !== within);
+  if (extra.length !== 1 || props.length > 2 || !value || !itemId(param.getName(), value.getText()))
+    return undefined;
+  return { list: list.getText(), within: within !== undefined };
+}
+
+const WITHIN_GONE =
+  "Rows say where they sit against the widget's name now, not the name you passed as within. Check the row names read right.";
+
+function sectionOf(section: JsxElement, { list, within }: RowList): Edit {
+  const open = section.getOpeningElement().getText().replace(/>\s*$/, "").trimEnd();
+  return {
+    start: section.getStart(),
+    end: section.getEnd(),
+    text: `${open} rows={${list}} />`,
+    status: within ? "check" : "done",
+    ...(within ? { message: WITHIN_GONE } : {}),
+  };
 }
 
 export const sectionRows: RuleImpl = {
@@ -160,16 +182,10 @@ export const sectionRows: RuleImpl = {
           plan.held.push({ start: rows.getStart(), status: "fix", message: ROWS_GONE });
           continue;
         }
-        const list = listRows(rows, file);
+        const found = listRows(rows, file);
         const alone = meaningfulChildren(parent).length === 1;
-        if (list !== undefined && alone && !attrNamed(parent, "rows")) {
-          const open = parent.getOpeningElement().getText().replace(/>\s*$/, "").trimEnd();
-          plan.edits.push({
-            start: parent.getStart(),
-            end: parent.getEnd(),
-            text: `${open} rows={${list}} />`,
-            status: "done",
-          });
+        if (found && alone && !attrNamed(parent, "rows")) {
+          plan.edits.push(sectionOf(parent, found));
           continue;
         }
         const inner = unwrapped(rows);
@@ -180,6 +196,12 @@ export const sectionRows: RuleImpl = {
             text: inner,
             status: "done",
           });
+        }
+      }
+      for (const section of tagsNamed(file, [`${sheet}.Section`])) {
+        const found = Node.isJsxElement(section) ? listRows(section, file) : undefined;
+        if (found && Node.isJsxElement(section) && !attrNamed(section, "rows")) {
+          plan.edits.push(sectionOf(section, found));
         }
       }
       for (const el of tagsNamed(file, ["div"])) {

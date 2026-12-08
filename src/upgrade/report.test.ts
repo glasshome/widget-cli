@@ -168,3 +168,30 @@ test("a build error is listed on a line only a check item names", () => {
   ]);
   expect(toItems([hit("fix")], build).map((item) => item.rule)).toEqual(["C-dialog-settings"]);
 });
+
+test("a compiler error naming an import a fix line already lists folds into that line", () => {
+  const error = (line: number, message: string) => ({
+    status: "error" as const,
+    file: "src/w/index.tsx",
+    line,
+    rule: "CHECK-types",
+    message,
+    doc: "x",
+  });
+  const build = {
+    items: [
+      error(
+        1,
+        "TS2305: Module '\"@glasshome/widget-sdk\"' has no exported member 'buildDebugData'.",
+      ),
+      error(1, "TS2305: Module '\"@glasshome/widget-sdk\"' has no exported member 'Slider'."),
+      error(2, "TS2305: Module '\"@glasshome/other\"' has no exported member 'buildDebugData'."),
+    ],
+  } as unknown as CommandResult;
+  const hit = { rule: "C-debug-extras" as const, file: "src/w/index.tsx", line: 9 };
+  const folded = toItems([{ ...hit, status: "fix" }], build).map((item) => item.message);
+  expect(folded).toHaveLength(3);
+  expect(folded[1]).toContain("'Slider'");
+  expect(folded[2]).toContain("@glasshome/other");
+  expect(toItems([{ ...hit, status: "check" }], build)).toHaveLength(4);
+});
