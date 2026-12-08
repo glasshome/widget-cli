@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { runCopy as copyFixture } from "../../test-fixtures/run-copy";
+import type { CapabilityGrant } from "@glasshome/widget-contract";
 import { exitCode } from "../cli/report";
 import { renderScaffold } from "../scaffold/render";
 import {
@@ -69,7 +70,7 @@ test("a control grant per command kind and a read grant per entity field", () =>
 });
 
 test("a read beside a wide control of its domain is omitted", () => {
-  const authored = [{ domain: "sensor", access: "control" }] as const;
+  const authored: CapabilityGrant[] = [{ domain: "sensor", access: "control" }];
   expect(
     deriveCapabilities({ schema, calls: [], reads: [], authored: [...authored] }).capabilities,
   ).toEqual([
@@ -113,7 +114,11 @@ test("an authored control grant of the command's kind stands for a loose call", 
 });
 
 test("an authored entity narrowing stands in for the derived grant", () => {
-  const narrowed = { domain: "light", access: "control", entities: ["light.porch"] } as const;
+  const narrowed: CapabilityGrant = {
+    domain: "light",
+    access: "control",
+    entities: ["light.porch"],
+  };
   expect(
     deriveCapabilities({
       schema,
@@ -125,7 +130,7 @@ test("an authored entity narrowing stands in for the derived grant", () => {
 });
 
 test("a command outside an authored services narrowing warns and widens nothing", () => {
-  const onlyPower = { domain: "light", access: "control", services: ["power"] } as const;
+  const onlyPower: CapabilityGrant = { domain: "light", access: "control", services: ["power"] };
   expect(
     deriveCapabilities({
       schema,
@@ -319,7 +324,7 @@ test("sheet rows count as a control site", () => {
   const dir = runCopy("derive");
   expect(sheetRows(join(dir, "src/rows"))).toEqual([{ domains: [] }]);
   expect(sheetRows(join(dir, "src/literal"))).toEqual([{ domains: ["lock"] }]);
-  const lock = [{ domain: "lock", access: "control" }] as const;
+  const lock: CapabilityGrant[] = [{ domain: "lock", access: "control" }];
   const unused = (sheet: { domains: string[] }[]) =>
     deriveCapabilities({ schema: empty, calls: [], reads: [], authored: [...lock], sheet }).items;
   expect(unused([])).toHaveLength(1);

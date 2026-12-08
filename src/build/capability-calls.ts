@@ -384,6 +384,7 @@ export function parseCapabilityCalls(widgetDir: string): {
   calls: CommandCall[];
   reads: HomeRead[];
   hass: Place[];
+  sheet: { domains: string[] }[];
 } {
   const root = resolve(widgetDir, "../..");
   const files = closureOf(resolve(widgetDir), root);
