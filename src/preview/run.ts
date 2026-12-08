@@ -1,9 +1,10 @@
 import { log } from "@clack/prompts";
 import color from "picocolors";
-import type { Box, Theme } from "../preview/sweep";
-import { type ScalarConfig, parseScalarConfig } from "../preview/scalar-config";
-import { DEFAULT_DASH } from "../preview/stage";
-import { printResult } from "../cli/report";
+import type { CliRefusal } from "../cli/codes";
+import type { Box, Theme } from "./sweep";
+import { type ScalarConfig, parseScalarConfig } from "./scalar-config";
+import { DEFAULT_DASH } from "./stage";
+import { type CommandResult, printResult } from "../cli/report";
 import { lintSource } from "../utils/lint-source";
 import { withQuietStdout } from "../utils/quiet";
 
@@ -15,15 +16,16 @@ import { withQuietStdout } from "../utils/quiet";
  *
  * Playwright is an optional peer: check for it before importing anything that loads it.
  */
-async function requirePlaywright(): Promise<void> {
+async function requirePlaywright(): Promise<CliRefusal | null> {
   try {
     await import("playwright");
+    return null;
   } catch {
-    log.error("Preview needs Playwright + a Chromium build, which are not installed.");
-    log.info(
-      `Install them with:\n  ${color.bold("bun add -d playwright && bunx playwright install chromium")}`,
-    );
-    process.exit(1);
+    return {
+      code: "playwright_missing",
+      message: "Previews need Playwright and a Chromium build, which are not installed.",
+      next: "bun add -d playwright && bunx playwright install chromium",
+    };
   }
 }
 
@@ -36,9 +38,10 @@ export async function runPreview(
   names: string[],
   isolate: boolean,
   dashUrl: string = DEFAULT_DASH,
-): Promise<void> {
-  await requirePlaywright();
-  const { capturePreviews } = await import("../preview/capture");
+): Promise<CommandResult> {
+  const missing = await requirePlaywright();
+  if (missing) return { refusal: missing, items: [] };
+  const { capturePreviews } = await import("./capture");
 
   log.info(names.length ? `Previewing ${names.join(", ")}` : "Previewing all widgets");
   printResult({ items: lintSource(cwd, names.length ? names : undefined) });
@@ -49,8 +52,7 @@ export async function runPreview(
       capturePreviews({ projectDir: cwd, dashUrl, only: names, isolate, onProgress: progress }),
     );
   } catch (err) {
-    log.error(err instanceof Error ? err.message : String(err));
-    process.exit(1);
+    return failed(err instanceof Error ? err.message : String(err));
   }
 
   const hangs = summary.failures.filter((f) => f.kind === "hang");
@@ -111,8 +113,9 @@ export async function runPreview(
     );
   }
 
-  // Sockets from browsers that crashed mid-render can outlive the run; leave deliberately.
-  process.exit(hangs.length || integrity.length || crashes.length ? 1 : 0);
+  return hangs.length || integrity.length || crashes.length
+    ? failed("Some previews did not render.")
+    : { items: [] };
 }
 
 export interface SweepFlags {
@@ -131,9 +134,13 @@ export function wantsSweep(flags: SweepFlags): boolean {
   return Object.values(flags).some((v) => v !== undefined && !(Array.isArray(v) && v.length === 0));
 }
 
+const failed = (message: string): CommandResult => ({
+  refusal: { code: "preview_failed", message },
+  items: [],
+});
+
 function fail(message: string): never {
-  log.error(message);
-  process.exit(1);
+  throw new Error(message);
 }
 
 function parseSizes(value: string | boolean | undefined, grid: Box[]): Box[] {
@@ -178,9 +185,23 @@ export async function runSweepPreview(
   names: string[],
   flags: SweepFlags,
   dashUrl: string = DEFAULT_DASH,
-): Promise<void> {
-  await requirePlaywright();
-  const { DEFAULT_SIZES, runSweep } = await import("../preview/sweep");
+): Promise<CommandResult> {
+  const missing = await requirePlaywright();
+  if (missing) return { refusal: missing, items: [] };
+  try {
+    return await sweepPreview(cwd, names, flags, dashUrl);
+  } catch (err) {
+    return failed(err instanceof Error ? err.message : String(err));
+  }
+}
+
+async function sweepPreview(
+  cwd: string,
+  names: string[],
+  flags: SweepFlags,
+  dashUrl: string,
+): Promise<CommandResult> {
+  const { DEFAULT_SIZES, runSweep } = await import("./sweep");
   const at = flags.at ? new Date(flags.at) : undefined;
   if (at && Number.isNaN(at.getTime()))
     fail(`--at takes an ISO time like 2026-06-15T21:00:00 (got "${flags.at}")`);
@@ -206,10 +227,10 @@ export async function runSweepPreview(
       onProgress: progress,
       onResult: (line) => process.stdout.write(`${line}\n`),
     }),
-  ).catch((err: unknown) => fail(err instanceof Error ? err.message : String(err)));
+  );
 
   const sheets = summary.sheets ? ` and ${summary.sheets} contact sheet(s)` : "";
   log.success(`Rendered ${summary.shots} image(s)${sheets} into ${color.cyan("preview/sweep/")}`);
   if (summary.failures.length) log.warn(summary.failures.map((f) => `  · ${f}`).join("\n"));
-  process.exit(summary.failures.length ? 1 : 0);
+  return summary.failures.length ? failed("Some images did not render.") : { items: [] };
 }

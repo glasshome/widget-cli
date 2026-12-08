@@ -8,7 +8,8 @@ import { discoverWidgets, readManifest, writeManifest } from "../utils/manifest"
 import { getInstalledSdkVersion } from "../utils/sdk-version";
 import { runBuild } from "../build/run-build";
 import { findInstallRoot } from "../cli/project";
-import { exitCode, printResult } from "../cli/report";
+import type { CliRefusal } from "../cli/codes";
+import { type CommandResult, exitCode, printResult } from "../cli/report";
 
 /** Find @glasshome/widget-sdk version from workspace resolution or node_modules. */
 function findWorkspaceSdkVersion(monorepoRoot: string): string | null {
@@ -78,7 +79,11 @@ export function sdkDependencySection(pkg: PackageManifest): DependencySection | 
  * latest) into the section that already declares it. Bun installs the SDK's
  * required peers alongside, so @glasshome/ui follows without a second step.
  */
-function bumpSdkDependency(cwd: string, section: DependencySection, target: string): boolean {
+function bumpSdkDependency(
+  cwd: string,
+  section: DependencySection,
+  target: string,
+): CliRefusal | null {
   const s = spinner();
   s.start(`Installing ${SDK_PKG}@${target}...`);
   const proc = Bun.spawnSync(["bun", "add", ...SECTION_FLAG[section], `${SDK_PKG}@${target}`], {
@@ -86,11 +91,10 @@ function bumpSdkDependency(cwd: string, section: DependencySection, target: stri
   });
   if (proc.exitCode !== 0) {
     s.stop("Install failed");
-    log.error(proc.stderr.toString());
-    return false;
+    return { code: "upgrade_failed", message: proc.stderr.toString().trim() || "Install failed." };
   }
   s.stop(`Installed ${SDK_PKG}@${target}`);
-  return true;
+  return null;
 }
 
 export interface UpgradeOptions {
@@ -104,11 +108,18 @@ async function buildsClean(cwd: string): Promise<boolean> {
   return exitCode(result) !== 1;
 }
 
-export async function runUpgrade(cwd: string, options: UpgradeOptions = {}): Promise<void> {
+const done: CommandResult = { items: [] };
+
+export async function runUpgrade(
+  cwd: string,
+  options: UpgradeOptions = {},
+): Promise<CommandResult> {
   const pkgPath = resolve(cwd, "package.json");
   if (!existsSync(pkgPath)) {
-    log.error("No package.json found in current directory.");
-    process.exit(1);
+    return {
+      refusal: { code: "not_a_project", message: "No package.json found in current directory." },
+      items: [],
+    };
   }
 
   const pkg = JSON.parse(readFileSync(pkgPath, "utf-8")) as PackageManifest;
@@ -116,8 +127,13 @@ export async function runUpgrade(cwd: string, options: UpgradeOptions = {}): Pro
   const currentVersion = section ? pkg[section]?.[SDK_PKG] : undefined;
 
   if (!section || !currentVersion) {
-    log.error("@glasshome/widget-sdk is not listed in dependencies or peerDependencies.");
-    process.exit(1);
+    return {
+      refusal: {
+        code: "upgrade_failed",
+        message: "@glasshome/widget-sdk is not listed in dependencies or peerDependencies.",
+      },
+      items: [],
+    };
   }
 
   log.info(`Current @glasshome/widget-sdk version: ${currentVersion}`);
@@ -133,14 +149,14 @@ export async function runUpgrade(cwd: string, options: UpgradeOptions = {}): Pro
       log.warn(
         "Could not find @glasshome/widget-sdk in the workspace. Run `bun install` from the monorepo root.",
       );
-      return;
+      return done;
     }
 
     const cleanCurrent = currentVersion.replace(/^[\^~]/, "");
     if (cleanCurrent === sdkVersion) {
       log.success(`Already up to date with workspace SDK (${sdkVersion})`);
       refreshAgentStubs(cwd);
-      return;
+      return done;
     }
 
     log.info(`Workspace SDK version: ${sdkVersion}`);
@@ -150,8 +166,13 @@ export async function runUpgrade(cwd: string, options: UpgradeOptions = {}): Pro
     const installProc = Bun.spawnSync(["bun", "install"], { cwd: monorepoRoot });
     if (installProc.exitCode !== 0) {
       s.stop("Install failed");
-      log.error(installProc.stderr.toString());
-      process.exit(1);
+      return {
+        refusal: {
+          code: "upgrade_failed",
+          message: installProc.stderr.toString().trim() || "Install failed.",
+        },
+        items: [],
+      };
     }
     s.stop("Dependencies synced");
 
@@ -165,18 +186,19 @@ export async function runUpgrade(cwd: string, options: UpgradeOptions = {}): Pro
     } else {
       log.warn(`Synced to ${sdkVersion} but validation has warnings/errors. Check above.`);
     }
-    return;
+    return done;
   }
 
   const before = getInstalledSdkVersion(cwd);
   const major = before ? semver.major(before) : null;
   const target = options.to ?? (major === null ? "latest" : `^${Math.max(major, BUILT_SDK_MAJOR)}`);
-  if (!bumpSdkDependency(cwd, section, target)) process.exit(1);
+  const bumpRefusal = bumpSdkDependency(cwd, section, target);
+  if (bumpRefusal) return { refusal: bumpRefusal, items: [] };
 
   const installed = getInstalledSdkVersion(cwd);
   if (!installed) {
     log.warn("No @glasshome/widget-sdk installed here.");
-    return;
+    return done;
   }
   refreshAgentStubs(cwd);
   moveManifestsToMajor(cwd, installed);
@@ -186,4 +208,5 @@ export async function runUpgrade(cwd: string, options: UpgradeOptions = {}): Pro
   } else {
     log.warn(`Upgraded to ${installed}, but validation found problems above.`);
   }
+  return done;
 }

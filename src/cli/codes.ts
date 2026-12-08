@@ -24,7 +24,17 @@ type CliCode =
   | "hub_refused"
   | "hub_timeout"
   | "no_stable_dash"
-  | "publish_cancelled";
+  | "publish_cancelled"
+  | "command_retired"
+  | "command_moved"
+  | "unknown_command"
+  | "unknown_flag"
+  | "flag_value_refused"
+  | "positional_refused"
+  | "flag_needs_png"
+  | "upgrade_failed"
+  | "playwright_missing"
+  | "preview_failed";
 
 export interface CliRefusal {
   code: CliCode | HubErrorCode;

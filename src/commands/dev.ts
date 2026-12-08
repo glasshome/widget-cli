@@ -21,6 +21,7 @@ import {
   storeHostToken,
 } from "../utils/auth";
 import { builtLocaleFiles } from "../utils/catalogs";
+import { runPreview, runSweepPreview, type SweepFlags, wantsSweep } from "../preview/run";
 import { lintSource } from "../utils/lint-source";
 import { discoverWidgets, distPaths } from "../utils/manifest";
 import { projectSdkRefusal } from "../utils/widget-build";
@@ -31,6 +32,9 @@ export interface DevOptions {
   dash?: string;
   reAuth?: boolean;
   only?: string[];
+  png?: boolean;
+  isolate?: boolean;
+  sweep?: SweepFlags;
   /** Returns after the first upload; the command line never sets it. */
   once?: boolean;
 }
@@ -346,6 +350,19 @@ function watchSources(
   });
 }
 
+async function renderPngs(cwd: string, options: DevOptions): Promise<CommandResult> {
+  const sweep = options.sweep ?? {};
+  const only = options.only ?? [];
+  const built = await runBuild(cwd, { only: only.length > 0 ? only : undefined });
+  if (built.refusal || built.items.some((item) => item.status === "error")) {
+    return { refusal: built.refusal, items: built.items };
+  }
+  printResult({ items: built.items });
+  return wantsSweep(sweep)
+    ? runSweepPreview(cwd, only, sweep, options.dash)
+    : runPreview(cwd, only, options.isolate === true, options.dash);
+}
+
 export async function runDev(
   cwd: string,
   options: DevOptions = {},
@@ -353,6 +370,19 @@ export async function runDev(
 ): Promise<CommandResult> {
   const refusal = projectSdkRefusal(cwd);
   if (refusal) return { refusal, items: [] };
+
+  if (options.png) return renderPngs(cwd, options);
+  if (options.isolate || wantsSweep(options.sweep ?? {})) {
+    return {
+      refusal: {
+        code: "flag_needs_png",
+        message:
+          "--sizes, --theme, --example, --at, --config, --service, --click, --eval, --sheet and --isolate render images.",
+        next: "Add --png",
+      },
+      items: [],
+    };
+  }
 
   const introspect = createIntrospectSession();
   try {
