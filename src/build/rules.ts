@@ -49,7 +49,7 @@ const RULES = {
   "LINT-raw-storage": {
     status: "warn",
     message:
-      "localStorage and sessionStorage are in memory and empty after every reload; keep what must last with useWidgetState (widget-sdk 1.28.0 and later).",
+      "localStorage and sessionStorage are in memory and empty after every reload; keep what must last with useWidget().state(key, fallback).",
   },
   "LINT-icon-import": {
     status: "warn",

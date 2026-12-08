@@ -18,7 +18,7 @@ describe("lintSource", () => {
     writeFileSync(join(root, "src", "neon", "index.tsx"), 'localStorage.setItem("k", "v");');
     const findings = lintSource(root, ["neon"]);
     expect(findings.map((f) => f.message)).toContain(
-      "localStorage and sessionStorage are in memory and empty after every reload; keep what must last with useWidgetState (widget-sdk 1.28.0 and later).",
+      "localStorage and sessionStorage are in memory and empty after every reload; keep what must last with useWidget().state(key, fallback).",
     );
     expect(findings[0]?.rule).toBe("LINT-raw-storage");
   });
