@@ -9,7 +9,7 @@ export interface ViewField {
   note?: string;
 }
 
-const NAMES = new Set(["KindEntityView", "OtherEntityView"]);
+const NAMES = new Set(["KindEntityView", "OtherEntityView", "EntityView"]);
 const MOVED_NOTE =
   "friendlyName, unitOfMeasurement, deviceClass and icon are fields of the view and read the registry before the attribute. Check the value shown.";
 
@@ -74,7 +74,7 @@ export interface ViewOf {
 }
 
 function memberKind(type: Type): { named: boolean; kind?: string } {
-  const name = type.getAliasSymbol()?.getName() ?? "";
+  const name = type.getAliasSymbol()?.getName() ?? type.getSymbol()?.getName() ?? "";
   if (!NAMES.has(name)) return { named: false };
   const [arg] = type.getAliasTypeArguments();
   return arg?.isStringLiteral()
