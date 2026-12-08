@@ -1,347 +1,330 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { cancel, confirm, log, select, spinner } from "@clack/prompts";
-import semver from "semver";
-import { runBuild } from "../build/run-build";
-import { exitCode, printResult } from "../cli/report";
-import { getHubUrl, getToken, renewHubToken, renewingCaller } from "../utils/auth";
-import { confirmPublish, fetchScopes, requestPublish, uploadToR2 } from "../utils/hub-api";
-import { lintSource } from "../utils/lint-source";
-import { cancelled } from "../utils/prompt";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { confirm, isCancel, log, select } from "@clack/prompts";
+import { formatSchemaError, PublishRequestSchema } from "@glasshome/widget-contract";
+import { type BuiltWidget, runBuild } from "../build/run-build";
+import { widgetDistPaths } from "../build/vite/dist-layout";
+import type { CliRefusal } from "../cli/codes";
+import { requireFlag } from "../cli/flags";
+import { packageName, scopeOf } from "../cli/project";
+import { type CommandResult, exitCode } from "../cli/report";
 import {
-  discoverWidgets,
-  distPaths,
-  formatBytes,
-  getWidgetBundleInfo,
-  readManifest,
-  writeManifest,
-} from "../utils/manifest";
+  clearHostToken,
+  clearToken,
+  extractHost,
+  getHubUrl,
+  getToken,
+  loginToHub,
+  renewHubToken,
+  renewingCaller,
+} from "../utils/auth";
+import { confirmPublish, type PublishRequest, requestPublish, uploadToR2 } from "../utils/hub-api";
+import { hubRefusal } from "../utils/hub-refusal";
+import { lintSource } from "../utils/lint-source";
+import { discoverWidgets } from "../utils/manifest";
+import { settleSdkFloor } from "../utils/sdk-floor";
 import {
   entries,
   missingSidecarSupport,
   refusedSidecars,
+  type SidecarEntry,
   uploadSidecars,
   walkSidecars,
 } from "../utils/sidecars";
-import { settleSdkFloor } from "../utils/sdk-floor";
 import { enforceCliVersion } from "../utils/version";
-import { runLogin } from "./login";
 
-interface PublishOptions {
+const BUMPS = ["patch", "minor", "major"] as const;
+type Bump = (typeof BUMPS)[number];
+
+export interface PublishOptions {
+  hub?: string;
   name?: string;
-  bump?: "keep" | "patch" | "minor" | "major";
+  bump?: string;
   scope?: string;
+  minSdk?: string;
   allowPrereleaseDash?: boolean;
-  lowerFloor?: boolean;
+  reAuth?: boolean;
 }
 
-async function authenticate(hubUrl: string): Promise<string> {
-  const stored = await getToken(hubUrl);
-  if (stored) return stored;
+export interface PublishDeps {
+  isTTY: boolean;
+  say: (line: string) => void;
+  login: (hubUrl: string) => Promise<void>;
+  storedToken: (hubUrl: string) => Promise<string | null>;
+  renewToken: (hubUrl: string) => Promise<string | null>;
+  forgetLogin: (hubUrl: string) => void;
+  chooseBump: () => Promise<string | null>;
+  confirm: (message: string) => Promise<boolean>;
+}
 
-  log.warn("Not authenticated. Starting login...");
+const terminalDeps = (): PublishDeps => ({
+  isTTY: process.stdin.isTTY === true,
+  say: (line) => log.info(line),
+  login: loginToHub,
+  storedToken: getToken,
+  renewToken: renewHubToken,
+  forgetLogin: (hubUrl) => {
+    clearToken();
+    clearHostToken(extractHost(hubUrl));
+  },
+  chooseBump: async () => {
+    const choice = await select({
+      message: "Version bump?",
+      options: BUMPS.map((value) => ({ value, label: value })),
+    });
+    return isCancel(choice) ? null : choice;
+  },
+  confirm: async (message) => {
+    const answer = await confirm({ message, initialValue: false });
+    return !isCancel(answer) && answer;
+  },
+});
+
+type Step<T> = { ok: true; value: T } | { ok: false; refusal: CliRefusal };
+
+const stop = (refusal: CliRefusal): { ok: false; refusal: CliRefusal } => ({ ok: false, refusal });
+
+function resolveName(cwd: string, name: string | undefined): Step<string> {
+  const widgets = discoverWidgets(cwd);
+  if (name !== undefined) {
+    if (widgets.includes(name)) return { ok: true, value: name };
+    const message = `No widget named ${name}. Available: ${widgets.join(", ") || "none"}.`;
+    return stop({ code: "widget_not_found", message });
+  }
+  const [only] = widgets;
+  if (widgets.length === 1 && only !== undefined) return { ok: true, value: only };
+  if (widgets.length === 0)
+    return stop({ code: "no_widgets", message: "This project holds no widgets." });
+  return stop({
+    code: "name_required",
+    message: `This project holds ${widgets.length} widgets: ${widgets.join(", ")}.`,
+    next: "Pass --name <widget>",
+  });
+}
+
+function resolveScope(cwd: string, scope: string | undefined): Step<string> {
+  const found = scope ?? scopeOf(packageName(cwd) ?? "");
+  if (found) return { ok: true, value: found };
+  return stop({
+    code: "missing_scope",
+    message: "This package has no scope and --scope is not set.",
+    next: "Name the package @<scope>/<name>, or pass --scope <scope>",
+  });
+}
+
+async function resolveBump(value: string | undefined, deps: PublishDeps): Promise<Step<Bump>> {
+  const missing = requireFlag("--bump", value, deps.isTTY);
+  if (missing) return stop(missing);
+  const chosen = value ?? (await deps.chooseBump());
+  if (chosen === null) return stop({ code: "publish_cancelled", message: "Publish cancelled." });
+  const bump = BUMPS.find((candidate) => candidate === chosen);
+  if (bump) return { ok: true, value: bump };
+  return stop({
+    code: "invalid_bump",
+    message: `--bump ${chosen} is not a bump.`,
+    next: `Pass one of ${BUMPS.join(", ")}`,
+  });
+}
+
+function failure(err: unknown): CliRefusal {
+  const message = err instanceof Error ? err.message : String(err);
+  if (!(err instanceof Error) || !("status" in err) || typeof err.status !== "number") {
+    return { code: "hub_refused", message };
+  }
+  if (err.status === 401) return { code: "auth_failed", message };
+  return hubRefusal(err.status, "body" in err ? err.body : undefined);
+}
+
+async function authenticate(hubUrl: string, options: PublishOptions, deps: PublishDeps) {
+  if (options.reAuth) deps.forgetLogin(hubUrl);
+  const stored = await deps.storedToken(hubUrl);
+  if (stored) return { ok: true, value: stored } as const;
+  deps.say("Not logged in to the Hub, starting login");
   try {
-    await runLogin(hubUrl);
+    await deps.login(hubUrl);
   } catch (err) {
-    log.error(err instanceof Error ? err.message : "Login failed.");
-    process.exit(1);
+    return stop({
+      code: "auth_failed",
+      message: err instanceof Error ? err.message : "Login failed.",
+    });
   }
-  const token = await getToken(hubUrl);
-  if (!token) {
-    log.error("Authentication failed. Run `glasshome-widget login` manually.");
-    process.exit(1);
-  }
-  return token;
+  const token = await deps.storedToken(hubUrl);
+  if (token) return { ok: true, value: token } as const;
+  return stop({ code: "auth_failed", message: "Authentication failed." });
 }
 
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
+const digest = (data: Buffer) => createHash("sha256").update(data).digest("hex");
+
+const entryOf = (path: string, data: Buffer): SidecarEntry => ({
+  path,
+  sha256: digest(data),
+  bytes: data.byteLength,
+});
+
+function importsChunk(bundle: Buffer): boolean {
+  return /["'`]\.\/chunks\//.test(bundle.toString("utf8"));
+}
+
+const pathsOf = (built: BuiltWidget) => widgetDistPaths(dirname(built.dir), built.name);
+
+function writeFloor(built: BuiltWidget, floor: string): void {
+  const path = pathsOf(built).manifest;
+  const manifest = JSON.parse(readFileSync(path, "utf8"));
+  writeFileSync(path, `${JSON.stringify({ ...manifest, sdkVersion: floor }, null, 2)}\n`);
+}
+
+async function build(
+  cwd: string,
+  name: string,
+): Promise<Step<BuiltWidget> & { items: CommandResult["items"] }> {
+  const result = await runBuild(cwd, { only: [name] });
+  const items = [...result.items, ...(result.refusal ? [] : lintSource(cwd, [name]))];
+  const built = result.widgets[0];
+  if (result.refusal) return { ...stop(result.refusal), items };
+  if (exitCode({ items }) === 1 || !built) {
+    const message = `${name} did not build cleanly.`;
+    return { ...stop({ code: "build_failed", message }), items };
+  }
+  return { ok: true, value: built, items };
+}
+
+async function publishBuilt(
+  built: BuiltWidget,
+  target: { hubUrl: string; scope: string; bump: Bump; floor: string },
+  asHub: ReturnType<typeof renewingCaller>,
+  say: (line: string) => void,
+): Promise<CliRefusal | null> {
+  const { hubUrl, scope, bump, floor } = target;
+  const paths = pathsOf(built);
+  const bundle = readFileSync(paths.js);
+  const sheetPath = paths.css;
+  const sheet = existsSync(sheetPath) ? readFileSync(sheetPath) : null;
+  const sidecars = walkSidecars(dirname(built.dir), built.name);
+  const refused = refusedSidecars(sidecars);
+  if (refused.length > 0) {
+    return { code: "invalid_files", message: `Refused sidecar files: ${refused.join(", ")}` };
+  }
+  const files = [
+    entryOf("index.js", bundle),
+    ...(sheet && sheet.byteLength > 0 ? [entryOf("index.css", sheet)] : []),
+    ...entries(sidecars),
+  ];
+  const candidate = {
+    action: "request",
+    scope,
+    name: built.name,
+    displayName: built.manifest.name,
+    manifest: { ...built.manifest, sdkVersion: floor },
+    files,
+    bump,
+  };
+  const parsed = PublishRequestSchema.safeParse(candidate);
+  if (!parsed.success) {
+    return { code: "invalid_request", message: formatSchemaError(parsed.error) };
+  }
+  const request: PublishRequest = parsed.data;
+
+  let answer: Awaited<ReturnType<typeof requestPublish>>;
+  try {
+    answer = await asHub((token) => requestPublish(hubUrl, token, request));
+  } catch (err) {
+    return failure(err);
+  }
+  if (answer.notice) log.warn(answer.notice);
+  const unsupported = missingSidecarSupport(sidecars, answer.uploads);
+  if (unsupported) return { code: "upload_failed", message: unsupported };
+  if (!answer.version) {
+    return { code: "hub_refused", message: "The Hub did not say which version it assigned." };
+  }
+
+  say(`Uploading ${built.name}`);
+  try {
+    await uploadToR2(answer.uploadUrl, bundle);
+    if (sheet && sheet.byteLength > 0) {
+      if (!answer.cssUploadUrl) throw new Error("the Hub returned no stylesheet upload URL");
+      await uploadToR2(answer.cssUploadUrl, sheet, "text/css");
+    }
+    await uploadSidecars(answer.uploads, sidecars);
+  } catch (err) {
+    return { code: "upload_failed", message: err instanceof Error ? err.message : String(err) };
+  }
+
+  try {
+    const confirmed = await asHub((token) =>
+      confirmPublish(hubUrl, token, answer.versionId, entries(sidecars)),
+    );
+    say(`Published ${scope}/${built.name}@${answer.version}`);
+    say(`CDN: ${confirmed.bundleUrl}`);
+  } catch (err) {
+    return failure(err);
+  }
+  return null;
 }
 
 export async function runPublish(
   cwd: string,
-  hubUrlOverride?: string,
-  options?: PublishOptions,
-): Promise<void> {
-  const s = spinner();
-
-  // Step 2: Authenticate
-  const hubUrl = hubUrlOverride ?? getHubUrl();
-  if (hubUrlOverride) log.info(`Hub: ${hubUrl}`);
-
-  // Stop an unsupported CLI before it uploads against a protocol it predates.
-  await enforceCliVersion(hubUrl);
-
-  const asHub = renewingCaller(await authenticate(hubUrl), () => renewHubToken(hubUrl));
-
-  // Step 3: Select scope
-  let scopes: Awaited<ReturnType<typeof fetchScopes>>;
-  try {
-    scopes = await asHub((token) => fetchScopes(hubUrl, token));
-  } catch (err) {
-    log.error(errorMessage(err));
-    process.exit(1);
-  }
-  if (scopes.length === 0) {
-    log.error("No publishing scopes available. Ensure your account is properly set up.");
-    process.exit(1);
-  }
-
-  let scope: string;
-  if (options?.scope) {
-    const match = scopes.find((s) => s.name === options.scope);
-    if (!match) {
-      log.error(
-        `Scope @${options.scope} not found. Available: ${scopes.map((s) => s.name).join(", ")}`,
-      );
-      process.exit(1);
-    }
-    scope = match.name;
-    log.info(`Publishing as @${scope} (${match.type})`);
-  } else if (scopes.length === 1 && scopes[0]) {
-    const only = scopes[0];
-    scope = only.name;
-    log.info(`Publishing as @${scope} (${only.type})`);
-  } else {
-    const choice = await select({
-      message: "Publish under which scope?",
-      options: scopes.map((s) => ({
-        value: s.name,
-        label: s.type === "personal" ? `@${s.name} (personal)` : `@${s.name} (${s.displayName})`,
-      })),
-    });
-
-    if (cancelled(choice)) {
-      cancel("Publish cancelled.");
-      process.exit(0);
-    }
-
-    scope = choice;
-  }
-
-  // Step 4: Select widget
-  const widgets = discoverWidgets(cwd);
-
-  let widgetName: string;
-  if (options?.name) {
-    if (!widgets.includes(options.name)) {
-      log.error(`Widget "${options.name}" not found. Available: ${widgets.join(", ")}`);
-      process.exit(1);
-    }
-    widgetName = options.name;
-  } else {
-    const widgetOptions = widgets.map((name) => {
-      const manifest = readManifest(cwd, name);
-      let sizeInfo = "";
-      try {
-        const info = getWidgetBundleInfo(cwd, name);
-        sizeInfo = `, ${formatBytes(info.raw)}`;
-      } catch {}
-      return {
-        value: name,
-        label: `${manifest.name}${sizeInfo}`,
-      };
-    });
-
-    const selected = await select({
-      message: "Select widget to publish:",
-      options: widgetOptions,
-    });
-
-    if (cancelled(selected)) {
-      cancel("Publish cancelled.");
-      process.exit(0);
-    }
-    widgetName = selected;
-  }
-
-  const manifest = readManifest(cwd, widgetName);
-
-  // Step 5: Version bump (per-widget, from manifest)
-  const currentVersion = manifest.version ?? "0.0.0";
-
-  let bump: string;
-  if (options?.bump) {
-    bump = options.bump;
-    log.info(
-      `Version: ${currentVersion} → ${bump === "keep" ? currentVersion : (semver.inc(currentVersion, bump as semver.ReleaseType) ?? currentVersion)}`,
-    );
-  } else {
-    const choice = await select({
-      message: `${manifest.name} version: ${currentVersion}. Bump?`,
-      options: [
-        { value: "keep", label: `Keep ${currentVersion}`, hint: "fails if already published" },
-        { value: "patch", label: `Patch (${semver.inc(currentVersion, "patch")})` },
-        { value: "minor", label: `Minor (${semver.inc(currentVersion, "minor")})` },
-        { value: "major", label: `Major (${semver.inc(currentVersion, "major")})` },
-      ],
-    });
-
-    if (cancelled(choice)) {
-      cancel("Publish cancelled.");
-      process.exit(0);
-    }
-    bump = choice;
-  }
-
-  let version = currentVersion;
-  if (bump !== "keep") {
-    version = semver.inc(currentVersion, bump as "patch" | "minor" | "major") ?? currentVersion;
-    manifest.version = version;
-    writeManifest(cwd, widgetName, manifest);
-  }
-
-  const build = async (label: string) => {
-    s.start(label);
-    const result = await runBuild(cwd, { only: [widgetName] });
-    s.stop(exitCode(result) === 1 ? "Build failed" : "Build complete");
-    printResult(result);
-    if (exitCode(result) === 1) process.exit(1);
-  };
-  await build("Building widget...");
-  printResult({ items: lintSource(cwd, [widgetName]) });
-
-  const builtFloor = readManifest(cwd, widgetName).sdkVersion;
-  const floor = await settleSdkFloor(cwd, widgetName, hubUrl, {
-    info: (line) => log.info(line),
-    confirm: async (message) => {
-      const answer = await confirm({ message, initialValue: false });
-      return !cancelled(answer) && answer;
-    },
-    interactive: process.stdin.isTTY === true,
-    allowPrereleaseDash: options?.allowPrereleaseDash === true,
-    lowerFloor: options?.lowerFloor === true,
+  options: PublishOptions = {},
+  deps: PublishDeps = terminalDeps(),
+): Promise<CommandResult> {
+  const refused = (refusal: CliRefusal, items: CommandResult["items"] = []): CommandResult => ({
+    refusal,
+    items,
   });
-  if (!floor.ok) {
-    log.error(floor.message);
-    process.exit(1);
-  }
-  // The SDK picks the widget's CSS from the manifest floor, so a moved floor needs the sheet built again.
-  if (readManifest(cwd, widgetName).sdkVersion !== builtFloor) {
-    await build("Rebuilding for the new floor...");
-  }
+  const hubUrl = options.hub ?? getHubUrl();
 
-  // Re-read after the build: it rewrites the bundle-owned manifest keys, and
-  // serializing the pre-build object would ship them one publish behind.
-  const builtManifest = readManifest(cwd, widgetName);
+  const name = resolveName(cwd, options.name);
+  if (!name.ok) return refused(name.refusal);
+  const scope = resolveScope(cwd, options.scope);
+  if (!scope.ok) return refused(scope.refusal);
+  const bump = await resolveBump(options.bump, deps);
+  if (!bump.ok) return refused(bump.refusal);
+  deps.say(`Publishing as @${scope.value}`);
 
-  // Step 7: Publish
-  const built = distPaths(cwd, widgetName);
-
-  let bundleBuffer: Buffer;
-  try {
-    bundleBuffer = Buffer.from(readFileSync(built.js));
-  } catch {
-    log.error(`Bundle not found: dist/${widgetName}/index.js`);
-    process.exit(1);
-  }
-
-  const sha256Hash = createHash("sha256").update(bundleBuffer).digest("hex");
-
-  // Optional stylesheet emitted next to the bundle; published alongside it
-  // so the Hub can serve and integrity-check both.
-  let cssBuffer: Buffer | null = null;
-  if (existsSync(built.css)) {
-    cssBuffer = Buffer.from(readFileSync(built.css));
-  }
-  const cssSha256Hash = cssBuffer
-    ? createHash("sha256").update(cssBuffer).digest("hex")
-    : undefined;
-
-  const sidecars = walkSidecars(resolve(cwd, "dist"), widgetName);
-  const refused = refusedSidecars(sidecars);
-  if (refused.length > 0) {
-    log.error(`Refused sidecar files: ${refused.join(", ")}`);
-    process.exit(1);
-  }
-
-  s.start(`Publishing ${builtManifest.name}@${version}...`);
-
-  let publishData: Awaited<ReturnType<typeof requestPublish>>;
-  try {
-    publishData = await asHub((token) =>
-      requestPublish(hubUrl, token, {
-        scope,
-        name: widgetName,
-        displayName: builtManifest.name,
-        description: builtManifest.description,
-        icon: builtManifest.icon,
-        minSize: builtManifest.minSize,
-        maxSize: builtManifest.maxSize,
-        sdkVersion: builtManifest.sdkVersion,
-        version,
-        bundleSize: bundleBuffer.byteLength,
-        sha256Hash,
-        ...(cssBuffer && cssSha256Hash ? { cssSize: cssBuffer.byteLength, cssSha256Hash } : {}),
-        manifestJson: JSON.stringify(builtManifest),
-        ...(sidecars.length > 0 ? { files: entries(sidecars) } : {}),
-      }),
+  const built = await build(cwd, name.value);
+  if (!built.ok) return refused(built.refusal, built.items);
+  const widget = built.value;
+  if (importsChunk(readFileSync(pathsOf(widget).js))) {
+    return refused(
+      {
+        code: "chunks_unsupported",
+        message: `dist/${widget.name}/index.js imports chunks, and the Hub stores no chunks yet.`,
+        next: "Remove the dynamic import, or wait for the Hub to serve chunks",
+      },
+      built.items,
     );
-  } catch (err) {
-    if (err instanceof Error && "status" in err && err.status === 409) {
-      s.stop(`${builtManifest.name}@${version} already published, bump version to republish`);
-      process.exit(0);
-    }
-    s.stop(`Publish failed: ${errorMessage(err)}`);
-    process.exit(1);
   }
 
-  if (publishData.notice) log.warn(publishData.notice);
-  const unsupported = missingSidecarSupport(sidecars, publishData.uploads);
-  if (unsupported) {
-    s.stop(`Publish stopped before uploading: ${unsupported}`);
-    process.exit(1);
-  }
-  s.message(`Uploading ${builtManifest.name} to CDN...`);
   try {
-    await uploadToR2(publishData.uploadUrl, bundleBuffer);
+    await enforceCliVersion(hubUrl);
   } catch (err) {
-    s.stop(`Upload failed: ${errorMessage(err)}`);
-    process.exit(1);
+    const message = err instanceof Error ? err.message : String(err);
+    return refused({ code: "cli_unsupported", message }, built.items);
   }
+  const token = await authenticate(hubUrl, options, deps);
+  if (!token.ok) return refused(token.refusal, built.items);
+  const asHub = renewingCaller(token.value, () => deps.renewToken(hubUrl));
 
-  if (cssBuffer) {
-    if (!publishData.cssUploadUrl) {
-      s.stop(
-        `dist/${widgetName}/index.css exists but the Hub did not return a css upload URL, update the Hub or remove the stylesheet`,
-      );
-      process.exit(1);
-    }
-    s.message(`Uploading ${builtManifest.name} styles to CDN...`);
-    try {
-      await uploadToR2(publishData.cssUploadUrl, cssBuffer, "text/css");
-    } catch (err) {
-      s.stop(`CSS upload failed: ${errorMessage(err)}`);
-      process.exit(1);
-    }
-  }
+  const floor = await settleSdkFloor(
+    cwd,
+    widget.name,
+    hubUrl,
+    {
+      info: deps.say,
+      confirm: deps.confirm,
+      interactive: deps.isTTY,
+      allowPrereleaseDash: options.allowPrereleaseDash === true,
+    },
+    options.minSdk,
+  );
+  if (!floor.ok) return refused(floor.refusal, built.items);
+  if (floor.floor !== widget.manifest.sdkVersion) writeFloor(widget, floor.floor);
 
-  if (sidecars.length > 0) {
-    s.message(`Uploading ${sidecars.length} files for ${builtManifest.name}...`);
-    try {
-      await uploadSidecars(publishData.uploads, sidecars);
-    } catch (err) {
-      s.stop(`Sidecar upload failed: ${errorMessage(err)}`);
-      process.exit(1);
-    }
-  }
-
-  s.message(`Confirming ${builtManifest.name}...`);
-  try {
-    const result = await asHub((token) =>
-      confirmPublish(
-        hubUrl,
-        token,
-        publishData.versionId,
-        sidecars.length > 0 ? entries(sidecars) : undefined,
-      ),
-    );
-    s.stop(`Published ${builtManifest.name}@${version}`);
-    log.info(`CDN: ${result.bundleUrl}`);
-    if (result.cssUrl) log.info(`CSS: ${result.cssUrl}`);
-  } catch (err) {
-    s.stop(`Confirmation failed: ${errorMessage(err)}`);
-    process.exit(1);
-  }
+  const refusal = await publishBuilt(
+    widget,
+    { hubUrl, scope: scope.value, bump: bump.value, floor: floor.floor },
+    asHub,
+    deps.say,
+  );
+  return refusal ? refused(refusal, built.items) : { items: built.items };
 }

@@ -54,3 +54,15 @@ export function findProject(
     },
   };
 }
+
+const SCOPED_NAME = /^@([a-z0-9][a-z0-9-]*)\//;
+
+export function scopeOf(pkgName: string): string | null {
+  return SCOPED_NAME.exec(pkgName)?.[1] ?? null;
+}
+
+export function packageName(root: string): string | null {
+  const json = readJson(join(root, "package.json"));
+  if (typeof json !== "object" || json === null || !("name" in json)) return null;
+  return typeof json.name === "string" ? json.name : null;
+}

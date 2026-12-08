@@ -4,9 +4,10 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { type DashRelease, dashRequirement } from "@glasshome/widget-contract/dash-releases";
 import { deriveFloor, releasesInChangelog } from "@glasshome/widget-contract/sdk-floor";
 import { initSync, parse } from "es-module-lexer";
-import { lt, minVersion, validRange } from "semver";
+import { gt, minVersion, validRange } from "semver";
+import type { CliRefusal } from "../cli/codes";
 import { fetchDashReleases } from "./hub-api";
-import { distPaths, readManifest, writeManifest } from "./manifest";
+import { distPaths } from "./manifest";
 import { isBunGlobalCache } from "./resolution";
 import { getInstalledSdkVersion } from "./sdk-version";
 
@@ -69,9 +70,40 @@ function readExportHistory(cwd: string): ExportRecord | null {
   }
 }
 
-type Settled = { ok: true } | { ok: false; message: string };
+type Settled = { ok: true; floor: string } | { ok: false; refusal: CliRefusal };
 
-type Floor = { ok: true; floor: string; notice: string | null } | { ok: false; message: string };
+type Floor =
+  | { ok: true; floor: string; notice: string | null }
+  | { ok: false; refusal: CliRefusal };
+
+export function floorRefusal(names: string[]): CliRefusal {
+  return {
+    code: "floor_unknown",
+    message: `The installed widget SDK has no export history for ${names.join(", ")}.`,
+    next: "Update @glasshome/widget-sdk.",
+  };
+}
+
+const noFloor = (message: string): Floor => ({
+  ok: false,
+  refusal: { code: "floor_unknown", message },
+});
+
+/** The floor a publish settles on: the derived range, raised to `requested` when that is higher. */
+export function minSdk(derived: string, requested?: string): Settled {
+  if (requested === undefined) return { ok: true, floor: derived };
+  const asked = validRange(requested) ? minVersion(requested) : null;
+  const base = minVersion(derived);
+  if (!asked || !base) {
+    const message = `--min-sdk ${requested} is not a version range like ^2.1.0.`;
+    return { ok: false, refusal: { code: "min_sdk_below_floor", message } };
+  }
+  if (gt(base, asked)) {
+    const message = `--min-sdk ${requested} is below the floor the bundle needs (${derived}).`;
+    return { ok: false, refusal: { code: "min_sdk_below_floor", message } };
+  }
+  return { ok: true, floor: requested };
+}
 
 const KEPT_BECAUSE = {
   namespace_import: "the widget imports the SDK as a namespace",
@@ -94,10 +126,7 @@ function kept(buildSdk: string, why: keyof typeof KEPT_BECAUSE): Floor {
 function floorOf(cwd: string, widgetName: string): Floor {
   const buildSdk = getInstalledSdkVersion(cwd);
   if (!buildSdk) {
-    return {
-      ok: false,
-      message: "No @glasshome/widget-sdk installed here, so no floor can be set.",
-    };
+    return noFloor("No @glasshome/widget-sdk installed here, so no floor can be set.");
   }
   const record = readExportHistory(cwd);
   if (!record) return kept(buildSdk, "no_history");
@@ -111,25 +140,15 @@ function floorOf(cwd: string, widgetName: string): Floor {
     releases: record.releases,
   });
   if (result.kind === "incomplete") {
-    return {
-      ok: false,
-      message: `The SDK's export history has no entry for ${result.releases.join(", ")}, so no floor can be derived. Run scripts/backfill-export-history.ts in the SDK, then rebuild it.`,
-    };
+    return noFloor(
+      `The SDK's export history has no entry for ${result.releases.join(", ")}, so no floor can be derived. Run scripts/backfill-export-history.ts in the SDK, then rebuild it.`,
+    );
   }
   if (result.kind === "refused") {
-    const verb = result.names.length === 1 ? "is" : "are";
-    return {
-      ok: false,
-      message: `${result.names.join(", ")} ${verb} not in any released SDK. Release the SDK first.`,
-    };
+    return { ok: false, refusal: floorRefusal(result.names) };
   }
   if (!isKeptReason(result.reason)) return { ok: true, floor: result.floor, notice: null };
   return kept(result.floor, result.reason);
-}
-
-function isLowered(declared: string | undefined, derived: string): boolean {
-  const old = declared && validRange(declared) ? minVersion(declared) : null;
-  return old !== null && lt(derived, old);
 }
 
 /** Oldest stable Dash whose SDK satisfies `range`, as a Dash on no channel would be told to update to. */
@@ -143,71 +162,62 @@ export interface FloorDeps {
   confirm: (message: string) => Promise<boolean>;
   interactive: boolean;
   allowPrereleaseDash: boolean;
-  lowerFloor: boolean;
   releasesSignal?: () => AbortSignal;
 }
 
 const NO_STABLE_DASH = "No stable Dash runs this yet.";
+
+const refuse = (code: CliRefusal["code"], message: string): Settled => ({
+  ok: false,
+  refusal: { code, message },
+});
 
 async function acceptReach(
   range: string,
   releases: DashRelease[],
   deps: FloorDeps,
 ): Promise<Settled> {
+  const accepted: Settled = { ok: true, floor: range };
   const oldest = oldestStableDash(range, releases);
   if (oldest) {
     deps.info(`Runs on Dash ${oldest} and later`);
-    return { ok: true };
+    return accepted;
   }
   if (deps.allowPrereleaseDash) {
     deps.info(`${NO_STABLE_DASH} Publishing anyway (--allow-prerelease-dash).`);
-    return { ok: true };
+    return accepted;
   }
   if (!deps.interactive) {
-    return {
-      ok: false,
-      message: `${NO_STABLE_DASH} Pass --allow-prerelease-dash to publish anyway.`,
-    };
+    return refuse(
+      "no_stable_dash",
+      `${NO_STABLE_DASH} Pass --allow-prerelease-dash to publish anyway.`,
+    );
   }
-  if (await deps.confirm(`${NO_STABLE_DASH} Publish anyway?`)) return { ok: true };
-  return { ok: false, message: "Publish cancelled." };
+  if (await deps.confirm(`${NO_STABLE_DASH} Publish anyway?`)) return accepted;
+  return refuse("publish_cancelled", "Publish cancelled.");
 }
 
-/** Derive the widget's sdkVersion floor from its built bundle, say which Dash it reaches, and write it once publish proceeds. */
+/** Derives the widget's sdkVersion floor from its built bundle, raises it to `requested`, and says which Dash it reaches. */
 export async function settleSdkFloor(
   cwd: string,
   widgetName: string,
   hubUrl: string,
   deps: FloorDeps,
+  requested?: string,
 ): Promise<Settled> {
-  const floor = floorOf(cwd, widgetName);
-  if (!floor.ok) return floor;
-  const range = `^${floor.floor}`;
-  if (floor.notice) deps.info(floor.notice);
-
-  const manifest = readManifest(cwd, widgetName);
-  if (isLowered(manifest.sdkVersion, floor.floor)) {
-    if (!deps.lowerFloor) {
-      return {
-        ok: false,
-        message: `The built bundle needs SDK ${range}, below the manifest's ${manifest.sdkVersion}. A floor set for behaviour the imports cannot show would be dropped. Pass --lower-floor to publish at ${range}.`,
-      };
-    }
-    deps.info(`Lowering the floor from ${manifest.sdkVersion} to ${range} (--lower-floor)`);
-  }
+  const derived = floorOf(cwd, widgetName);
+  if (!derived.ok) return derived;
+  if (derived.notice) deps.info(derived.notice);
+  const settled = minSdk(`^${derived.floor}`, requested);
+  if (!settled.ok) return settled;
 
   let releases: DashRelease[];
   try {
     releases = await fetchDashReleases(hubUrl, deps.releasesSignal?.());
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
-    return { ok: false, message: `Could not read Dash releases from ${hubUrl}: ${detail}` };
+    return refuse("hub_refused", `Could not read Dash releases from ${hubUrl}: ${detail}`);
   }
 
-  const reach = await acceptReach(range, releases, deps);
-  if (!reach.ok) return reach;
-
-  manifest.sdkVersion = range;
-  writeManifest(cwd, widgetName, manifest);
-  return reach;
+  return acceptReach(settled.floor, releases, deps);
 }

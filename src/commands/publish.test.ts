@@ -1,134 +1,332 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { confirmPublish, requestPublish } from "../utils/hub-api";
-import { entries, missingSidecarSupport, uploadSidecars, walkSidecars } from "../utils/sidecars";
+import { PublishRequestSchema } from "@glasshome/widget-contract";
+import { copyWidget, runCopy, setPackageName } from "../../test-fixtures/run-copy";
+import { exitCode } from "../cli/report";
+import { type PublishDeps, type PublishOptions, runPublish } from "./publish";
 
-let root: string | undefined;
-let hub: ReturnType<typeof Bun.serve> | undefined;
+interface FixtureHubOptions {
+  refuse?: { status: number; body: unknown };
+  assign?: string;
+  withUploads?: boolean;
+}
 
+const dirs: string[] = [];
+let hubs: ReturnType<typeof Bun.serve>[] = [];
 afterEach(() => {
-  void hub?.stop(true);
-  hub = undefined;
-  if (root) rmSync(root, { recursive: true, force: true });
-  root = undefined;
+  for (const hub of hubs) void hub.stop(true);
+  hubs = [];
+  sessions.clear();
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-test("a publish sends the sidecar list, uploads each file and confirms the same list", async () => {
-  root = mkdtempSync(join(tmpdir(), "publish-"));
-  const base = join(root, "dist", "climate");
-  mkdirSync(join(base, "files"), { recursive: true });
-  mkdirSync(join(base, "locales"), { recursive: true });
-  writeFileSync(join(base, "files", "hero.png"), "png");
-  writeFileSync(join(base, "locales", "en.json"), "{}");
-  writeFileSync(join(base, "locales", "fr.json"), "{}");
+function copyOf(name: string): string {
+  const dir = runCopy(name);
+  dirs.push(dir);
+  const files = join(dir, "src/hello/files");
+  rmSync(join(files, "note.txt"), { force: true });
+  writeFileSync(join(files, "hero.png"), "png");
+  return dir;
+}
 
-  const bodies: Record<string, unknown>[] = [];
+function fixtureHub(options: FixtureHubOptions = {}) {
+  const requests: Record<string, unknown>[] = [];
+  const confirms: Record<string, unknown>[] = [];
   const uploaded: Record<string, string> = {};
-  hub = Bun.serve({
+  const server = Bun.serve({
     port: 0,
     async fetch(req) {
       const url = new URL(req.url);
+      if (url.pathname === "/api/widgets/dash-releases") {
+        return Response.json([
+          {
+            version: "2.0.0",
+            stage: "stable",
+            date: "2026-12-01",
+            widgetSdk: "2.0.1",
+            ui: "2.0.1",
+            syncLayer: "1.0.0",
+          },
+        ]);
+      }
       if (req.method === "PUT") {
         uploaded[decodeURIComponent(url.pathname.slice("/upload/".length))] = await req.text();
         return new Response(null, { status: 200 });
       }
+      if (url.pathname !== "/api/widgets/publish") return new Response("no", { status: 404 });
       const body = (await req.json()) as { action: string; files?: { path: string }[] };
-      bodies.push(body);
       if (body.action === "confirm") {
-        return Response.json({ success: true, bundleUrl: "b" });
+        confirms.push(body);
+        return Response.json({ success: true, bundleUrl: `${url.origin}/cdn/index.js` });
       }
-      const uploads = Object.fromEntries(
-        (body.files ?? []).map((f) => [
-          f.path,
-          `${url.origin}/upload/${encodeURIComponent(f.path)}`,
-        ]),
+      requests.push(body);
+      if (options.refuse)
+        return Response.json(options.refuse.body, { status: options.refuse.status });
+      const sidecars = (body.files ?? []).filter(
+        (f) => f.path !== "index.js" && f.path !== "index.css",
       );
       return Response.json({
         uploadUrl: `${url.origin}/upload/index.js`,
-        cdnUrl: "c",
+        cssUploadUrl: `${url.origin}/upload/index.css`,
+        cdnUrl: `${url.origin}/cdn/index.js`,
         widgetId: "w",
         versionId: "v1",
-        uploads,
+        version: options.assign ?? "1.0.0",
+        ...(options.withUploads === false
+          ? {}
+          : {
+              uploads: Object.fromEntries(
+                sidecars.map((f) => [f.path, `${url.origin}/upload/${encodeURIComponent(f.path)}`]),
+              ),
+            }),
       });
     },
   });
-  const hubUrl = `http://localhost:${hub.port}`;
+  hubs.push(server);
+  const origin = `http://localhost:${server.port}`;
+  return { url: origin, requests, confirms, uploaded };
+}
 
-  const sidecars = walkSidecars(join(root, "dist"), "climate");
-  const answer = await requestPublish(hubUrl, "t", {
-    scope: "glasshome",
-    name: "climate",
-    displayName: "Climate",
-    minSize: { w: 1, h: 1 },
-    maxSize: { w: 2, h: 2 },
-    sdkVersion: "^1.0.0",
-    version: "1.0.0",
-    bundleSize: 1,
-    sha256Hash: "a",
-    manifestJson: "{}",
-    files: entries(sidecars),
-  });
-  await uploadSidecars(answer.uploads, sidecars);
-  await confirmPublish(hubUrl, "t", answer.versionId, entries(sidecars));
+const sessions = new Set<string>();
 
-  expect(bodies[0]?.files).toHaveLength(3);
-  expect(uploaded).toEqual({
-    "files/hero.png": "png",
-    "locales/en.json": "{}",
-    "locales/fr.json": "{}",
-  });
-  expect(bodies[1]?.files).toEqual(bodies[0]?.files);
+function signIn(hubUrl: string): void {
+  sessions.add(hubUrl);
+}
+
+function deps(overrides: Partial<PublishDeps> = {}): PublishDeps {
+  return {
+    isTTY: false,
+    say: () => {},
+    login: async () => {
+      throw new Error("no login expected");
+    },
+    storedToken: async (hubUrl) => (sessions.has(hubUrl) ? "t" : null),
+    renewToken: async () => null,
+    forgetLogin: (hubUrl) => {
+      sessions.delete(hubUrl);
+    },
+    chooseBump: async () => null,
+    confirm: async () => true,
+    ...overrides,
+  };
+}
+
+async function publish(
+  dir: string,
+  hub: { url: string },
+  options: PublishOptions = {},
+  d = deps(),
+) {
+  signIn(hub.url);
+  return runPublish(dir, { hub: hub.url, ...options }, d);
+}
+
+const paths = (body: Record<string, unknown> | undefined) =>
+  ((body?.files ?? []) as { path: string }[]).map((file) => file.path);
+
+function treeHash(dir: string): string {
+  const hash = createHash("sha256");
+  const walk = (at: string) => {
+    for (const entry of readdirSync(at, { withFileTypes: true }).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    )) {
+      const path = join(at, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else hash.update(path).update(readFileSync(path));
+    }
+  };
+  walk(dir);
+  return hash.digest("hex");
+}
+
+test("publish sends bump and no version, reads the built manifest and leaves src untouched", async () => {
+  const dir = copyOf("one-widget");
+  const before = treeHash(join(dir, "src"));
+  const hub = fixtureHub({ assign: "1.0.0" });
+  const result = await publish(dir, hub, { name: "hello", bump: "major", scope: "glasshome" });
+  expect(result.refusal).toBeUndefined();
+  expect(exitCode(result)).toBe(0);
+  const [request] = hub.requests;
+  expect(PublishRequestSchema.safeParse(request).success).toBe(true);
+  expect(request?.bump).toBe("major");
+  expect("version" in (request ?? {})).toBe(false);
+  expect(paths(request)).toEqual(["index.js", "index.css", "files/hero.png", "locales/en.json"]);
+  const built = JSON.parse(readFileSync(join(dir, "dist/hello/manifest.json"), "utf8"));
+  expect(request?.manifest).toEqual(built);
+  expect(treeHash(join(dir, "src"))).toBe(before);
+  expect(Object.keys(hub.uploaded).sort()).toEqual([
+    "files/hero.png",
+    "index.css",
+    "index.js",
+    "locales/en.json",
+  ]);
+  expect(paths(hub.confirms[0])).toEqual(["files/hero.png", "locales/en.json"]);
 });
 
-test("a missing upload URL is an error", async () => {
-  await expect(
-    uploadSidecars({}, [{ path: "files/a.png", sha256: "", bytes: 1, data: Buffer.from("a") }]),
-  ).rejects.toThrow("files/a.png");
+test("a repeat version exits 1 with already_published", async () => {
+  const hub = fixtureHub({
+    refuse: { status: 409, body: { code: "already_published", detail: "1.0.0" } },
+  });
+  const result = await publish(copyOf("one-widget"), hub, {
+    name: "hello",
+    bump: "patch",
+    scope: "glasshome",
+  });
+  expect(result.refusal).toEqual({
+    code: "already_published",
+    message: "1.0.0 is already on the Hub.",
+  });
+  expect(exitCode(result)).toBe(1);
+});
+
+test("a Hub that wants a migrate step names the step above the last published version", async () => {
+  const hub = fixtureHub({
+    refuse: { status: 409, body: { code: "migrate_step_required", detail: "4 format:removed" } },
+  });
+  const result = await publish(copyOf("one-widget"), hub, { bump: "patch", scope: "glasshome" });
+  expect(result.refusal?.next).toBe(
+    "Add migrate step 4 to defineWidget, one above the version you last published (3).",
+  );
+});
+
+test("one widget in a scoped package needs neither --name nor --scope", async () => {
+  const dir = copyOf("one-widget");
+  setPackageName(dir, "@ada/one-widget");
+  const hub = fixtureHub({ assign: "1.0.0" });
+  const result = await publish(dir, hub, { bump: "patch" });
+  expect(result.refusal).toBeUndefined();
+  expect(hub.requests[0]).toMatchObject({ scope: "ada", name: "hello" });
+});
+
+test("no scope anywhere refuses before the Hub is asked", async () => {
+  const hub = fixtureHub();
+  const result = await publish(copyOf("one-widget"), hub, { bump: "patch" });
+  expect(result.refusal).toEqual({
+    code: "missing_scope",
+    message: "This package has no scope and --scope is not set.",
+    next: "Name the package @<scope>/<name>, or pass --scope <scope>",
+  });
+  expect(hub.requests).toEqual([]);
+});
+
+test("two widgets and no --name refuses", async () => {
+  const dir = copyOf("one-widget");
+  copyWidget(dir, "hello", "porch");
+  const result = await publish(dir, fixtureHub(), { bump: "patch", scope: "ada" });
+  expect(result.refusal).toEqual({
+    code: "name_required",
+    message: "This project holds 2 widgets: hello, porch.",
+    next: "Pass --name <widget>",
+  });
+});
+
+test("no --bump without a terminal refuses, and a terminal asks for it", async () => {
+  const dir = copyOf("one-widget");
+  const hub = fixtureHub({ assign: "1.1.0" });
+  const refused = await publish(dir, hub, { scope: "ada" });
+  expect(refused.refusal).toEqual({
+    code: "missing_flag_no_tty",
+    message: "--bump is required when stdin is not a terminal.",
+  });
+  const asked = await publish(
+    dir,
+    hub,
+    { scope: "ada" },
+    deps({ isTTY: true, chooseBump: async () => "minor" }),
+  );
+  expect(asked.refusal).toBeUndefined();
+  expect(hub.requests[0]?.bump).toBe("minor");
+});
+
+test("a bump that is no bump refuses, keep included", async () => {
+  const result = await publish(copyOf("one-widget"), fixtureHub(), { bump: "keep", scope: "ada" });
+  expect(result.refusal?.code).toBe("invalid_bump");
+});
+
+test("--min-sdk raises the floor in dist and the request, and below the floor refuses", async () => {
+  const dir = copyOf("one-widget");
+  const hub = fixtureHub();
+  const raised = await publish(dir, hub, { bump: "patch", scope: "ada", minSdk: "^2.0.1" });
+  expect(raised.refusal).toBeUndefined();
+  expect((hub.requests[0]?.manifest as { sdkVersion: string } | undefined)?.sdkVersion).toBe(
+    "^2.0.1",
+  );
+  expect(JSON.parse(readFileSync(join(dir, "dist/hello/manifest.json"), "utf8")).sdkVersion).toBe(
+    "^2.0.1",
+  );
+
+  const low = await publish(copyOf("one-widget"), fixtureHub(), {
+    bump: "patch",
+    scope: "ada",
+    minSdk: "^1.0.0",
+  });
+  expect(low.refusal?.code).toBe("min_sdk_below_floor");
+});
+
+test("a build error exits 1 and never reaches the Hub", async () => {
+  const dir = copyOf("one-widget");
+  writeFileSync(
+    join(dir, "src/hello/index.tsx"),
+    `${readFileSync(join(dir, "src/hello/index.tsx"), "utf8")}export const k = () => useTranslation().t("missing");\n`,
+  );
+  const hub = fixtureHub();
+  const result = await publish(dir, hub, { bump: "patch", scope: "ada" });
+  expect(exitCode(result)).toBe(1);
+  expect(result.items.map((item) => item.rule)).toContain("CHECK-t-key");
+  expect(hub.requests).toEqual([]);
+});
+
+test("no stored login runs the login once, and --re-auth runs it again", async () => {
+  const dir = copyOf("one-widget");
+  const hub = fixtureHub();
+  let logins = 0;
+  const login = async (hubUrl: string) => {
+    logins += 1;
+    signIn(hubUrl);
+  };
+  const options = { hub: hub.url, bump: "patch", scope: "ada" } as const;
+  const first = await runPublish(dir, options, deps({ login }));
+  expect(first.refusal).toBeUndefined();
+  expect(logins).toBe(1);
+  await runPublish(dir, options, deps({ login }));
+  expect(logins).toBe(1);
+  await runPublish(dir, { ...options, reAuth: true }, deps({ login }));
+  expect(logins).toBe(2);
+});
+
+test("a failed login refuses with auth_failed", async () => {
+  const hub = fixtureHub();
+  const result = await runPublish(
+    copyOf("one-widget"),
+    { hub: hub.url, bump: "patch", scope: "ada" },
+    deps({ login: async () => Promise.reject(new Error("browser closed")) }),
+  );
+  expect(result.refusal).toEqual({ code: "auth_failed", message: "browser closed" });
 });
 
 test("a Hub that answers without uploads stops the publish before any upload", async () => {
-  root = mkdtempSync(join(tmpdir(), "publish-old-"));
-  const base = join(root, "dist", "climate", "locales");
-  mkdirSync(base, { recursive: true });
-  writeFileSync(join(base, "en.json"), "{}");
+  const hub = fixtureHub({ withUploads: false });
+  const result = await publish(copyOf("one-widget"), hub, { bump: "patch", scope: "ada" });
+  expect(result.refusal?.code).toBe("upload_failed");
+  expect(hub.uploaded).toEqual({});
+  expect(hub.confirms).toEqual([]);
+});
 
-  const puts: string[] = [];
-  hub = Bun.serve({
-    port: 0,
-    async fetch(req) {
-      const url = new URL(req.url);
-      if (req.method === "PUT") {
-        puts.push(url.pathname);
-        return new Response(null, { status: 200 });
-      }
-      return Response.json({
-        uploadUrl: `${url.origin}/upload/index.js`,
-        cdnUrl: "c",
-        widgetId: "w",
-        versionId: "v1",
-      });
-    },
-  });
-
-  const sidecars = walkSidecars(join(root, "dist"), "climate");
-  const answer = await requestPublish(`http://localhost:${hub.port}`, "t", {
-    scope: "glasshome",
-    name: "climate",
-    displayName: "Climate",
-    minSize: { w: 1, h: 1 },
-    maxSize: { w: 2, h: 2 },
-    sdkVersion: "^1.0.0",
-    version: "1.0.0",
-    bundleSize: 1,
-    sha256Hash: "a",
-    manifestJson: "{}",
-    files: entries(sidecars),
-  });
-
-  expect(missingSidecarSupport(sidecars, answer.uploads)).toContain("does not accept");
-  expect(missingSidecarSupport([], undefined)).toBeNull();
-  expect(missingSidecarSupport(sidecars, {})).toBeNull();
-  expect(puts).toEqual([]);
+test("a bundle that imports a chunk is refused until the Hub stores chunks", async () => {
+  const dir = copyOf("one-widget");
+  writeFileSync(join(dir, "src/hello/panel.ts"), "export const panel = () => 'panel';\n");
+  const entry = join(dir, "src/hello/index.tsx");
+  writeFileSync(
+    entry,
+    readFileSync(entry, "utf8").replace(
+      "component: () => {",
+      'component: () => {\n    void import("./panel");',
+    ),
+  );
+  const hub = fixtureHub();
+  const result = await publish(dir, hub, { bump: "patch", scope: "ada" });
+  expect(result.refusal?.code).toBe("chunks_unsupported");
+  expect(hub.requests).toEqual([]);
 });

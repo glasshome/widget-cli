@@ -35,10 +35,14 @@ Commands:
                          --at <iso time> sets the clock, --click <selector> taps before the shot
                          --eval <expr> prints an expression per render (root = widget shadow root)
                          --sheet <tab> opens the widget's dialog on that tab (controls, settings) first
-  publish [hub-url]      Build and publish a widget to Hub
+  publish                Build and publish a widget to the Hub (logs in when it must)
+                         --bump patch|minor|major  the Hub assigns the version from it
+                         --name <widget> needed when the project holds several widgets
+                         --scope <scope> defaults to the package name's scope (@scope/name)
+                         --min-sdk <range> raises the sdkVersion floor above the derived one
+                         --hub <url> publishes to another Hub
+                         --re-auth discards the stored login and logs in again
                          --allow-prerelease-dash publishes when only a beta or rc Dash runs it
-                         --lower-floor publishes at a derived sdkVersion floor below the manifest's
-  login [hub-url]        Authenticate with GlassHome Hub
   validate, info         Run build
   upgrade                Upgrade @glasshome/widget-sdk within its major, SDK 1 to SDK 2 (or --to <version>)
   migrate config         Rewrite widgets' raw-zod config to defineConfig + field.*
@@ -61,8 +65,6 @@ Examples:
   glasshome-widget publish
   glasshome-widget publish --name light --bump patch
   glasshome-widget publish --name light --bump minor --scope glasshome
-  glasshome-widget login
-  glasshome-widget login https://my-hub.example.com
   glasshome-widget upgrade
   glasshome-widget upgrade --to 2.0.0
   glasshome-widget publish --dir packages/widgets
@@ -80,9 +82,10 @@ const { values: flags, positionals } = parseArgs({
     bump: { type: "string" },
     scope: { type: "string" },
     to: { type: "string" },
+    hub: { type: "string" },
+    "min-sdk": { type: "string" },
     "re-auth": { type: "boolean" },
     "allow-prerelease-dash": { type: "boolean" },
-    "lower-floor": { type: "boolean" },
     isolate: { type: "boolean" },
     dash: { type: "string" },
     sizes: { type: "string" },
@@ -194,30 +197,18 @@ switch (effectiveCommand) {
     break;
   }
 
-  case "login": {
-    const loginHubUrl = args[0];
-    const { runLogin } = await import("../src/commands/login");
-    try {
-      await runLogin(loginHubUrl);
-      outro("Done");
-    } catch (err) {
-      log.error(err instanceof Error ? err.message : "Login failed.");
-      process.exit(1);
-    }
-    break;
-  }
-
   case "publish": {
-    const hubUrlArg = args[0];
     const { runPublish } = await import("../src/commands/publish");
-    await runPublish(resolveWidgetDir(), hubUrlArg, {
+    const result = await runPublish(resolveWidgetDir(), {
+      hub: str(flags.hub),
       name: str(flags.name),
-      bump: str(flags.bump) as "keep" | "patch" | "minor" | "major" | undefined,
+      bump: str(flags.bump),
       scope: str(flags.scope),
+      minSdk: str(flags["min-sdk"]),
       allowPrereleaseDash: flags["allow-prerelease-dash"] === true,
-      lowerFloor: flags["lower-floor"] === true,
+      reAuth: flags["re-auth"] === true,
     });
-    outro("Done");
+    finish(result, { json });
     break;
   }
 

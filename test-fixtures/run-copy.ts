@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, readdirSync, renameSync } from "node:fs";
+import { cpSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const FIXTURES = import.meta.dir;
@@ -19,4 +19,14 @@ export function runCopy(name: string): string {
   cpSync(join(FIXTURES, name), dir, { recursive: true });
   stripSuffix(dir);
   return dir;
+}
+
+export function setPackageName(dir: string, name: string): void {
+  const path = join(dir, "package.json");
+  const json = JSON.parse(readFileSync(path, "utf8"));
+  writeFileSync(path, JSON.stringify({ ...json, name }));
+}
+
+export function copyWidget(dir: string, from: string, to: string): void {
+  cpSync(join(dir, "src", from), join(dir, "src", to), { recursive: true });
 }

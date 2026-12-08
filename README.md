@@ -27,8 +27,7 @@ bunx @glasshome/widget-cli create
 | `build` | Build all widgets |
 | `connect <url>` | Connect to a running dashboard for live testing |
 | `validate [name]` | Validate all widgets or a specific one |
-| `publish [hub-url]` | Select and publish a widget to GlassHome Hub |
-| `login [hub-url]` | Authenticate with GlassHome Hub (required before publish) |
+| `publish` | Build and publish a widget to GlassHome Hub; logs in when it must |
 | `info [name]` | Show widget metadata and bundle info |
 | `upgrade` | Upgrade @glasshome/widget-sdk to the newest release of its major; an SDK 1 project moves to SDK 2 |
 
@@ -39,14 +38,10 @@ Running `glasshome-widget` with no command inside a widget project shows help. O
 ## Publishing
 
 ```bash
-# Login first (one-time)
-glasshome-widget login
-
-# Then publish
-glasshome-widget publish
+glasshome-widget publish --bump patch --scope ada
 ```
 
-The CLI prompts you to select a widget, choose a version bump, then builds and publishes. Each widget tracks its own version in its `manifest.json`.
+`--name` is needed only when the project holds several widgets, and `--scope` defaults to the package name's scope (`@ada/widgets`). The Hub assigns the version from `--bump` and the last one it published; `publish` writes no source file and logs in itself (`--re-auth` starts over).
 
 ## Documentation
 

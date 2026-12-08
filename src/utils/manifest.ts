@@ -1,18 +1,11 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { gzipSync } from "node:zlib";
 import type { WidgetManifest as PublishedManifest } from "@glasshome/widget-contract";
 import semver from "semver";
 import { type WidgetDistPaths, widgetDistPaths } from "../build/vite/dist-layout";
 import { getInstalledSdkVersion } from "./sdk-version";
 
 export type WidgetManifest = PublishedManifest & { version?: string };
-
-export interface BundleInfo {
-  raw: number;
-  gzip: number;
-  text: string;
-}
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -61,16 +54,4 @@ export function writeManifest(cwd: string, widgetName: string, manifest: WidgetM
 
 export function distPaths(cwd: string, name: string): WidgetDistPaths {
   return widgetDistPaths(resolve(cwd, "dist"), name);
-}
-
-/** Get bundle info for a specific widget from the dist/ directory. */
-export function getWidgetBundleInfo(cwd: string, widgetName: string): BundleInfo {
-  const { js } = distPaths(cwd, widgetName);
-  if (!existsSync(js)) {
-    throw new Error(`dist/${widgetName}/index.js not found. Run \`bun run build\` first.`);
-  }
-  const text = readFileSync(js, "utf-8");
-  const raw = Buffer.byteLength(text, "utf-8");
-  const gzip = gzipSync(text).byteLength;
-  return { raw, gzip, text };
 }

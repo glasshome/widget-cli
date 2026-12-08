@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { runCopy } from "../../test-fixtures/run-copy";
-import { findProject } from "./project";
+import { findProject, scopeOf } from "./project";
 
 const made: string[] = [];
 
@@ -55,4 +55,9 @@ test("a peer or plain dependency on the SDK counts", () => {
     });
     expect(findProject(dir)).toEqual({ ok: true, root: dir });
   }
+});
+
+test("the scope is the part of a scoped package name before the slash", () => {
+  expect(scopeOf("@ada/widgets")).toBe("ada");
+  expect(scopeOf("widgets")).toBeNull();
 });
