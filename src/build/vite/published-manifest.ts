@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { formatSchemaError, widgetManifestSchema } from "@glasshome/widget-contract";
 import { deriveFloor, releasesInChangelog } from "@glasshome/widget-contract/sdk-floor";
 import { buildSdkVersion } from "@glasshome/widget-contract/sdk-version";
@@ -23,25 +23,6 @@ export function installedSdk(root: string): InstalledSdk {
   return { dir: dirname(pkgPath), version };
 }
 
-const RELATIVE_IMPORT = /(?:from|import)\s*\(?\s*["'](\.\.?\/[^"']+)["']/g;
-
-/** The bundle and every chunk it reaches by relative import, one string. */
-function bundleCode(entry: string): string {
-  const pending = [entry];
-  const seen = new Set<string>();
-  const parts: string[] = [];
-  for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
-    if (seen.has(file)) continue;
-    seen.add(file);
-    const code = readFileSync(file, "utf-8");
-    parts.push(code);
-    for (const match of code.matchAll(RELATIVE_IMPORT)) {
-      if (match[1]) pending.push(resolve(dirname(file), match[1]));
-    }
-  }
-  return parts.join("\n");
-}
-
 /** The oldest SDK the bundle runs on, from what it imports and this SDK's export history. */
 function sdkFloor(root: string, sdk: InstalledSdk, bundle: string, widgetName: string): string {
   const require = createRequire(join(root, "package.json"));
@@ -51,7 +32,7 @@ function sdkFloor(root: string, sdk: InstalledSdk, bundle: string, widgetName: s
     ? releasesInChangelog(readFileSync(changelog, "utf-8"))
     : "trusted";
   const result = deriveFloor({
-    code: bundleCode(bundle),
+    code: readFileSync(bundle, "utf-8"),
     history,
     buildSdk: sdk.version,
     releases,

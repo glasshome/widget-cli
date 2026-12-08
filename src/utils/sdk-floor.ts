@@ -1,9 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, join } from "node:path";
 import { type DashRelease, dashRequirement } from "@glasshome/widget-contract/dash-releases";
 import { deriveFloor, releasesInChangelog } from "@glasshome/widget-contract/sdk-floor";
-import { initSync, parse } from "es-module-lexer";
 import { gt, minVersion, validRange } from "semver";
 import type { CliRefusal } from "../cli/codes";
 import { fetchDashReleases } from "./hub-api";
@@ -11,41 +10,13 @@ import { distPaths } from "./manifest";
 import { isBunGlobalCache } from "./resolution";
 import { getInstalledSdkVersion } from "./sdk-version";
 
-function relativeImports(code: string): string[] | null {
-  initSync();
+/** The built bundle; null when it cannot be read. */
+function readBuiltBundle(cwd: string, widgetName: string): string | null {
   try {
-    return parse(code)[0]
-      .map((imp) => imp.n)
-      .filter((n): n is string => n !== undefined && (n.startsWith("./") || n.startsWith("../")));
+    return readFileSync(distPaths(cwd, widgetName).js, "utf-8");
   } catch {
     return null;
   }
-}
-
-/** The widget's entry plus every chunk it imports by relative path; null when one cannot be read. */
-function readBuiltChunks(cwd: string, widgetName: string): string | null {
-  const { dir, js } = distPaths(cwd, widgetName);
-  const pending = [js];
-  const seen = new Set<string>();
-  const parts: string[] = [];
-  while (pending.length > 0) {
-    const file = pending.pop();
-    if (file === undefined || seen.has(file)) continue;
-    seen.add(file);
-    const inside = relative(dir, file);
-    if (inside.startsWith("..") || inside.startsWith(sep) || !existsSync(file)) return null;
-    let code: string;
-    try {
-      code = readFileSync(file, "utf-8");
-    } catch {
-      return null;
-    }
-    parts.push(code);
-    const specs = relativeImports(code);
-    if (specs === null) return null;
-    for (const spec of specs) pending.push(resolve(dirname(file), spec));
-  }
-  return parts.join("\n");
 }
 
 interface ExportRecord {
@@ -130,7 +101,7 @@ function floorOf(cwd: string, widgetName: string): Floor {
   }
   const record = readExportHistory(cwd);
   if (!record) return kept(buildSdk, "no_history");
-  const code = readBuiltChunks(cwd, widgetName);
+  const code = readBuiltBundle(cwd, widgetName);
   if (code === null) return kept(buildSdk, "unreadable");
 
   const result = deriveFloor({

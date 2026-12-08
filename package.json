@@ -48,7 +48,6 @@
     "@iconify/utils": "^3.1.4",
     "@solidjs/vite-plugin": "3.0.1",
     "@tailwindcss/vite": "4.3.3",
-    "es-module-lexer": "^2.3.2",
     "happy-dom": "21.0.4",
     "lightningcss": "1.33.0",
     "open": "^11.0.0",

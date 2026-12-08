@@ -103,19 +103,18 @@ function recorder(
 
 const PLAIN = 'import{Widget as e}from"@glasshome/widget-sdk";export default e;';
 const NEEDS_1_9 = 'import{useLight as l}from"@glasshome/widget-sdk";export default l;';
-const ENTRY_WITH_LAZY_CHUNK = [
-  'import{Widget as e}from"@glasshome/widget-sdk";',
-  'const t=()=>import("./assets/panel-abc123.js");',
+const ENTRY_WITH_INLINED_PANEL = [
+  'import{Widget as e,useEntity as u}from"@glasshome/widget-sdk";',
+  "const t=()=>Promise.resolve(u);",
   "export default e(t);",
 ].join("\n");
-const LAZY_CHUNK = 'import{useEntity as u}from"@glasshome/widget-sdk";export const p=u;';
 const ONLY_PRERELEASE = [
   release("1.2.0", "stable", "1.4.0"),
   release("1.3.0-beta.1", "beta", "1.9.0"),
 ];
 
 describe("settleSdkFloor", () => {
-  test("writes the floor derived from the entry and its lazy chunk, and prints the reach", async () => {
+  test("writes the floor derived from the bundle, an inlined dynamic import included, and prints the reach", async () => {
     releases = [
       release("1.2.0", "stable", "1.4.0"),
       release("1.3.0-beta.1", "beta", "1.5.0"),
@@ -123,29 +122,13 @@ describe("settleSdkFloor", () => {
       release("1.4.0", "stable", "1.9.0"),
     ];
     const dir = project({
-      files: { "demo/index.js": ENTRY_WITH_LAZY_CHUNK, "demo/assets/panel-abc123.js": LAZY_CHUNK },
+      files: { "demo/index.js": ENTRY_WITH_INLINED_PANEL },
     });
     const out = recorder();
     const result = await settleSdkFloor(dir, "demo", hubUrl, out.deps);
     expect(result).toEqual({ ok: true, floor: "^1.5.0" });
     expect(out.lines).toContain("Runs on Dash 1.3.0 and later");
     expect(out.asked).toEqual([]);
-  });
-
-  test("a relative path in a string literal is no import and is not followed", async () => {
-    releases = [release("1.4.0", "stable", "1.9.0")];
-    const dir = project({
-      files: {
-        "demo/index.js":
-          'import{Widget as e}from"@glasshome/widget-sdk";const c="./copy.js";export default e(c);',
-      },
-    });
-    const out = recorder();
-    expect(await settleSdkFloor(dir, "demo", hubUrl, out.deps)).toEqual({
-      ok: true,
-      floor: "^1.4.0",
-    });
-    expect(out.lines).not.toContain("Floor kept at 1.9.0: the built bundle could not be read");
   });
 
   test("a name no released SDK exports refuses", async () => {
@@ -244,9 +227,9 @@ describe("settleSdkFloor", () => {
     });
   });
 
-  test("a chunk the entry imports but the build did not write keeps the floor at the build SDK", async () => {
+  test("a bundle the build did not write keeps the floor at the build SDK", async () => {
     releases = [release("1.4.0", "stable", "1.9.0")];
-    const dir = project({ files: { "demo/index.js": ENTRY_WITH_LAZY_CHUNK } });
+    const dir = project({ files: {} });
     const out = recorder();
     expect(await settleSdkFloor(dir, "demo", hubUrl, out.deps)).toEqual({
       ok: true,
