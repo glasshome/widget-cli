@@ -90,6 +90,7 @@ import {
 import { actionRule, choiceRule, widgetCss } from "./c-action";
 import { cssVars } from "./c-css";
 import { defaultSize, derivedExample, derivedGrants, messagesRule, nameFolder } from "./derived";
+import { grantServices } from "./derived-services";
 import { bareKeys, exampleIds, pkgScope } from "./derived-keys";
 import { sectionRows, sheetParts } from "./c-sheet-parts";
 import { migrateSteps, watchShapes, widgetProps } from "./c-define";
@@ -335,6 +336,7 @@ export const RULE_IMPLS = {
   "C-action": actionRule,
   "C-widget-css": widgetCss,
   "C-css-vars": cssVars,
+  "C-grant-services": grantServices,
   "C-derived-grants": derivedGrants,
   "C-name-folder": nameFolder,
   "C-messages": messagesRule,

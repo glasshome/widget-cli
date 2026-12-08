@@ -1,0 +1,14 @@
+import { defineWidget } from "@glasshome/widget-sdk";
+
+export default defineWidget({
+  manifest: {
+    capabilities: [
+      { domain: "switch", access: "control", services: ["turn_on", "turn_off"] },
+      { domain: "light", access: "control", services: ["turn_on"] },
+      { domain: "media_player", access: "control", services: ["media_play_pause", "shuffle_set", "join"] },
+      { domain: "input_boolean", access: "control", entities: ["input_boolean.guest"] },
+      { domain: "input_boolean", access: "control", services: ["toggle"] },
+    ],
+  },
+  component: () => <div />,
+});

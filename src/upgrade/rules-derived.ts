@@ -4,6 +4,23 @@ const NONE = [] as const;
 
 export const C_DERIVED_RULES = [
   {
+    id: "C-grant-services",
+    kind: "fix",
+    family: "C",
+    title: "Grant services become command words",
+    before: "grant services named by Home Assistant service",
+    after: "command words",
+    why: "join names no command. It narrows ./hass calls only; main-lane commands read playing and shuffle.",
+    example: {
+      lang: "tsx",
+      before:
+        'capabilities: [{ domain: "media_player", access: "control", services: ["media_play_pause", "shuffle_set", "join"] }],',
+      after:
+        'capabilities: [{ domain: "media_player", access: "control", services: ["playing", "shuffle", "join"] }],',
+    },
+    names: NONE,
+  },
+  {
     id: "C-derived-grants",
     kind: "mech",
     family: "C",

@@ -58,6 +58,7 @@ const WIDGET_RULES = new Set<string>([
   "C-bare-keys",
   "C-example-ids",
   "P-pkg-scope",
+  "C-grant-services",
 ]);
 
 for (const rule of UPGRADE_RULES.filter((r) => WIDGET_RULES.has(r.id))) {
