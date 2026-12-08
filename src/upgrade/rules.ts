@@ -12,6 +12,7 @@ import { C_COMMAND_RULES } from "./rules-command";
 import { C_GESTURE_RULES } from "./rules-gestures";
 import { C_SHEET_RULES } from "./rules-sheet";
 import { C_SETTINGS_RULES } from "./rules-settings";
+import { C_SHEET_PARTS_RULES } from "./rules-sheet-parts";
 import { C_SHELL_RULES } from "./rules-shell";
 import { SDK_IMPORT_RULES } from "./rules-sdk";
 import { SOLID_DOM_RULES } from "./rules-solid-dom";
@@ -222,6 +223,7 @@ export const UPGRADE_RULES = [
   ...C_GESTURE_RULES,
   ...C_GROUP_RULES,
   ...C_HEAD_RULES,
+  ...C_SHEET_PARTS_RULES,
   ...C_CSS_RULES,
 ] as const;
 

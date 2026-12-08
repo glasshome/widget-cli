@@ -1,0 +1,31 @@
+import { Button, ButtonGroup, defineWidget, Icon, Toggle, Widget } from "@glasshome/widget-sdk";
+
+function W(props) {
+  const go = () => {};
+  const [muted, setMuted] = [() => false, (v) => v];
+  return (
+    <Widget>
+      <Button variant="outline" size="icon" class="glasshome-widget-control" onClick={go}>
+        <Icon icon="mdi:play" />
+      </Button>
+      <ButtonGroup class="glasshome-widget-stepper">
+        <Button variant="outline" size="icon" onClick={() => props.dec()}>
+          <Icon icon="mdi:minus" />
+        </Button>
+        <Button variant="outline" size="icon" onClick={() => props.inc()}>
+          <Icon icon="mdi:plus" />
+        </Button>
+      </ButtonGroup>
+      <Toggle pressed={muted()} onChange={setMuted} aria-label="Mute">
+        <Icon icon="mdi:volume-off" />
+      </Toggle>
+      <Button onClick={go}>Go</Button>
+      <Button variant="ghost" onClick={go}>
+        <Icon icon="mdi:play" />
+        Both
+      </Button>
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: W });

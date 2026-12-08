@@ -1,0 +1,42 @@
+import { defineWidget, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SwatchPicker, Tabs, TabsContent, TabsList, TabsTrigger, ToggleGroup, ToggleGroupItem } from "@glasshome/widget-sdk";
+
+const SWATCHES = ["#fff", "#000"];
+
+function ModePicker(props) {
+  return (
+    <ToggleGroup value={props.mode} onChange={props.setMode}>
+      <ToggleGroupItem value="day">Day</ToggleGroupItem>
+      <ToggleGroupItem value="night">Night</ToggleGroupItem>
+    </ToggleGroup>
+  );
+}
+
+function W(props) {
+  const o = ["a", "b", "c", "d", "e", "f", "g", "h"];
+  const word = (v) => v.toUpperCase();
+  return (
+    <>
+      <ModePicker mode="day" setMode={() => {}} />
+      <Select
+        options={o}
+        value={props.v}
+        onChange={props.f}
+        itemComponent={(p) => <SelectItem item={p.item}>{word(p.item.rawValue)}</SelectItem>}
+      >
+        <SelectTrigger>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent />
+      </Select>
+      <SwatchPicker value={props.c} colors={SWATCHES} onChange={props.pick} />
+      <Tabs value={props.tab} onChange={props.setTab}>
+        <TabsList>
+          <TabsTrigger value="day">Day</TabsTrigger>
+        </TabsList>
+        <TabsContent value="day">pane</TabsContent>
+      </Tabs>
+    </>
+  );
+}
+
+export default defineWidget({ component: W });

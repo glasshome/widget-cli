@@ -45,6 +45,11 @@ const WIDGET_RULES = new Set<string>([
   "C-watch-shapes",
   "C-widget-props",
   "C-migrate-steps",
+  "C-sheet-parts",
+  "C-section-rows",
+  "C-choice",
+  "C-action",
+  "C-widget-css",
 ]);
 
 for (const rule of UPGRADE_RULES.filter((r) => WIDGET_RULES.has(r.id))) {

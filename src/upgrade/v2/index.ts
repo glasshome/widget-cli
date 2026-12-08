@@ -87,7 +87,9 @@ import {
   slidesRule,
   stepperRule,
 } from "./c-controls";
+import { actionRule, choiceRule, widgetCss } from "./c-action";
 import { cssVars } from "./c-css";
+import { sectionRows, sheetParts } from "./c-sheet-parts";
 import { migrateSteps, watchShapes, widgetProps } from "./c-define";
 import {
   entityOne,
@@ -324,5 +326,10 @@ export const RULE_IMPLS = {
   "C-input": inputRule,
   "C-label": labelRule,
   "C-slides": slidesRule,
+  "C-sheet-parts": sheetParts,
+  "C-section-rows": sectionRows,
+  "C-choice": choiceRule,
+  "C-action": actionRule,
+  "C-widget-css": widgetCss,
   "C-css-vars": cssVars,
 } satisfies Record<RuleId, RuleImpl>;

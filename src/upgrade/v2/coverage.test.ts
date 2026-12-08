@@ -52,28 +52,7 @@ test("the host entry's names are not SDK 2 author names", () => {
   expect([...HOST_NAMES].filter((name) => SDK2_RUNTIME.has(name))).toEqual([]);
 });
 
-const AWAITING_RULE: Readonly<Record<string, string>> = {
-  PanelEntityRow: "07m.30 C-section-rows",
-  PanelFacts: "07m.30 C-sheet-parts",
-  PanelRow: "07m.30 C-sheet-parts",
-  PanelRows: "07m.30 C-section-rows",
-  PanelSection: "07m.30 C-sheet-parts",
-  Select: "07m.30 C-choice",
-  SelectContent: "07m.30 C-choice",
-  SelectItem: "07m.30 C-choice",
-  SelectTrigger: "07m.30 C-choice",
-  SelectValue: "07m.30 C-choice",
-  SwatchPicker: "07m.30 C-choice",
-  Tabs: "07m.30 C-choice",
-  TabsContent: "07m.30 C-choice",
-  TabsList: "07m.30 C-choice",
-  TabsTrigger: "07m.30 C-choice",
-  Toggle: "07m.30 C-action",
-  ToggleGroup: "07m.30 C-choice",
-  ToggleGroupItem: "07m.30 C-choice",
-  Button: "07m.30 C-action",
-  ButtonGroup: "07m.30 C-action",
-};
+const AWAITING_RULE: Readonly<Record<string, string>> = {};
 
 const droppedNames = (history["1.36.1"] ?? []).filter(
   (name) => !served("@glasshome/widget-sdk", name) && !HOST_NAMES.has(name),
