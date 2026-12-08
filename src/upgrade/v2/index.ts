@@ -1,6 +1,7 @@
 import type { RuleId } from "../rules";
 import type { RuleImpl } from "./engine";
 import { tsconfigRule, viteRule, vitestRule } from "./config-files";
+import { agentsRule, manifestRule } from "./manifest";
 import {
   packageDeps,
   packageScriptsRule,
@@ -19,5 +20,7 @@ export const RULE_IMPLS = {
   "P-deps-solid1": packageSolid1,
   "P-testing": solidTesting,
   "P-scripts": packageScriptsRule,
+  "P-manifest": manifestRule,
+  "P-agents": agentsRule,
   "SDK-config": sdkConfig,
 } satisfies Record<RuleId, RuleImpl>;

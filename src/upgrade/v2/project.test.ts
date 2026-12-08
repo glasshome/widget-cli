@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fixtureRun } from "../../../test-fixtures/run-copy";
 import { type RuleId } from "../rules";
-import { runRules } from "./engine";
+import { applyRules, type RuleContext, runRules } from "./engine";
 
 function project(files: Record<string, string>): string {
   const dir = fixtureRun(join(import.meta.dir, "fixtures", "SDK-config", "before"));
@@ -92,4 +92,35 @@ test("P-tsconfig changes only the value in a customised file", async () => {
   expect(read(dir, "tsconfig.json")).toBe(
     '{\n  // keep\n  "compilerOptions": { "jsxImportSource": "@solidjs/web", "types": ["a"] }\n}\n',
   );
+});
+
+test("P-manifest fills a multi-line defineWidget and the icon survives the deleted file", async () => {
+  const dir = project({
+    "src/porch/index.tsx": "export default defineWidget({\n  component: Porch,\n});\n",
+    "src/porch/manifest.json": '{ "name": "porch", "icon": "mdi:door" }',
+  });
+  await runRules(dir, only("P-manifest"));
+  expect(read(dir, "src/porch/index.tsx")).toContain(
+    'manifest: { name: "porch", icon: "mdi:door" }',
+  );
+  expect(existsSync(join(dir, "src/porch/manifest.json"))).toBe(false);
+  const icons: (string | undefined)[] = [];
+  const probe = {
+    project: (_root: string, ctx: RuleContext) => (icons.push(ctx.manifestIcon("porch")), []),
+  };
+  await applyRules(dir, [{ id: "P-manifest", impl: probe }]);
+  expect(icons).toEqual(["mdi:door"]);
+});
+
+test("P-agents keeps a skill the author took the marker out of, and a dry run writes nothing", async () => {
+  const dir = project({
+    "AGENTS.md": "# mine\n",
+    ".claude/skills/glasshome-widget/SKILL.md": "mine\n",
+  });
+  const dry = await runRules(dir, { only: ["P-agents"], dry: true });
+  expect(Object.keys(dry.written)).toEqual(["AGENTS.md"]);
+  expect(read(dir, "AGENTS.md")).toBe("# mine\n");
+  const run = await runRules(dir, only("P-agents"));
+  expect(run.edits).toBe(1);
+  expect(read(dir, ".claude/skills/glasshome-widget/SKILL.md")).toBe("mine\n");
 });

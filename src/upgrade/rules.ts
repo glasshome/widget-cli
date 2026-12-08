@@ -159,6 +159,38 @@ const P_RULES = [
     },
     names: NONE,
   },
+  {
+    id: "P-manifest",
+    kind: "fix",
+    family: "P",
+    title: "Manifest moves into `defineWidget`",
+    before: "src/<w>/manifest.json",
+    after: "defineWidget({ manifest }), the file deleted",
+    why: "configVersion 3 now comes from the migrate keys: write keyed steps up to 3 (C-migrate-steps).",
+    example: {
+      lang: "tsx",
+      before:
+        '// manifest.json: { "name": "porch", "version": "1.2.0", "configVersion": 3, "icon": "mdi:door", "description": "Porch light" }\nexport default defineWidget({ component: Porch });',
+      after:
+        'export default defineWidget({\n  manifest: { name: "porch", icon: "mdi:door", description: "Porch light" },\n  migrate: { 2: (config) => config, 3: (config) => config }, component: Porch,\n});',
+    },
+    names: NONE,
+  },
+  {
+    id: "P-agents",
+    kind: "mech",
+    family: "P",
+    title: "Agent guides get CLI 1 text",
+    before: "AGENTS.md and the skill hold the CLI 0.x guide",
+    after: "both hold the CLI 1 guide",
+    why: "",
+    example: {
+      lang: "bash",
+      before: "AGENTS.md  # holds the CLI 0.x guide",
+      after: "AGENTS.md .claude/skills/glasshome-widget/SKILL.md  # both hold the CLI 1 guide",
+    },
+    names: NONE,
+  },
 ] as const satisfies readonly UpgradeRule[];
 
 export const UPGRADE_RULES = [...P_RULES, ...SDK_RULES] as const;
