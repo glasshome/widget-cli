@@ -1,0 +1,11 @@
+import { defineWidget, Widget } from "@glasshome/widget-sdk";
+
+function Porch(props) {
+  return (
+    <Widget empty={{ title: t("porch.none") }}>
+      <b>{props.config.entities.length}</b>
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Porch });

@@ -1,0 +1,8 @@
+import { createSignal } from "solid-js";
+import { renderToString } from "solid-js/web";
+import { render, Portal } from "@solidjs/web";
+
+export default function W(props) {
+  const [open] = createSignal(false);
+  return <div>{open() ? props.title : null}</div>;
+}

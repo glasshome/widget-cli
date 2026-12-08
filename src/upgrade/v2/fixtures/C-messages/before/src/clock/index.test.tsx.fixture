@@ -1,0 +1,3 @@
+import widget from "./index";
+
+export const loaded = widget;

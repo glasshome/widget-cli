@@ -8,11 +8,6 @@
       "what": "Compiler cap"
     },
     {
-      "id": "D-33",
-      "targets": ["widget-contract@1.0.0", "widget-cli@1.0.0"],
-      "what": "CSS a widget reads"
-    },
-    {
       "id": "D-40",
       "targets": ["widget-cli@1.0.0"],
       "what": "Stage manifest sdkVersions"
@@ -33,64 +28,14 @@
       "what": "^2 preview before dash 1.6 stable"
     },
     {
-      "id": "D-75",
-      "targets": ["widget-cli@1.0.0"],
-      "what": "7 commands"
-    },
-    {
-      "id": "D-76",
-      "targets": ["widget-cli@1.0.0"],
-      "what": "One build path"
-    },
-    {
-      "id": "D-77",
-      "targets": ["widget-cli@1.0.0"],
-      "what": "CLI 1 builds SDK 2 only"
-    },
-    {
-      "id": "D-78",
-      "targets": ["widget-cli@1.0.0"],
-      "what": "No silent picks, no blind prompts"
-    },
-    {
       "id": "D-79",
       "targets": ["widget-cli@1.0.0"],
       "what": "Codes and exit status"
     },
     {
-      "id": "D-80",
-      "targets": ["widget-cli@1.0.0"],
-      "what": "Version and floor at publish"
-    },
-    {
-      "id": "D-81",
-      "targets": ["widget-cli@1.0.0"],
-      "what": "Output only under dist/<w>/"
-    },
-    {
-      "id": "D-82",
-      "targets": ["widget-cli@1.0.0"],
-      "what": "Scaffold owns less"
-    },
-    {
       "id": "D-85",
       "targets": ["widget-cli@1.0.0"],
       "what": "Release track next, one install story"
-    },
-    {
-      "id": "L-C-044",
-      "targets": ["widget-contract@1.0.0", "widget-sdk@2.0.0", "widget-cli@1.0.0"],
-      "what": "scaffold takes `@solidjs/vite-plugin` with `^` and the SDK as `SDK_RANGE`"
-    },
-    {
-      "id": "L-C-046",
-      "targets": ["widget-contract@1.0.0", "widget-cli@1.0.0"],
-      "what": "`--glass-*` are never read, `--_*` are private, retired `--material-*` go in SDK 2.0, and `--glass-*` reads \"stop working\""
-    },
-    {
-      "id": "L-C-047",
-      "targets": ["widget-contract@1.0.0", "widget-cli@1.0.0"],
-      "what": "readers of retired names move to `useMaterial().terms`"
     },
     {
       "id": "L-C-055",
@@ -106,11 +51,6 @@
       "id": "L-W-072",
       "targets": ["widget-cli@1.0.0"],
       "what": "CLI never auto-selects a scope: without --scope it prompts; non-interactive run without --scope fails"
-    },
-    {
-      "id": "L-W-143",
-      "targets": ["widget-cli@1.0.0"],
-      "what": "CLI build output: `dist/<name>.js`, .css, `dist/<name>/locales/<lang>.json`, `dist/<name>/files/`"
     },
     {
       "id": "L-W-188",

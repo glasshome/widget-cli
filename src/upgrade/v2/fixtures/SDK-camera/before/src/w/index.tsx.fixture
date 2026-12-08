@@ -1,0 +1,8 @@
+import { getStream, startWebRtcSession } from "@glasshome/widget-sdk";
+
+declare function open(...args: unknown[]): void;
+
+export default function W(props) {
+  const go = () => open(getStream, startWebRtcSession);
+  return <button onClick={go} />;
+}

@@ -1,0 +1,28 @@
+import {
+  defineWidget,
+  field,
+  useEntityCommand,
+  Widget,
+  type WidgetProps,
+} from "@glasshome/widget-sdk";
+
+const settings = { lamps: field.entities("light") };
+
+function Lamps(_props: WidgetProps<typeof settings>) {
+  return (
+    <Widget
+      sheet={(scope) => {
+        const effect = useEntityCommand(scope, "effect");
+        return <button type="button" onClick={() => effect.run("rainbow")} />;
+      }}
+    >
+      <Widget.Head name="Lamps" />
+    </Widget>
+  );
+}
+
+export default defineWidget({
+  manifest: { name: "Lamps", minSize: { w: 1, h: 1 }, maxSize: { w: 2, h: 2 } },
+  settings,
+  component: Lamps,
+});

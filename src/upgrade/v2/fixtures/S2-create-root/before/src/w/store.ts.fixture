@@ -1,0 +1,7 @@
+import { createRoot } from "solid-js";
+import { createStore } from "solid-js/store";
+
+export const shared = createRoot(() => {
+  const [s, set] = createStore({ on: false });
+  return { s, set };
+});

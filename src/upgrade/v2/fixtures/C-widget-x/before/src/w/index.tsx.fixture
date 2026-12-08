@@ -1,0 +1,10 @@
+import { WidgetChip, WidgetSliderFill } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  return (
+    <>
+      <WidgetSliderFill value={v()} />
+      <WidgetChip>a</WidgetChip>
+    </>
+  );
+}

@@ -1,0 +1,11 @@
+import { defineWidget, Widget } from "@glasshome/widget-sdk";
+
+function Kept(props) {
+  return (
+    <Widget>
+      <b>{props.config.label}</b>
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Kept });

@@ -1,0 +1,12 @@
+declare const on: () => boolean;
+
+export default function W(props) {
+  return (
+    <div>
+      <div class={["a", { b: on() }]}>a</div>
+      <div class={{ c: on() }}>b</div>
+      <div class={[props.class, { d: on() }]}>c</div>
+      <div {...props} classList={{ e: on() }}>d</div>
+    </div>
+  );
+}

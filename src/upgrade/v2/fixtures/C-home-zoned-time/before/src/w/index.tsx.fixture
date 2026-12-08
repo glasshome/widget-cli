@@ -1,0 +1,7 @@
+import { zonedTime } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const local = () => zonedTime(props.at);
+  const other = () => zonedTime(props.at, "UTC");
+  return <b>{local().hour}{other().hour}</b>;
+}

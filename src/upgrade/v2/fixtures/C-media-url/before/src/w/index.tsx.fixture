@@ -1,0 +1,5 @@
+import { mediaUrl } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  return <img src={mediaUrl(props.config.image)} />;
+}

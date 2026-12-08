@@ -1,0 +1,4 @@
+[
+  { "status": "fix", "file": "src/porch/index.tsx", "line": 4 },
+  { "status": "fix", "file": "src/porch/index.css", "line": 1 }
+]

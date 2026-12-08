@@ -1,13 +1,17 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
+import { UPGRADE_LINE } from "../cli/names";
 
 const GUIDE_PATH = "node_modules/@glasshome/widget-sdk/guide/widgets.md";
 const START = "<!-- glasshome-widget:start -->";
 const END = "<!-- glasshome-widget:end -->";
 const SKILL_FILE = ".claude/skills/glasshome-widget/SKILL.md";
 
-const pointer = `Read \`${GUIDE_PATH}\` (or an ancestor's \`node_modules\`) before working on a widget. It matches the installed SDK; \`bun widget upgrade\` updates both.`;
+const SOLID_PRIMER = "node_modules/solid-js/skills/solid-2.0/SKILL.md";
+
+const pointer = `Read \`${GUIDE_PATH}\` (or an ancestor's \`node_modules\`) before working on a widget. It matches the installed SDK; \`bun widget upgrade\` updates both.
+On SDK 1? Run \`${UPGRADE_LINE}\`, fix each \`fix\` line, run it again until it lists nothing.
+Solid 2 changed from Solid 1; read \`${SOLID_PRIMER}\` before writing reactive code.`;
 
 const skill = `---
 name: glasshome-widget
@@ -31,54 +35,47 @@ ${END}`;
 
 export type StubResult = "written" | "updated" | "kept";
 
+export type StubPlan = Record<
+  "skill" | "agents",
+  { path: string; text: string; result: StubResult }
+>;
+
 /** The skill is ours while it still carries the marker; without it the author owns the file. */
-function writeSkill(projectDir: string): StubResult {
-  const path = join(projectDir, SKILL_FILE);
-  if (!existsSync(path)) {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, skill);
-    return "written";
-  }
-  const current = readFileSync(path, "utf-8");
-  if (!current.includes(START) || current === skill) return "kept";
-  writeFileSync(path, skill);
-  return "updated";
+function planSkill(current: string | null): { text: string; result: StubResult } {
+  if (current === null) return { text: skill, result: "written" };
+  if (!current.includes(START) || current === skill) return { text: current, result: "kept" };
+  return { text: skill, result: "updated" };
 }
 
-function writeAgents(projectDir: string): StubResult {
-  const path = join(projectDir, "AGENTS.md");
-  if (!existsSync(path)) {
-    writeFileSync(path, `${agentsBlock}\n`);
-    return "written";
-  }
-  const current = readFileSync(path, "utf-8");
+function planAgents(current: string | null): { text: string; result: StubResult } {
+  if (current === null) return { text: `${agentsBlock}\n`, result: "written" };
   const start = current.indexOf(START);
   const end = current.indexOf(END);
-  if (start !== -1 && end < start) return "kept";
+  if (start !== -1 && end < start) return { text: current, result: "kept" };
   const next =
     start !== -1
       ? current.slice(0, start) + agentsBlock + current.slice(end + END.length)
       : `${current.trimEnd()}\n\n${agentsBlock}\n`;
-  if (next === current) return "kept";
-  writeFileSync(path, next);
-  return "updated";
+  return { text: next, result: next === current ? "kept" : "updated" };
 }
 
-/** The guide the installed SDK ships, or null when the SDK predates it. */
-export function installedGuide(projectDir: string): string | null {
-  try {
-    const require = createRequire(resolve(projectDir, "package.json"));
-    const guide = join(
-      dirname(require.resolve("@glasshome/widget-sdk/package.json")),
-      "guide/widgets.md",
-    );
-    return existsSync(guide) ? guide : null;
-  } catch {
-    return null;
-  }
+export function planAgentStubs(read: (path: string) => string | null): StubPlan {
+  return {
+    skill: { path: SKILL_FILE, ...planSkill(read(SKILL_FILE)) },
+    agents: { path: "AGENTS.md", ...planAgents(read("AGENTS.md")) },
+  };
 }
 
 /** Point coding agents (Claude skill, AGENTS.md) at the guide the installed SDK ships. */
 export function writeAgentStubs(projectDir: string): { skill: StubResult; agents: StubResult } {
-  return { skill: writeSkill(projectDir), agents: writeAgents(projectDir) };
+  const plan = planAgentStubs((path) => {
+    const abs = join(projectDir, path);
+    return existsSync(abs) ? readFileSync(abs, "utf-8") : null;
+  });
+  for (const { path, text, result } of Object.values(plan)) {
+    if (result === "kept") continue;
+    mkdirSync(dirname(join(projectDir, path)), { recursive: true });
+    writeFileSync(join(projectDir, path), text);
+  }
+  return { skill: plan.skill.result, agents: plan.agents.result };
 }

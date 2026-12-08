@@ -1,0 +1,21 @@
+import { defineWidget, useWidgetDialog, Widget, WidgetDialog } from "@glasshome/widget-sdk";
+
+function Lamp(props) {
+  const { dialogProps } = useWidgetDialog();
+  return (
+    <>
+      <Widget>
+        <Widget.Head name={label()} />
+      </Widget>
+      <WidgetDialog
+        {...dialogProps}
+        title={label()}
+        sheet={() => <Rows />}
+        sheetSize="full"
+        debugData={{ seen: n() }}
+      />
+    </>
+  );
+}
+
+export default defineWidget({ component: Lamp });

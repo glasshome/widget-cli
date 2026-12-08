@@ -1,0 +1,11 @@
+[
+  { "status": "fix", "file": "src/w/index.tsx", "line": 9 },
+  { "status": "fix", "file": "src/w/index.tsx", "line": 10 },
+  { "status": "fix", "file": "src/w/index.tsx", "line": 13 },
+  { "status": "fix", "file": "src/w/index.tsx", "line": 22 },
+  { "status": "fix", "file": "src/w/index.tsx", "line": 26 },
+  { "status": "fix", "file": "src/w/index.tsx", "line": 32 },
+  { "status": "fix", "file": "src/w/index.tsx", "line": 33 },
+  { "status": "fix", "file": "src/w/index.tsx", "line": 34 },
+  { "status": "check", "file": "src/w/index.tsx", "line": 47 }
+]

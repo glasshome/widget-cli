@@ -1,0 +1,23 @@
+import { defineWidget, field, useToggle, useTurnOff, useTurnOn, Widget } from "@glasshome/widget-sdk";
+
+const settings = {
+  scene: field.entity("scene"),
+  lock: field.entity("lock"),
+  blind: field.entity("cover"),
+};
+
+function Kinds(props) {
+  const turnOn = useTurnOn();
+  const turnOff = useTurnOff();
+  const toggle = useToggle();
+  return (
+    <Widget>
+      <button onClick={() => turnOn(props.config.scene)}>a</button>
+      <button onClick={() => turnOn(props.config.lock)}>b</button>
+      <button onClick={() => turnOff(props.config.blind)}>c</button>
+      <button onClick={() => toggle(props.config.mystery)}>d</button>
+    </Widget>
+  );
+}
+
+export default defineWidget({ settings, component: Kinds });

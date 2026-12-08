@@ -1,0 +1,11 @@
+import { defineWidget, useWidgetState, z } from "@glasshome/widget-sdk";
+
+export const settings = { mode: z.enum(["a", "b"]) };
+
+export default function W(props) {
+  const [mode, setMode] = useWidgetState("mode", z.string(), "auto");
+  const [ids] = useWidgetState("ids", z.array(z.string()), []);
+  const [pos] = useWidgetState("pos", z.object({ x: z.number() }), { x: 0 });
+  setMode("eco");
+  return <b>{mode()}{ids().length}{pos().x}</b>;
+}

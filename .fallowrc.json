@@ -1,4 +1,9 @@
 {
   "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
+  "entry": [
+    "src/build/vite/introspect.ts",
+    "src/build/vite/introspect-worker.ts",
+    "src/build/vite/fixtures/**/*.{ts,tsx}"
+  ],
   "ignoreDependencies": ["@glasshome/ui"]
 }

@@ -1,0 +1,10 @@
+import { defineWidget } from "@glasshome/widget-sdk";
+
+export default defineWidget({
+  manifest: {
+    minSize: { w: 1, h: 1 },
+    maxSize: { w: 4, h: 4 },
+    examples: [{ size: { w: 2, h: 2 }, config: { entity: [] } }],
+  },
+  component: () => <div />,
+});

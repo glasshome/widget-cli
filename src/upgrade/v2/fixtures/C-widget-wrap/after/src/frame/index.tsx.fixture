@@ -1,0 +1,7 @@
+import { defineWidget, Widget } from "@glasshome/widget-sdk";
+
+function Frame(props) {
+  return <Widget><Widget.Layer><iframe src={props.config.url} class="h-full w-full" /></Widget.Layer></Widget>;
+}
+
+export default defineWidget({ component: Frame });

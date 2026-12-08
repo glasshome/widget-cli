@@ -1,0 +1,11 @@
+import { defineWidget } from "@glasshome/widget-sdk";
+
+function Area() {
+  return <div />;
+}
+
+export default defineWidget({
+  manifest: { name: "area" },
+  migrate: { 3: (config) => config },
+  component: Area,
+});

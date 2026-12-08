@@ -1,0 +1,21 @@
+import { Button, defineWidget, Icon, Widget } from "@glasshome/widget-sdk";
+
+function W(props) {
+  const go = () => {};
+  const [muted, setMuted] = [() => false, (v) => v];
+  return (
+    <Widget>
+      <Widget.Action icon="mdi:play" run={go} />
+      <Widget.Action icon="mdi:minus" run={() => props.dec()} />
+      <Widget.Action icon="mdi:plus" run={() => props.inc()} />
+      <Widget.Action icon="mdi:volume-off" aria-label="Mute" active={muted()} run={() => setMuted(!muted())} />
+      <Widget.Action run={go}>Go</Widget.Action>
+      <Button variant="ghost" onClick={go}>
+        <Icon icon="mdi:play" />
+        Both
+      </Button>
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: W });

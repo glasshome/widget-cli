@@ -1,0 +1,7 @@
+import { useArea } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const area = useArea(() => props.config.area);
+  const kitchen = useArea("kitchen");
+  return <b>{area()?.name}{kitchen()?.name}</b>;
+}

@@ -1,0 +1,31 @@
+import { defineWidget, PanelEntityRow, PanelRows, Sheet, Widget, useEntities } from "@glasshome/widget-sdk";
+import { For } from "solid-js";
+
+function W(props) {
+  const lights = useEntities(() => props.config.lights);
+  const go = () => {};
+  return (
+    <>
+      <Sheet.Section label="Lights">
+        <PanelRows>
+          <For each={lights()}>{(e) => <PanelEntityRow entityId={e().id} />}</For>
+        </PanelRows>
+      </Sheet.Section>
+      <Sheet.Section label="Scenes">
+        <div class="glasshome-sheet-actions">
+          <Widget.Action icon="mdi:play" run={go} />
+        </div>
+      </Sheet.Section>
+      <Sheet.Section label="Mixed">
+        <PanelRows>
+          <Sheet.Row icon="mdi:lamp" name="One" />
+          <Sheet.Row icon="mdi:lamp" name="Two" />
+        </PanelRows>
+        <b>extra</b>
+      </Sheet.Section>
+      <PanelEntityRow entityId={props.config.single} />
+    </>
+  );
+}
+
+export default defineWidget({ component: W });

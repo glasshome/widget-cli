@@ -1,0 +1,36 @@
+import { defineWidget, useWidgetContext, Widget, useEntityCommand } from "@glasshome/widget-sdk";
+
+function Lamp(props) {
+  const entity = useEntityCommand(() => props.config.entity, "power");
+  const entityLevel = useEntityCommand(() => props.config.entity, "level");
+  const door = useEntityCommand(() => props.config.door, "locked");
+  const guest = useEntityCommand(() => props.config.guest, "power");
+  const player = useEntityCommand(() => props.config.player, "playing");
+  const playerShuffle = useEntityCommand(() => props.config.player, "shuffle");
+  const ctx = useWidgetContext();
+  const flip = () => entity.run(!entity.value());
+  const dim = (v) =>
+    entityLevel.run(v);
+  const unlock = () => door.run(false);
+  const flipGuest = () =>
+    guest.run(!guest.value());
+  const pause = () =>
+    player.run(!player.value());
+  const mix = () =>
+    playerShuffle.run(true);
+  const each = (id) => ctx.callService("light", "toggle", {}, { entity_id: id });
+  const note = () => ctx.callService("todo", "add_item", { item: "Milk" }, { entity_id: props.id });
+  return (
+    <Widget tap={flip}>
+      {dim}
+      {unlock}
+      {flipGuest}
+      {pause}
+      {mix}
+      {each}
+      {note}
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Lamp });

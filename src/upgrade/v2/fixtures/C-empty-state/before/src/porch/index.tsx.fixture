@@ -1,0 +1,18 @@
+import { Show } from "solid-js";
+import { defineWidget, useWidgetEntityGroup, Widget } from "@glasshome/widget-sdk";
+
+function Porch(props) {
+  const group = useWidgetEntityGroup({
+    entityIds: () => props.config.entities,
+    emptyStateConfig: { title: t("porch.none") },
+  });
+  return (
+    <Widget emptyState={group.emptyState()}>
+      <Show when={group.hasEntities()}>
+        <b>{group.count()}</b>
+      </Show>
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Porch });

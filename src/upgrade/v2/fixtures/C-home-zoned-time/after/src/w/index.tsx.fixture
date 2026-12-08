@@ -1,0 +1,8 @@
+import { useHome } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const home = useHome();
+  const local = () => home().time(props.at);
+  const other = () => home().time(props.at, "UTC");
+  return <b>{local().hour}{other().hour}</b>;
+}

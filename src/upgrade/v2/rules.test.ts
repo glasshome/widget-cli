@@ -1,0 +1,128 @@
+import { expect, test } from "bun:test";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fixtureRun, gitCopy, treeText } from "../../../test-fixtures/run-copy";
+import { type RuleId, ruleDoc, UPGRADE_RULES } from "../rules";
+import { applyRules, type RuleImpl, runRules } from "./engine";
+import { siteHit } from "./ast";
+
+const FIXTURES = join(import.meta.dir, "fixtures");
+const ids = readdirSync(FIXTURES);
+
+test("every fixture names a rule and every rule has a fixture", () => {
+  expect(
+    ids
+      .filter((id) => !UPGRADE_RULES.some((r) => r.id === id))
+      .map((id) => `fixture ${id} has no rule`),
+  ).toEqual([]);
+  expect(
+    UPGRADE_RULES.filter((r) => !ids.includes(r.id)).map((r) => `rule ${r.id} has no fixture`),
+  ).toEqual([]);
+});
+
+test("ids are unique and link one anchor each", () => {
+  expect(new Set(UPGRADE_RULES.map((r) => r.id)).size).toBe(UPGRADE_RULES.length);
+  expect(ruleDoc("SDK-config")).toBe("https://glasshome.app/md/widgets/widget-sdk-2-0#sdk-config");
+});
+
+test("gitCopy commits every file in the copy's own repository", () => {
+  const dir = gitCopy("one-widget");
+  const git = (...args: string[]) =>
+    Bun.spawnSync(["git", ...args], { cwd: dir })
+      .stdout.toString()
+      .trim();
+  expect(git("rev-parse", "--show-toplevel")).toBe(dir);
+  expect(git("status", "--porcelain")).toBe("");
+  expect(git("rev-list", "--count", "HEAD")).toBe("1");
+});
+
+for (const id of ids) {
+  test(`${id}: before becomes after, the listed lines match, a second run edits nothing`, async () => {
+    const dir = fixtureRun(join(FIXTURES, id, "before"));
+    const first = await runRules(dir, { only: [id as RuleId] });
+    expect(treeText(dir)).toEqual(treeText(join(FIXTURES, id, "after")));
+    expect(
+      first.hits
+        .filter((h) => h.status !== "done")
+        .map(({ status, file, line }) => ({ status, file, line })),
+    ).toEqual(JSON.parse(readFileSync(join(FIXTURES, id, "items.json"), "utf8")));
+    const second = await runRules(dir, { only: [id as RuleId] });
+    expect(second.edits).toBe(0);
+    expect(second.hits).toEqual(first.hits.filter((h) => h.status === "fix"));
+  });
+}
+
+for (const id of ids) {
+  test(`${id}: the whole rule set run twice edits nothing the second time`, async () => {
+    const dir = fixtureRun(join(FIXTURES, id, "before"));
+    await runRules(dir);
+    expect((await runRules(dir)).edits).toBe(0);
+  });
+}
+
+test("dry mode writes nothing and reports what a real run writes", async () => {
+  const before = join(FIXTURES, "SDK-config", "before");
+  const dry = fixtureRun(before);
+  const real = fixtureRun(before);
+  const untouched = treeText(dry);
+  const dryRun = await runRules(dry, { dry: true });
+  const realRun = await runRules(real);
+  expect(treeText(dry)).toEqual(untouched);
+  expect(Object.keys(dryRun.written)).toEqual(["src/w/index.tsx"]);
+  expect(dryRun.written).toEqual(realRun.written);
+  expect(dryRun.hits).toEqual(realRun.hits);
+  expect(dryRun.edits).toBe(realRun.edits);
+});
+
+const step = (impl: RuleImpl) => ({ id: "SDK-config" as const, impl });
+const SHIFTED = "const a = 1;\n\nexport const target = 2;\n";
+
+test("a hit keeps its line after a later rule rewrites the whole file above it", async () => {
+  const dir = fixtureRun(join(FIXTURES, "SDK-config", "before"));
+  writeFileSync(join(dir, "src/w/index.tsx"), SHIFTED);
+  const mark = step({
+    source: (file, ctx) => [
+      siteHit(ctx, file, "SDK-config", file.getVariableDeclarationOrThrow("target"), "check"),
+    ],
+  });
+  const prepend = step({
+    source: (file) => {
+      file.replaceWithText(`// one\n// two\n${file.getFullText()}`);
+      return [];
+    },
+  });
+  const run = await applyRules(dir, [mark, prepend]);
+  expect(run.hits.map((h) => h.line)).toEqual([5]);
+});
+
+test("a hit keeps its line after a later project rule writes the file", async () => {
+  const dir = fixtureRun(join(FIXTURES, "SDK-config", "before"));
+  writeFileSync(join(dir, "src/w/index.tsx"), SHIFTED);
+  const mark = step({
+    source: (file, ctx) => [
+      siteHit(ctx, file, "SDK-config", file.getVariableDeclarationOrThrow("target"), "fix"),
+    ],
+  });
+  const prepend = step({
+    project: (root, ctx) => {
+      ctx.write("src/w/index.tsx", `// one\n${SHIFTED}`);
+      return [];
+    },
+  });
+  const run = await applyRules(dir, [mark, prepend]);
+  expect(run.hits.map((h) => h.line)).toEqual([4]);
+});
+
+test("a project rule writing the same text again edits nothing", async () => {
+  const dir = fixtureRun(join(FIXTURES, "SDK-config", "before"));
+  const writer = step({
+    project: (root, ctx) => {
+      ctx.write("src/w/notes.txt", "x\n");
+      ctx.write("src/w/index.tsx", readFileSync(join(root, "src/w/index.tsx"), "utf8"));
+      return [];
+    },
+  });
+  const first = await applyRules(dir, [writer]);
+  expect(first.edits).toBe(1);
+  expect((await applyRules(dir, [writer])).edits).toBe(0);
+});

@@ -1,0 +1,142 @@
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, sep } from "node:path";
+import { SCAFFOLD_PINS } from "../src/scaffold/render";
+
+const FIXTURES = import.meta.dir;
+const SUFFIX = ".fixture";
+
+function stripSuffix(dir: string): void {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) stripSuffix(path);
+    else if (entry.name.endsWith(SUFFIX)) renameSync(path, path.slice(0, -SUFFIX.length));
+  }
+}
+
+export function runCopy(name: string): string {
+  const runs = join(FIXTURES, ".runs");
+  mkdirSync(runs, { recursive: true });
+  const dir = join(runs, `${name}-${crypto.randomUUID().slice(0, 8)}`);
+  cpSync(join(FIXTURES, name), dir, { recursive: true });
+  stripSuffix(dir);
+  return dir;
+}
+
+export function setPackageName(dir: string, name: string): void {
+  const path = join(dir, "package.json");
+  const json = JSON.parse(readFileSync(path, "utf8"));
+  writeFileSync(path, JSON.stringify({ ...json, name }));
+}
+
+export function copyWidget(dir: string, from: string, to: string): void {
+  cpSync(join(dir, "src", from), join(dir, "src", to), { recursive: true });
+}
+
+const BIN = join(FIXTURES, "../bin/cli.ts");
+
+export function cli(dir: string, argv: string[]) {
+  return Bun.spawnSync(["bun", BIN, ...argv], {
+    cwd: dir,
+    env: { ...process.env, HOME: join(tmpdir(), "glasshome-cli-home"), CI: "1" },
+    stdin: "ignore",
+  });
+}
+
+export function addMessagesKey(
+  dir: string,
+  widget: string,
+  messages: Record<string, string>,
+): void {
+  const path = join(dir, "src", widget, "index.tsx");
+  const source = readFileSync(path, "utf8");
+  writeFileSync(
+    path,
+    source.replace("defineWidget({", `defineWidget({ messages: ${JSON.stringify(messages)},`),
+  );
+}
+
+const PIN_TOKENS: Readonly<Record<string, string>> = {
+  "{{sdk}}": SCAFFOLD_PINS["@glasshome/widget-sdk"] ?? "",
+  "{{cli}}": SCAFFOLD_PINS["@glasshome/widget-cli"] ?? "",
+  "{{solid}}": SCAFFOLD_PINS["solid-js"] ?? "",
+  "{{web}}": SCAFFOLD_PINS["@solidjs/web"] ?? "",
+  "{{typescript}}": SCAFFOLD_PINS.typescript ?? "",
+};
+
+const DEFAULT_PACKAGE = JSON.stringify({
+  name: "f",
+  devDependencies: { "@glasshome/widget-sdk": SCAFFOLD_PINS["@glasshome/widget-sdk"] },
+});
+const DEFAULT_TSCONFIG = JSON.stringify({
+  extends: "@glasshome/widget-sdk/tsconfig",
+  include: ["src"],
+});
+const DEFAULTS: Readonly<Record<string, string>> = {
+  "package.json": DEFAULT_PACKAGE,
+  "tsconfig.json": DEFAULT_TSCONFIG,
+};
+
+function withPins(text: string): string {
+  return Object.entries(PIN_TOKENS).reduce((out, [token, pin]) => out.replaceAll(token, pin), text);
+}
+
+function listFiles(dir: string, base: string = dir): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    if (entry.name === ".git" || entry.name === "node_modules") return [];
+    const path = join(dir, entry.name);
+    return entry.isDirectory() ? listFiles(path, base) : [relative(base, path)];
+  });
+}
+
+export function fixtureRun(dir: string): string {
+  const runs = join(FIXTURES, ".runs");
+  mkdirSync(runs, { recursive: true });
+  const run = join(runs, `fixture-${crypto.randomUUID().slice(0, 8)}`);
+  cpSync(dir, run, { recursive: true });
+  stripSuffix(run);
+  for (const file of listFiles(run).filter((path) => path.endsWith(".json"))) {
+    writeFileSync(join(run, file), withPins(readFileSync(join(run, file), "utf8")));
+  }
+  for (const [name, text] of Object.entries(DEFAULTS)) {
+    if (!existsSync(join(run, name))) writeFileSync(join(run, name), text);
+  }
+  return run;
+}
+
+export function treeText(dir: string): Record<string, string> {
+  const entries = listFiles(dir)
+    .map((path): [string, string] => {
+      const text = withPins(readFileSync(join(dir, path), "utf8"));
+      return [
+        path
+          .split(sep)
+          .join("/")
+          .replace(/\.fixture$/, ""),
+        text,
+      ];
+    })
+    .filter(([path, text]) => DEFAULTS[path] !== text);
+  return Object.fromEntries(entries.sort(([a], [b]) => a.localeCompare(b)));
+}
+
+export function gitCopy(name: string): string {
+  const dir = runCopy(name);
+  const git = (...args: string[]) =>
+    Bun.spawnSync(
+      ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args],
+      { cwd: dir },
+    );
+  git("init", "-q");
+  git("add", ".");
+  git("commit", "-q", "-m", "fixture");
+  return dir;
+}

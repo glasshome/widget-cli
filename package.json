@@ -27,7 +27,9 @@
   "files": [
     "bin",
     "src",
-    "template"
+    "template",
+    "!src/**/*.test.ts",
+    "!src/**/fixtures/**"
   ],
   "type": "module",
   "publishConfig": {
@@ -46,11 +48,17 @@
     "@iconify-json/lucide": "^1.2.0",
     "@iconify-json/mdi": "^1.2.3",
     "@iconify/utils": "^3.1.4",
-    "es-module-lexer": "^2.3.2",
+    "@solidjs/vite-plugin": "3.0.1",
+    "@tailwindcss/vite": "4.3.3",
+    "happy-dom": "21.0.4",
+    "lightningcss": "1.33.0",
     "open": "^11.0.0",
     "picocolors": "^1.1.1",
     "semver": "^7.6.0",
-    "ts-morph": "^28.0.0"
+    "tailwindcss": "4.3.3",
+    "ts-morph": "^28.0.0",
+    "vite": "8.2.4",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@glasshome/widget-sdk": "1.36.1",
@@ -62,28 +70,18 @@
     "oxlint": "1.81.0",
     "oxlint-tsgolint": "7.0.2001",
     "playwright": "1.63.0",
-    "typescript": "^7.0.2",
-    "vite": "^8.2.2"
+    "typescript": "^7.0.2"
   },
   "peerDependencies": {
-    "@glasshome/widget-sdk": "^1.34.2 || ^2.0.0",
-    "@solidjs/vite-plugin": "^3.0.1",
-    "playwright": "^1.40.0",
-    "vite": "^8.0.0 || ^9.0.0",
-    "vite-plugin-solid": "^2.11.13"
+    "@glasshome/widget-sdk": "^2.0.0",
+    "playwright": "^1.40.0"
   },
   "peerDependenciesMeta": {
-    "@solidjs/vite-plugin": {
-      "optional": true
-    },
     "playwright": {
-      "optional": true
-    },
-    "vite-plugin-solid": {
       "optional": true
     }
   },
   "engines": {
-    "bun": ">=1.0.0"
+    "bun": ">=1.4.4"
   }
 }

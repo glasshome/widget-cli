@@ -2,7 +2,10 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { log } from "@clack/prompts";
+import { type Clock, systemClock, withDeadline } from "@glasshome/widget-contract/clock";
 import semver from "semver";
+import { UPGRADE_LINE } from "../cli/names";
+import { hubFetch } from "./hub-fetch";
 
 /** This CLI's own version, read from the package.json it ships with. */
 export function getCliVersion(): string {
@@ -22,14 +25,19 @@ export function getCliVersion(): string {
  * them into "update your CLI". Network/parse failures are non-fatal: the check
  * never blocks publishing when the hub can't be reached.
  */
-export async function enforceCliVersion(hubUrl: string): Promise<void> {
+export async function enforceCliVersion(hubUrl: string, clock: Clock = systemClock): Promise<void> {
   const current = getCliVersion();
 
   let minSupported: string | undefined;
   try {
-    const res = await fetch(`${hubUrl}/api/widgets/cli-version`);
+    const res = await hubFetch(
+      "checking the CLI version",
+      `${hubUrl}/api/widgets/cli-version`,
+      {},
+      clock,
+    );
     if (res.ok) {
-      const data = (await res.json()) as { minSupported?: string };
+      const data = JSON.parse(res.text) as { minSupported?: string };
       minSupported = data.minSupported;
     }
   } catch {
@@ -84,17 +92,24 @@ function writeUpdateCache(cache: UpdateCache): void {
   } catch {}
 }
 
-async function fetchLatestVersion(pkg: string): Promise<string | null> {
-  try {
-    const res = await fetch(`https://registry.npmjs.org/${pkg}/latest`, {
-      signal: AbortSignal.timeout(UPDATE_FETCH_TIMEOUT_MS),
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { version?: string };
-    return data.version ?? null;
-  } catch {
-    return null;
-  }
+async function readRegistry(pkg: string, signal: AbortSignal): Promise<string | null> {
+  const res = await fetch(`https://registry.npmjs.org/${pkg}/latest`, { signal });
+  if (!res.ok) return null;
+  const data = (await res.json()) as { version?: string };
+  return data.version ?? null;
+}
+
+/** A registry read, answer and body under one 2 s deadline; null when it fails or stalls. */
+export async function latestVersion(
+  clock: Clock,
+  read: (signal: AbortSignal) => Promise<string | null>,
+): Promise<string | null> {
+  const controller = new AbortController();
+  const work = read(controller.signal).catch(() => null);
+  const settled = await withDeadline(clock, work, UPDATE_FETCH_TIMEOUT_MS);
+  if (settled.ok) return settled.value;
+  controller.abort();
+  return null;
 }
 
 /**
@@ -107,7 +122,10 @@ async function getLatestVersions(): Promise<{ cli: string | null; sdk: string | 
   if (cache && now - cache.lastCheck < UPDATE_CHECK_INTERVAL_MS) {
     return { cli: cache.cli, sdk: cache.sdk };
   }
-  const [cli, sdk] = await Promise.all([fetchLatestVersion(CLI_PKG), fetchLatestVersion(SDK_PKG)]);
+  const [cli, sdk] = await Promise.all([
+    latestVersion(systemClock, (signal) => readRegistry(CLI_PKG, signal)),
+    latestVersion(systemClock, (signal) => readRegistry(SDK_PKG, signal)),
+  ]);
   const merged = { cli: cli ?? cache?.cli ?? null, sdk: sdk ?? cache?.sdk ?? null };
   writeUpdateCache({ lastCheck: now, ...merged });
   return merged;
@@ -152,6 +170,23 @@ function getProjectSdkVersion(cwd: string): string | null {
   }
 }
 
+interface LatestVersions {
+  cli: string | null;
+  sdk: string | null;
+}
+
+/** The warning for a project whose SDK range is behind the latest SDK, or null when it is not. */
+export function sdkNudge(range: string, latest: LatestVersions): string | null {
+  const declared = semver.validRange(range) ? semver.minVersion(range) : null;
+  if (!declared || !latest.sdk || !semver.valid(latest.sdk) || !semver.gt(latest.sdk, declared)) {
+    return null;
+  }
+  if (semver.major(latest.sdk) > declared.major) {
+    return `Widget SDK ${semver.major(latest.sdk)} is out (${latest.sdk}). Move this project to it: ${UPGRADE_LINE}`;
+  }
+  return `A newer widget SDK is available (${declared.version} → ${latest.sdk}). Update:  bun widget upgrade`;
+}
+
 /**
  * Best-effort nudge: warn when the project's @glasshome/widget-sdk is behind the
  * latest published SDK. Same throttled cache as the CLI check; opt out the same
@@ -163,15 +198,6 @@ export async function notifySdkUpdate(cwd: string): Promise<void> {
   const declared = getProjectSdkVersion(cwd);
   if (!declared) return;
 
-  const { sdk: latest } = await getLatestVersions();
-  if (!latest || !semver.valid(latest) || !semver.gt(latest, declared)) return;
-  if (semver.major(latest) > semver.major(declared)) {
-    log.warn(
-      `Widget SDK ${semver.major(latest)} is out (${latest}). Moving to it changes your widget code: https://glasshome.app/docs/widgets/widget-sdk-2-0`,
-    );
-    return;
-  }
-  log.warn(
-    `A newer widget SDK is available (${declared} → ${latest}). Update:  bun widget upgrade`,
-  );
+  const message = sdkNudge(declared, await getLatestVersions());
+  if (message) log.warn(message);
 }

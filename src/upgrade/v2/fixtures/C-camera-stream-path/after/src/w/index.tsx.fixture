@@ -1,0 +1,5 @@
+import { CameraStream } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  return <CameraStream entityId={props.config.camera} />;
+}

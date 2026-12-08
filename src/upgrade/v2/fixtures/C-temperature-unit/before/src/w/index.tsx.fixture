@@ -1,0 +1,6 @@
+import { useTemperatureUnit } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const unit = useTemperatureUnit();
+  return <b>{unit()}</b>;
+}

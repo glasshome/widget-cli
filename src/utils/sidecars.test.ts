@@ -52,12 +52,12 @@ describe("emitFiles", () => {
     root = mkdtempSync(join(tmpdir(), "emit-files-"));
     mkdirSync(join(root, "src", "lock", "assets"), { recursive: true });
     writeFileSync(join(root, "src", "lock", "assets", "preview.png"), "p");
-    emitFiles(root, "lock");
+    emitFiles(root, { name: "lock" });
     expect(existsSync(join(root, "dist", "lock", "files"))).toBe(false);
 
     mkdirSync(join(root, "src", "lock", "files"));
     writeFileSync(join(root, "src", "lock", "files", "hero.webp"), "w");
-    emitFiles(root, "lock");
+    emitFiles(root, { name: "lock" });
     expect(walkSidecars(join(root, "dist"), "lock").map((f) => f.path)).toEqual([
       "files/hero.webp",
     ]);

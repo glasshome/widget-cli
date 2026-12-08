@@ -1,0 +1,14 @@
+import { createSignal } from "solid-js";
+import { Widget, useIntersectionPause } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const [el, setEl] = createSignal<HTMLElement>();
+  const paused = useIntersectionPause(el);
+  return <Widget ref={setEl}>{String(paused())}</Widget>;
+}
+
+export function Chart(props) {
+  const [canvas, setCanvas] = createSignal<HTMLCanvasElement>();
+  const paused = useIntersectionPause(canvas);
+  return <Widget><canvas ref={setCanvas} />{String(paused())}</Widget>;
+}

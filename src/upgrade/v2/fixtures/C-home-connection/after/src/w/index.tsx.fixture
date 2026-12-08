@@ -1,0 +1,8 @@
+import { useHome } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const home = useHome();
+  const online = () => home().connection === "connected";
+  const label = () => home().connection;
+  return <b>{String(online())}{label()}</b>;
+}

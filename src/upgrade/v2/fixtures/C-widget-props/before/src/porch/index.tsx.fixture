@@ -1,0 +1,10 @@
+import { defineWidget, field, type Infer } from "@glasshome/widget-sdk";
+
+const settings = { light: field.entity("light") };
+export type PorchConfig = Infer<typeof settings>;
+
+function Porch(props: { config: PorchConfig }) {
+  return <b>{props.config.light}</b>;
+}
+
+export default defineWidget<PorchConfig>({ settings, component: Porch });

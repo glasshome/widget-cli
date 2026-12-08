@@ -1,0 +1,12 @@
+import { Badge, Widget } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  return (
+    <>
+      <Widget.Chip tone={t()}>{n()}</Widget.Chip>
+      <Widget.Chip tone="var(--primary)">{n()}</Widget.Chip>
+      <Widget.Chip>{n()}</Widget.Chip>
+      <Badge variant="outline">{n()}</Badge>
+    </>
+  );
+}

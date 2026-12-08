@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { lintAndReport } from "./lint-source";
+import { lintSource } from "./lint-source";
 
 let root: string | undefined;
 
@@ -11,15 +11,33 @@ afterEach(() => {
   root = undefined;
 });
 
-describe("lintAndReport", () => {
+describe("lintSource", () => {
   test("storage use is reported with the door to use", () => {
     root = mkdtempSync(join(tmpdir(), "lint-source-"));
     mkdirSync(join(root, "src", "neon"), { recursive: true });
     writeFileSync(join(root, "src", "neon", "index.tsx"), 'localStorage.setItem("k", "v");');
-    const findings = lintAndReport(root, ["neon"]);
+    const findings = lintSource(root, ["neon"]);
     expect(findings.map((f) => f.message)).toContain(
-      "[@glasshome/widget-sdk] localStorage and sessionStorage are in memory and empty after every reload; keep what must last with useWidgetState (widget-sdk 1.28.0 and later).",
+      "localStorage and sessionStorage are in memory and empty after every reload; keep what must last with useWidget().state(key, fallback).",
     );
+    expect(findings[0]?.rule).toBe("LINT-raw-storage");
+  });
+
+  test("a zod import is one finding that names field.* and the accept function", () => {
+    root = mkdtempSync(join(tmpdir(), "lint-source-"));
+    mkdirSync(join(root, "src", "neon"), { recursive: true });
+    writeFileSync(join(root, "src", "neon", "index.tsx"), 'import { z } from "zod";');
+    expect(lintSource(root, ["neon"])).toEqual([
+      {
+        status: "warn",
+        file: "src/neon/index.tsx",
+        line: 1,
+        rule: "LINT-zod-import",
+        message: "zod bundled into a widget adds about 290 KB to every realm it loads in.",
+        fix: "Use field.* for settings and an accept function for useWidget().state.",
+        doc: "https://glasshome.app/md/widgets/widget-cli#lint-zod-import",
+      },
+    ]);
   });
 
   test("the old icon import is reported with its replacement", () => {
@@ -29,14 +47,15 @@ describe("lintAndReport", () => {
       join(root, "src", "neon", "index.tsx"),
       'import { Icon } from "@iconify-icon/solid";',
     );
-    const findings = lintAndReport(root, ["neon"]);
-    expect(findings.map((f) => f.message).join("\n")).toContain("iconify-icon is deprecated");
+    const findings = lintSource(root, ["neon"]);
+    expect(findings.map((f) => f.rule)).toEqual(["LINT-icon-import"]);
+    expect(findings[0]?.message).toContain("iconify-icon is deprecated");
   });
 
   test("a name that is not a widget is skipped", () => {
     root = mkdtempSync(join(tmpdir(), "lint-source-"));
     mkdirSync(join(root, "src", "neon"), { recursive: true });
-    expect(lintAndReport(root, ["missing"])).toEqual([]);
+    expect(lintSource(root, ["missing"])).toEqual([]);
   });
 });
 
@@ -45,13 +64,16 @@ describe("locale-less formatting", () => {
     root = mkdtempSync(join(tmpdir(), "lint-source-"));
     mkdirSync(join(root, "src", "neon"), { recursive: true });
     writeFileSync(join(root, "src", "neon", "index.tsx"), source);
-    return lintAndReport(root, ["neon"]);
+    return lintSource(root, ["neon"]);
   };
 
   test("toLocaleString with no locale warns and names formatNumber", () => {
     const findings = lint("const s = x.toLocaleString();");
     expect(findings).toHaveLength(1);
-    expect(findings[0]?.message).toContain("formatNumber");
+    expect(findings[0]).toMatchObject({
+      rule: "LINT-locale-string",
+      fix: "Format through useTranslation().formatNumber.",
+    });
   });
 
   test("toLocaleString with a locale is quiet", () => {

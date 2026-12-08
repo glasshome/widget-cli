@@ -1,0 +1,5 @@
+import { defineWidget } from "@glasshome/widget-sdk";
+
+const settings = {};
+
+export default defineWidget({ manifest: { name: "porch", schema: { type: "object" }, defaultConfig: { on: true }, cssUrl: "porch.css" }, settings, component: () => <b /> });

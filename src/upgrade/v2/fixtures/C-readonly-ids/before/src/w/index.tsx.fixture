@@ -1,0 +1,16 @@
+import { defineWidget, field } from "@glasshome/widget-sdk";
+
+const settings = { lamps: field.entities("light"), entity: field.entity("light") };
+
+function first(ids: string[]) {
+  return ids[0];
+}
+
+export default defineWidget({
+  manifest: { name: "w" },
+  settings,
+  component: (props) => {
+    const ids: string[] = props.config.lamps;
+    return <b>{first(props.config.lamps)}{ids.length}</b>;
+  },
+});

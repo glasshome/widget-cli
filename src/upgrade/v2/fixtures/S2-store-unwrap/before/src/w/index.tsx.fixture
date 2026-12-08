@@ -1,0 +1,7 @@
+import { createStore, unwrap as plainOf } from "solid-js/store";
+
+export default function W(props) {
+  const [rows] = createStore({ list: [1] });
+  const plain = plainOf(rows);
+  return <p>{JSON.stringify(plain)}</p>;
+}

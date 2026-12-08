@@ -19,14 +19,6 @@ import { isBunGlobalCache } from "./resolution";
 const SDK_PKG = "@glasshome/widget-sdk";
 
 /**
- * Last resort when neither the project nor this CLI can be read. Deliberately a
- * 1.x range: anything below 1.0.0 excuses a widget from declaring capabilities,
- * so a wrong-but-modern default fails loudly instead of silently opting out of
- * the security contract.
- */
-export const FALLBACK_SDK_RANGE = "^1.0.0";
-
-/**
  * Version the installed SDK builds as (see buildSdkVersion), or null when none is installed.
  *
  * An ancestor's `node_modules` is fine and expected (hoisted installs put it

@@ -1,0 +1,11 @@
+import { defineWidget, Widget } from "@glasshome/widget-sdk";
+
+function Lamp(props) {
+  return (
+    <Widget sheet={() => <Rows />} sheetSize="full" debug={{ seen: n() }}>
+      <Widget.Head name={label()} />
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Lamp });

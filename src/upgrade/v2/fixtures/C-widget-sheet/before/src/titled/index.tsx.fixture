@@ -1,0 +1,15 @@
+import { defineWidget, useWidgetDialog, Widget, WidgetDialog } from "@glasshome/widget-sdk";
+
+function Titled(props) {
+  const { dialogProps } = useWidgetDialog();
+  return (
+    <>
+      <Widget>
+        <Widget.Head name={label()} />
+      </Widget>
+      <WidgetDialog {...dialogProps} title={other()} sheet={() => <Rows />} />
+    </>
+  );
+}
+
+export default defineWidget({ component: Titled });

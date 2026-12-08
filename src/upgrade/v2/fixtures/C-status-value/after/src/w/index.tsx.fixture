@@ -1,0 +1,36 @@
+import { Widget } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  return (
+    <Widget>
+      <Widget.Head icon="mdi:lamp" name={name()} eyebrow={state()} />
+      <Widget.Value>{v()}</Widget.Value>
+    </Widget>
+  );
+}
+
+export function Flat(props) {
+  return (
+    <div>
+      <Widget.Head icon="mdi:lamp" name="Lamp" />
+    </div>
+  );
+}
+
+export function Spread(props) {
+  return (
+    <div>
+      <Widget.Icon icon="mdi:lamp" {...props.icon} />
+      <Widget.Title>{name()}</Widget.Title>
+    </div>
+  );
+}
+
+export function Odd(props) {
+  return (
+    <div>
+      <Widget.Title>{name()}</Widget.Title>
+      <Widget.Status>{state()}</Widget.Status>
+    </div>
+  );
+}

@@ -1,0 +1,23 @@
+import { onCleanup } from "solid-js";
+import { trackEntityHistory, untrackEntityHistory, useEntityHistory, useEntityStatistics } from "@glasshome/widget-sdk";
+
+const startTime = new Date();
+
+export default function One(props) {
+  trackEntityHistory(props.config.sensor, { startTime });
+  onCleanup(() => untrackEntityHistory(props.config.sensor));
+  const h = useEntityHistory(props.config.sensor);
+  return <b>{h()?.timeline.length}</b>;
+}
+
+export function Track(props) {
+  trackEntityHistory(props.id, { startTime });
+  onCleanup(() => untrackEntityHistory(props.id));
+  return <b />;
+}
+
+export function Read(props) {
+  const h = useEntityHistory(props.id, { startTime });
+  const s = useEntityStatistics(props.id, { startTime, period: "hour" });
+  return <b>{h()?.timeline.length}{s()?.length}</b>;
+}

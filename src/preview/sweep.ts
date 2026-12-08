@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Page } from "playwright";
+import type { Box, Theme } from "./board";
 import { slug } from "./capture";
 import type { ScalarConfig } from "./scalar-config";
 import {
@@ -13,13 +14,6 @@ import {
   withSharedBrowser,
 } from "./constraints";
 import { serveHarness, stageUrl } from "./serve";
-
-export type Theme = "light" | "dark";
-
-export interface Box {
-  width: number;
-  height: number;
-}
 
 export interface SweepOptions {
   projectDir: string;
@@ -35,6 +29,8 @@ export interface SweepOptions {
   /** `domain.service|entity_id|json`, replayed against the demo home before mount. */
   services: string[];
   click?: string;
+  /** A dialog tab the stage opens before the shot; the shot then takes the whole page. */
+  sheet?: string;
   evaluate?: string;
   onProgress?: (message: string) => void;
   onResult?: (line: string) => void;
@@ -124,6 +120,7 @@ export async function runSweep(opts: SweepOptions): Promise<SweepSummary> {
       config: opts.config,
       services: opts.services,
       at: opts.at,
+      sheet: opts.sheet,
     });
 
   const render = async (page: Page, url: string, file: string): Promise<unknown> => {
@@ -144,7 +141,8 @@ export async function runSweep(opts: SweepOptions): Promise<SweepSummary> {
       await page.mouse.click(at.x, at.y);
       await settleFrames(page);
     }
-    await page.locator("#stage").screenshot({ path: file, omitBackground: true });
+    if (opts.sheet) await page.screenshot({ path: file });
+    else await page.locator("#stage").screenshot({ path: file, omitBackground: true });
     if (!opts.evaluate) return undefined;
     return callOnWidgetRoot(page, `function (root) { return (${opts.evaluate}); }`);
   };
@@ -186,7 +184,9 @@ export async function runSweep(opts: SweepOptions): Promise<SweepSummary> {
             failures.push(`${widget}: no example ${ex}`);
             continue;
           }
-          const label = slug(example.label ?? `example-${ex}`);
+          const label = slug(
+            `${example.label ?? `example-${ex}`}${opts.sheet ? `-sheet-${opts.sheet}` : ""}`,
+          );
           const boxes = opts.sizes.length ? opts.sizes.filter(fits) : [undefined];
           for (const theme of opts.themes) {
             progress(`Rendering ${widget} / ${label} / ${theme}...`);

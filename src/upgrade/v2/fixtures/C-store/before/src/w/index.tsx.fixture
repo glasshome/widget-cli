@@ -1,0 +1,12 @@
+import { state, useStore } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const all = useStore((s) => s.entities);
+  const few = useStore((s) => s.hass);
+  const url = () => state.hassUrl + props.path;
+  const tpl = () => `${state.hassUrl}${props.path}`;
+  const dev = () => state.devices[props.id];
+  const ids = () => Object.keys(all());
+  const one = () => all()["light.a"];
+  return <b>{ids().length}{String(one())}{String(few())}{url()}{tpl()}{dev()?.name}</b>;
+}

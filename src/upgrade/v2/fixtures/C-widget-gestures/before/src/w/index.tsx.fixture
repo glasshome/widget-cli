@@ -1,0 +1,19 @@
+import { onCleanup } from "solid-js";
+import { defineWidget, useWidgetDialog, useWidgetGestures, Widget } from "@glasshome/widget-sdk";
+
+function Lamp(props) {
+  const { openDialog } = useWidgetDialog();
+  const g = useWidgetGestures(() => ({
+    tap: toggle,
+    hold: { action: openDialog },
+    slide: { value: level(), onChange: setLevel, scrollWheelStep: 0 },
+  }));
+  onCleanup(g.dispose);
+  return (
+    <Widget gestures={g}>
+      <Widget.Head />
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Lamp });

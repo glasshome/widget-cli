@@ -1,0 +1,12 @@
+declare function Btn(props: { onclick?: () => void }): unknown;
+
+export default function W(props) {
+  const go = () => {};
+  return (
+    <div>
+      <button onClick={go}>Go</button>
+      <input onclick="stay()" />
+      <Btn onclick={go} />
+    </div>
+  );
+}

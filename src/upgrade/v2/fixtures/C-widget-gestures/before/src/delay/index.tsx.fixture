@@ -1,0 +1,12 @@
+import { defineWidget, useWidgetGestures, Widget } from "@glasshome/widget-sdk";
+
+function Info(props) {
+  const g = useWidgetGestures(() => ({ hold: { action: showInfo, delay: 500 } }));
+  return (
+    <Widget gestures={g}>
+      <Widget.Head />
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Info });

@@ -1,0 +1,5 @@
+export default function W(props) {
+  const tint = (el) => el.style.getPropertyValue("--glass-tint");
+  const ink = (el) => el.style.getPropertyValue("--material-ink-level");
+  return <b ref={tint}>{String(ink)}</b>;
+}

@@ -1,0 +1,8 @@
+import { defineWidget, field } from "@glasshome/widget-sdk";
+
+const configSchema = { on: field.toggle() };
+const extra = { ...configSchema, n: field.number() };
+const picked = configSchema.pick({ on: true });
+export const parsed = configSchema.parse({ on: true });
+
+export default defineWidget({ manifest: { name: "w" }, settings: extra, component: () => <b>{String(picked)}</b> });

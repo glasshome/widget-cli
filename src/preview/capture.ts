@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
+import type { ShotListEntry } from "./board";
 import {
   awaitStage,
   hashWidgetArtifacts,
@@ -14,11 +15,6 @@ import {
 import { serveHarness, stageUrl } from "./serve";
 
 const THEMES = ["light", "dark"] as const;
-
-interface ShotListEntry {
-  label?: string;
-  size: { w: number; h: number };
-}
 
 interface Failure {
   widget: string;
