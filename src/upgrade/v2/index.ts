@@ -64,12 +64,12 @@ import {
   debugData,
   dialogBag,
   dialogContent,
-  dialogOpen,
   dialogSettings,
   dialogSize,
-  ownDialog,
   schemaForm,
 } from "./c-dialog";
+import { dialogOpen } from "./c-dialog-open";
+import { ownDialog } from "./c-own-dialog";
 import { deadProps, gesturesRef, statusValue, uiDoors, variantRule, widgetParts } from "./c-shell";
 import {
   chipRule,
