@@ -4,7 +4,7 @@ import type { RuleId } from "../rules";
 import type { RuleContext, RuleHit } from "./engine";
 import { addNamed, localNames, pruneImport } from "./solid-kit";
 
-export interface Edit {
+interface Edit {
   start: number;
   end: number;
   text: string;
