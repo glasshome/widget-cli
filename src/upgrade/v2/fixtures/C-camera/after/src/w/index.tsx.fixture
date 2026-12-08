@@ -3,8 +3,8 @@ import { Widget, useCamera, useEntity } from "@glasshome/widget-sdk";
 export default function W(props) {
   const id = props.config.id;
   const stream = useCamera(id);
-  const camera = useEntity(() => props.config.camera);
-  const camera2 = useEntity(() => id);
+  const camera = useEntity<"camera">(() => props.config.camera);
+  const camera2 = useEntity<"camera">(() => id);
   return (
     <Widget>
       <Widget.Camera entity={camera()} />

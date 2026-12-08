@@ -6,5 +6,7 @@ export default function W(props) {
   const url = () => state.hassUrl + props.path;
   const tpl = () => `${state.hassUrl}${props.path}`;
   const dev = () => state.devices[props.id];
-  return <b>{Object.keys(all()).length}{String(few())}{url()}{tpl()}{dev()?.name}</b>;
+  const ids = () => Object.keys(all());
+  const one = () => all()["light.a"];
+  return <b>{ids().length}{String(one())}{String(few())}{url()}{tpl()}{dev()?.name}</b>;
 }

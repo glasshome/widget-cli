@@ -103,6 +103,36 @@ export const configKeys: RuleImpl = {
   },
 };
 
+const PRESETS_HELD =
+  "Declare these presets on the field.image setting; SDK 2 reads presets only from there.";
+
+function declaredPresets(file: SourceFile): Set<string> {
+  const fields = localsOf(file, [SDK], "field");
+  const names = new Set<string>();
+  for (const call of file.getDescendantsOfKind(SyntaxKind.CallExpression)) {
+    const callee = call.getExpression();
+    const arg = call.getArguments()[0];
+    if (
+      !Node.isPropertyAccessExpression(callee) ||
+      callee.getName() !== "image" ||
+      !fields.includes(callee.getExpression().getText()) ||
+      !arg ||
+      !Node.isObjectLiteralExpression(arg)
+    ) {
+      continue;
+    }
+    for (const prop of arg.getProperties()) {
+      if (Node.isShorthandPropertyAssignment(prop) && prop.getName() === "presets")
+        names.add("presets");
+      if (Node.isPropertyAssignment(prop) && prop.getName() === "presets") {
+        const init = prop.getInitializer();
+        if (init && Node.isIdentifier(init)) names.add(init.getText());
+      }
+    }
+  }
+  return names;
+}
+
 const IMAGE_HELD = "imageSrc resolves presets itself; the field.image editor picks them.";
 
 export const imageSrcRule: RuleImpl = {
@@ -124,15 +154,21 @@ export const imageSrcRule: RuleImpl = {
           : `\`preset:\${${arg.getText()}}\``;
         plan.edits.push({ start: call.getStart(), end: call.getEnd(), text, status: "done" });
       }
+      const declared = declaredPresets(file);
       for (const call of importedCalls(file, [SDK], "imageSrc")) {
         const [first, second] = call.getArguments();
-        if (first && second)
+        if (!first || !second) continue;
+        if (Node.isIdentifier(second) && declared.has(second.getText())) {
           plan.edits.push({
             start: first.getEnd(),
             end: second.getEnd(),
             text: "",
-            status: "done",
+            status: "check",
+            message: "imageSrc reads presets from the field.image setting that declares them.",
           });
+        } else {
+          plan.held.push({ start: call.getStart(), status: "fix", message: PRESETS_HELD });
+        }
       }
       for (const call of importedCalls(file, IMAGE_MODULES, "imagePreset")) {
         plan.held.push({ start: call.getStart(), status: "fix", message: IMAGE_HELD });

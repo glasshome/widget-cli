@@ -57,6 +57,35 @@ export const mediaUrl = callRule({
   rename: "imageSrc",
 });
 
+const STORE_ARRAY =
+  "useEntities returns an array of views, not a record keyed by id, and subscribes every entity. Object.keys, Object.values, Object.entries and [id] reads of the result must change; read each view's id and fields.";
+const STORE_GONE =
+  "useStore has no SDK 2 form. Read what you need with useEntities, useHome or useHass.";
+
+function recordReads(file: SourceFile): Node[] {
+  const found: Node[] = [];
+  for (const call of importedCalls(file, [SDK], "useEntities")) {
+    const arg = call.getArguments()[0];
+    const decl = call.getParent();
+    if (!arg || !Node.isObjectLiteralExpression(arg) || arg.getProperties().length) continue;
+    if (!Node.isVariableDeclaration(decl) || !Node.isIdentifier(decl.getNameNode())) continue;
+    for (const id of file.getDescendantsOfKind(SyntaxKind.Identifier)) {
+      if (id.getText() !== decl.getName() || id === decl.getNameNode()) continue;
+      const read = id.getParent();
+      if (!Node.isCallExpression(read) || read.getExpression() !== id) continue;
+      const user = read.getParent();
+      const walked =
+        Node.isElementAccessExpression(user) ||
+        (Node.isCallExpression(user) &&
+          ["Object.keys", "Object.values", "Object.entries"].includes(
+            user.getExpression().getText(),
+          ));
+      if (walked) found.push(read);
+    }
+  }
+  return found;
+}
+
 const MEDIA_STORE_HELD = "Registries are host data; useHome serves areas only.";
 
 function storeRead(file: SourceFile) {
@@ -123,7 +152,7 @@ export const storeRule: RuleImpl = {
           body.getName() === "entities";
         const local = all ? imports.local("useEntities", [SDK], SDK) : undefined;
         if (local === undefined) {
-          plan.held.push({ start: call.getStart(), status: "fix", message: MEDIA_STORE_HELD });
+          plan.held.push({ start: call.getStart(), status: "fix", message: STORE_GONE });
           continue;
         }
         plan.edits.push({
@@ -131,9 +160,11 @@ export const storeRule: RuleImpl = {
           end: call.getEnd(),
           text: `${local}({})`,
           status: "check",
-          message:
-            "useEntities returns an array of views, where useStore returned the raw record. Read each view's fields.",
+          message: STORE_ARRAY,
         });
+      }
+      for (const read of recordReads(file)) {
+        plan.held.push({ start: read.getStart(), status: "fix", message: STORE_ARRAY });
       }
       for (const id of storeRead(file)) {
         const access = id.getParent();

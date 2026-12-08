@@ -1,9 +1,15 @@
 import { imageSrc, imagePreset } from "@glasshome/widget-sdk";
 
+import { field } from "@glasshome/widget-sdk";
+
+const presets = { dusk: { src: "dusk.png" } };
+export const settings = { image: field.image({ presets }) };
+
 export default function W(props) {
   const a = imageSrc(props.config.image);
   const b = "preset:dusk";
-  const c = imageSrc(props.v);
+  const c = imageSrc(props.v, props.presets);
+  const e = imageSrc(props.v);
   const d = imagePreset(props.v);
-  return <b>{a}{b}{c}{d}</b>;
+  return <b>{a}{b}{c}{d}{e}</b>;
 }

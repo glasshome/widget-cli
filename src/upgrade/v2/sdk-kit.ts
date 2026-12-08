@@ -10,7 +10,9 @@ import {
   SyntaxKind,
 } from "ts-morph";
 import { importedAs } from "./ast";
-import type { Edit, ImportPlan } from "./solid-edit";
+import type { Edit, rewriteFile } from "./solid-edit";
+
+type ImportPlan = Parameters<Parameters<typeof rewriteFile>[3]>[1];
 
 export const SDK = "@glasshome/widget-sdk";
 const HASS = "@glasshome/widget-sdk/hass";
@@ -197,7 +199,7 @@ export function entityHoist(target: string): Hoist {
     beforeSite: true,
     name: "camera",
     hook: { name: "useEntity", module: SDK },
-    statement: (bound, local) => `const ${bound} = ${local}(() => ${target});`,
+    statement: (bound, local) => `const ${bound} = ${local}<"camera">(() => ${target});`,
     find: (_file, body, hooks) => {
       if (!Node.isBlock(body)) return undefined;
       for (const decl of body
@@ -205,10 +207,10 @@ export function entityHoist(target: string): Hoist {
         .filter(Node.isVariableStatement)
         .flatMap((s) => s.getDeclarations())) {
         const text = compact(decl.getInitializer()?.getText() ?? "");
-        const hook = hooks.find((h) => text.startsWith(`${h}(`));
+        const hook = hooks.find((h) => text.startsWith(`${h}(`) || text.startsWith(`${h}<`));
         if (
           hook &&
-          text.replace(hook, "useEntity") === init &&
+          text.replace(hook, "useEntity").replace('<"camera">', "") === init &&
           Node.isIdentifier(decl.getNameNode())
         ) {
           return decl.getName();
