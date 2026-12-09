@@ -3,7 +3,7 @@ import { type BuiltWidget, runBuild } from "../build/run-build";
 import { distPaths } from "../utils/manifest";
 import { existsSync } from "node:fs";
 import { formatItem, formatRefusal } from "../cli/report";
-import { startStageServer } from "./stage-server";
+import { filesBase, startStageServer } from "./stage-server";
 import { assertWidgetSdk, fetchStage, readStage, stageCacheRoot } from "./stage";
 
 export interface HarnessServer {
@@ -16,6 +16,7 @@ export interface HarnessServer {
   sdkVersion: string;
   withCss: ReadonlySet<string>;
   rebuilt: (names: string[], findings?: string[]) => void;
+  withFiles: ReadonlySet<string>;
   close: () => Promise<void>;
 }
 
@@ -31,7 +32,7 @@ export interface StageRequest {
 }
 
 export function stageUrl(
-  server: Pick<HarnessServer, "base" | "withCss">,
+  server: Pick<HarnessServer, "base" | "withCss" | "withFiles">,
   req: StageRequest,
 ): string {
   const q = new URLSearchParams({
@@ -39,6 +40,7 @@ export function stageUrl(
     man: `/manifest/${req.widget}.json`,
   });
   if (server.withCss.has(req.widget)) q.set("css", `/dist/${req.widget}/index.css`);
+  if (server.withFiles.has(req.widget)) q.set("files", filesBase(req.widget));
   q.set("ex", String(req.ex));
   q.set("theme", req.theme);
   if (req.box) {
@@ -55,7 +57,7 @@ export function stageUrl(
 /**
  * Build the widget bundles, fetch the dash's stage, and serve both on loopback.
  * The stage page can reach only what is listed here: its verified files, the
- * built bundles and manifests, and the two icon sets.
+ * built bundles, files and manifests, and the two icon sets.
  */
 export async function serveHarness(
   projectDir: string,
@@ -92,11 +94,18 @@ export async function serveBuilt(
   for (const widget of builtWidgets)
     assertWidgetSdk(stage, widget.name, widget.manifest.sdkVersion);
 
+  // An older dash's stage refuses a parameter it does not list.
+  const withFiles = new Set(
+    stage.params.has("files")
+      ? widgets.filter((name) => existsSync(resolve(distDir, name, "files")))
+      : [],
+  );
+
   const base = "http://127.0.0.1/index.html";
   const board = widgets.map((name) => ({
     name,
     stageQuery: new URL(
-      stageUrl({ base, withCss }, { widget: name, ex: -1, theme: "light" }),
+      stageUrl({ base, withCss, withFiles }, { widget: name, ex: -1, theme: "light" }),
     ).search.slice(1),
   }));
   const server = startStageServer({
@@ -115,6 +124,7 @@ export async function serveBuilt(
     widgets,
     sdkVersion: stage.sdkVersion,
     withCss,
+    withFiles,
     close: server.stop,
   };
 }

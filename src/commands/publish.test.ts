@@ -233,6 +233,21 @@ test("two widgets and no --name refuses", async () => {
   });
 });
 
+test("publish lints only the widget it publishes", async () => {
+  const dir = copyOf("one-widget");
+  copyWidget(dir, "hello", "porch");
+  const porch = join(dir, "src/porch/index.tsx");
+  writeFileSync(
+    porch,
+    `${readFileSync(porch, "utf8")}export const stored = () => localStorage.length;\n`,
+  );
+  const hub = fixtureHub();
+  const result = await publish(dir, hub, { name: "hello", bump: "patch", scope: "ada" });
+  expect(result.refusal).toBeUndefined();
+  expect(hub.requests).toHaveLength(1);
+  expect(result.items.filter((item) => item.file.includes("porch"))).toEqual([]);
+});
+
 test("no --bump without a terminal refuses, and a terminal asks for it", async () => {
   const dir = copyOf("one-widget");
   const hub = fixtureHub({ assign: "1.1.0" });

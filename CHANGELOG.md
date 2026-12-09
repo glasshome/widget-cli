@@ -5,6 +5,24 @@ All notable changes to `@glasshome/widget-cli` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.24.1](https://github.com/glasshome/widget-cli/compare/v0.24.0...v0.24.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **build:** publish and validate build through runBuild ([9fbabb2](https://github.com/glasshome/widget-cli/commit/9fbabb21a47a87074483cfef5f92d6e387c039c3))
+* **build:** runBuild returns its failure and publish lints only its widget ([d947ba3](https://github.com/glasshome/widget-cli/commit/d947ba304905434b1ff9ab9686a7039dedda237e))
+* last 0.x fixes before CLI 1 ([a0e8de7](https://github.com/glasshome/widget-cli/commit/a0e8de753efe51c919a8917c8821fc3cdd5c0ae0))
+* **version:** point SDK 1 projects at the CLI 1 upgrade command ([d5bba74](https://github.com/glasshome/widget-cli/commit/d5bba74b6865fdc1f51c545205a02fd383ebc1cf))
+
+## [0.24.0](https://github.com/glasshome/widget-cli/compare/v0.23.1...v0.24.0) (2026-12-04)
+
+
+### Features
+
+* **preview:** a widget's built files show in its previews ([56c5190](https://github.com/glasshome/widget-cli/commit/56c519033caf01583f4da51da333194ec5312671))
+* **preview:** a widget's built files show in its previews ([d0d3061](https://github.com/glasshome/widget-cli/commit/d0d30611fdcb66c2227a60e2f19c8d6f8bcc07cc))
+
 ## [0.23.1](https://github.com/glasshome/widget-cli/compare/v0.23.0...v0.23.1) (2026-12-01)
 
 

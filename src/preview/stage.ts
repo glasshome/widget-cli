@@ -32,6 +32,8 @@ export interface StageDir {
   dir: string;
   sdkVersion: string;
   sdkVersions?: Partial<Record<SdkMajor, string>>;
+  /** The query parameters the stage accepts; empty for a stage that lists none. */
+  params: ReadonlySet<string>;
   from: "network" | "cache";
 }
 
@@ -39,6 +41,7 @@ export interface StageManifest {
   stageVersion: number;
   sdkVersion: string;
   sdkVersions?: Partial<Record<SdkMajor, string>>;
+  params?: string[];
   files: Record<string, string>;
 }
 
@@ -136,6 +139,11 @@ function stageHead(raw: unknown): Partial<StageManifest> {
       !Object.values(majors).every((v) => typeof v === "string" && semver.valid(v)))
   )
     throw new Error("the stage manifest names an SDK version that is not one");
+  if (
+    m.params !== undefined &&
+    (!Array.isArray(m.params) || m.params.some((param) => typeof param !== "string"))
+  )
+    throw new Error("the stage manifest lists its parameters as something other than names");
   return m;
 }
 
@@ -213,7 +221,13 @@ function assertSdk(
 }
 
 function stageDir(dir: string, manifest: StageManifest, from: StageDir["from"]): StageDir {
-  return { dir, sdkVersion: manifest.sdkVersion, sdkVersions: manifest.sdkVersions, from };
+  return {
+    dir,
+    sdkVersion: manifest.sdkVersion,
+    sdkVersions: manifest.sdkVersions,
+    params: new Set(manifest.params ?? []),
+    from,
+  };
 }
 
 function verifiedEntry(dir: string): StageManifest | null {

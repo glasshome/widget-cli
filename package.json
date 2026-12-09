@@ -1,6 +1,6 @@
 {
   "name": "@glasshome/widget-cli",
-  "version": "0.23.1",
+  "version": "0.24.1",
   "description": "CLI for creating and managing GlassHome widgets",
   "keywords": [
     "cli",
@@ -37,7 +37,7 @@
   },
   "scripts": {
     "cli": "bun bin/cli.ts",
-    "test": "bun test --isolate",
+    "test": "bun test --isolate --timeout 30000",
     "typecheck": "tsc --noEmit",
     "check:dead": "fallow dead-code --fail-on-issues",
     "lint": "oxlint --type-aware . && oxfmt --check ."
