@@ -8,6 +8,7 @@ import {
   SyntaxKind,
   type TypeAliasDeclaration,
 } from "ts-morph";
+import { isTestFile } from "./ast";
 import type { RuleImpl } from "./engine";
 import { DATA_MODULES, importedCalls, SDK } from "./sdk-kit";
 import { defineWidgetObjects, lineRange, manifestObjects, removeProperty } from "./sdk-syntax";
@@ -305,9 +306,10 @@ const DEFINITION_FIELDS = new Set([
   "check",
   "messages",
 ]);
-const HOST = "@glasshome/widget-sdk/host";
+const TESTING = "@glasshome/widget-sdk/testing";
 const SEALED =
-  "Authors do not read definitions. A test that needs one imports readDefinition from @glasshome/widget-sdk/host; widget code drops the read.";
+  "Authors do not read definitions. A test that needs one imports readDefinition from @glasshome/widget-sdk/testing.";
+const SEALED_IN_WIDGET = "A widget does not read its own definition. Delete the read.";
 
 function isDefineCall(node: Node): boolean {
   const call = unwrapParens(node);
@@ -362,10 +364,12 @@ export const definitionReadsRule: RuleImpl = {
       const plan: Plan = { edits: [], held: [] };
       const reads = definitionReads(file);
       if (!reads.length) return plan;
-      const reader = imports.local("readDefinition", [HOST], HOST);
+      const inTest = isTestFile(ctx, file);
+      const reader = inTest ? imports.local("readDefinition", [TESTING], TESTING) : undefined;
       for (const read of reads) {
         if (!reader) {
-          plan.held.push({ start: read.getStart(), status: "fix", message: SEALED });
+          const message = inTest ? SEALED : SEALED_IN_WIDGET;
+          plan.held.push({ start: read.getStart(), status: "fix", message });
           continue;
         }
         plan.edits.push({

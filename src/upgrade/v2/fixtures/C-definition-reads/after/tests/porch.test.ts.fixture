@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { defineWidget } from "@glasshome/widget-sdk";
 import porch from "../src/porch/index";
-import { readDefinition } from "@glasshome/widget-sdk/host";
+import { readDefinition } from "@glasshome/widget-sdk/testing";
 
 const lamp = defineWidget({ manifest: { name: "lamp" }, component: () => null });
 

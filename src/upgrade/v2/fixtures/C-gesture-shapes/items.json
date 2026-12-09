@@ -1,5 +1,6 @@
 [
   { "status": "check", "file": "src/w/index.tsx", "line": 9 },
   { "status": "check", "file": "src/w/index.tsx", "line": 15 },
-  { "status": "fix", "file": "src/w/index.tsx", "line": 16 }
+  { "status": "fix", "file": "src/w/index.tsx", "line": 16 },
+  { "status": "check", "file": "src/w/index.tsx", "line": 17 }
 ]

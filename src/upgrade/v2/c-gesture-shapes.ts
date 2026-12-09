@@ -13,6 +13,8 @@ const RANGE_KEYS = ["min", "max", "step"] as const;
 const DELAY_GONE = "<Widget> holds after its own delay; the delay this hold set is gone.";
 const LABEL_GONE =
   "A row's slider is named by its name. Put any extra word in the row's aria-label.";
+const SPREAD_BOUNDS =
+  "Slide bounds that came from a spread now sit in range. Check that the spread names both min and max.";
 const HOLD_SHAPE = "hold takes a function, as on <Widget>. Pass the action itself.";
 
 /** True when the hook's result feeds a `gestures` attribute, which C-widget-gestures owns. */
@@ -55,7 +57,17 @@ function slideSites(file: SourceFile, hooks: readonly ObjectLiteralExpression[])
 
 const valueText = (object: ObjectLiteralExpression, key: string): string | undefined => {
   const prop = object.getProperty(key);
+  if (Node.isShorthandPropertyAssignment(prop)) return prop.getName();
   return Node.isPropertyAssignment(prop) ? prop.getInitializer()?.getText() : undefined;
+};
+
+const keyOf = (p: Node): string | undefined =>
+  Node.isShorthandPropertyAssignment(p) ? p.getName() : propertyKey(p);
+
+const isRangeSpread = (p: Node): boolean => {
+  if (!Node.isSpreadAssignment(p)) return false;
+  const type = p.getExpression().getType();
+  return Boolean(type.getProperty("min") || type.getProperty("max"));
 };
 
 const lineIndent = (node: Node, at: number): string => {
@@ -67,15 +79,22 @@ const lineIndent = (node: Node, at: number): string => {
 /** The object with `min`, `max` and `step` folded into `range` where the first of them stood, and a row's `label` dropped. */
 function literalSlide(object: ObjectLiteralExpression, row: boolean, plan: Plan): void {
   const props = object.getProperties();
-  const isRange = (p: Node) => (RANGE_KEYS as readonly string[]).includes(propertyKey(p) ?? "");
-  const isLabel = (p: Node) => row && propertyKey(p) === "label";
+  const isRange = (p: Node) =>
+    (RANGE_KEYS as readonly string[]).includes(keyOf(p) ?? "") || isRangeSpread(p);
+  const isLabel = (p: Node) => row && keyOf(p) === "label";
   if (!props.some((p) => isRange(p) || isLabel(p))) return;
-  const parts = [
-    `min: ${valueText(object, "min") ?? "0"}`,
-    `max: ${valueText(object, "max") ?? "100"}`,
-  ];
-  const step = valueText(object, "step");
-  if (step !== undefined) parts.push(`step: ${step}`);
+  const spread = props.some(isRangeSpread);
+  const parts = spread
+    ? props.filter(isRange).map((p) => {
+        if (Node.isSpreadAssignment(p)) return `...${p.getExpression().getText()}`;
+        const key = keyOf(p) ?? "";
+        return `${key}: ${valueText(object, key)}`;
+      })
+    : [
+        `min: ${valueText(object, "min") ?? "0"}`,
+        `max: ${valueText(object, "max") ?? "100"}`,
+        ...(valueText(object, "step") !== undefined ? [`step: ${valueText(object, "step")}`] : []),
+      ];
   const out: string[] = [];
   let placed = false;
   for (const prop of props) {
@@ -92,11 +111,12 @@ function literalSlide(object: ObjectLiteralExpression, row: boolean, plan: Plan)
     ? `{\n${inner}${out.join(`,\n${inner}`)},\n${lineIndent(object, object.getEnd() - 1)}}`
     : `{ ${out.join(", ")} }`;
   const labelled = props.some(isLabel);
+  const note = spread ? SPREAD_BOUNDS : labelled ? LABEL_GONE : undefined;
   plan.edits.push({
     start: object.getStart(),
     end: object.getEnd(),
     text,
-    ...(labelled ? { status: "check" as const, message: LABEL_GONE } : { status: "done" as const }),
+    ...(note ? { status: "check" as const, message: note } : { status: "done" as const }),
   });
 }
 
