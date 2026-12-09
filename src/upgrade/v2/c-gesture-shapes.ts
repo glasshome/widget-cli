@@ -76,46 +76,54 @@ const lineIndent = (node: Node, at: number): string => {
   return /^[ \t]*/.exec(text.slice(start))?.[0] ?? "";
 };
 
+const isRangeProp = (p: Node): boolean =>
+  (RANGE_KEYS as readonly string[]).includes(keyOf(p) ?? "") || isRangeSpread(p);
+
+/** What goes inside `range`: the literal's own bounds with SDK 1's defaults, or its range members as written when a spread supplies some. */
+function rangeParts(object: ObjectLiteralExpression, props: readonly Node[]): string[] {
+  if (props.some(isRangeSpread)) {
+    return props.filter(isRangeProp).map((p) => {
+      if (Node.isSpreadAssignment(p)) return `...${p.getExpression().getText()}`;
+      const key = keyOf(p) ?? "";
+      return `${key}: ${valueText(object, key)}`;
+    });
+  }
+  const step = valueText(object, "step");
+  return [
+    `min: ${valueText(object, "min") ?? "0"}`,
+    `max: ${valueText(object, "max") ?? "100"}`,
+    ...(step !== undefined ? [`step: ${step}`] : []),
+  ];
+}
+
+function objectText(object: ObjectLiteralExpression, members: readonly string[]): string {
+  if (!object.getText().includes("\n")) return `{ ${members.join(", ")} }`;
+  const first = object.getProperties()[0];
+  const inner = first ? lineIndent(object, first.getStart()) : "";
+  return `{\n${inner}${members.join(`,\n${inner}`)},\n${lineIndent(object, object.getEnd() - 1)}}`;
+}
+
 /** The object with `min`, `max` and `step` folded into `range` where the first of them stood, and a row's `label` dropped. */
 function literalSlide(object: ObjectLiteralExpression, row: boolean, plan: Plan): void {
   const props = object.getProperties();
-  const isRange = (p: Node) =>
-    (RANGE_KEYS as readonly string[]).includes(keyOf(p) ?? "") || isRangeSpread(p);
   const isLabel = (p: Node) => row && keyOf(p) === "label";
-  if (!props.some((p) => isRange(p) || isLabel(p))) return;
-  const spread = props.some(isRangeSpread);
-  const parts = spread
-    ? props.filter(isRange).map((p) => {
-        if (Node.isSpreadAssignment(p)) return `...${p.getExpression().getText()}`;
-        const key = keyOf(p) ?? "";
-        return `${key}: ${valueText(object, key)}`;
-      })
-    : [
-        `min: ${valueText(object, "min") ?? "0"}`,
-        `max: ${valueText(object, "max") ?? "100"}`,
-        ...(valueText(object, "step") !== undefined ? [`step: ${valueText(object, "step")}`] : []),
-      ];
-  const out: string[] = [];
-  let placed = false;
+  if (!props.some((p) => isRangeProp(p) || isLabel(p))) return;
+  const range = `range: { ${rangeParts(object, props).join(", ")} }`;
+  const members: string[] = [];
   for (const prop of props) {
     if (isLabel(prop)) continue;
-    if (!isRange(prop)) out.push(prop.getText());
-    else if (!placed) {
-      out.push(`range: { ${parts.join(", ")} }`);
-      placed = true;
-    }
+    if (!isRangeProp(prop)) members.push(prop.getText());
+    else if (!members.includes(range)) members.push(range);
   }
-  const multiline = object.getText().includes("\n");
-  const inner = props[0] ? lineIndent(object, props[0].getStart()) : "";
-  const text = multiline
-    ? `{\n${inner}${out.join(`,\n${inner}`)},\n${lineIndent(object, object.getEnd() - 1)}}`
-    : `{ ${out.join(", ")} }`;
-  const labelled = props.some(isLabel);
-  const note = spread ? SPREAD_BOUNDS : labelled ? LABEL_GONE : undefined;
+  const note = props.some(isRangeSpread)
+    ? SPREAD_BOUNDS
+    : props.some(isLabel)
+      ? LABEL_GONE
+      : undefined;
   plan.edits.push({
     start: object.getStart(),
     end: object.getEnd(),
-    text,
+    text: objectText(object, members),
     ...(note ? { status: "check" as const, message: note } : { status: "done" as const }),
   });
 }
