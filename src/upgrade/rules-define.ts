@@ -52,4 +52,21 @@ export const C_DEFINE_RULES = [
     },
     names: NONE,
   },
+  {
+    id: "C-definition-reads",
+    kind: "check",
+    family: "C",
+    title: "A widget definition is sealed",
+    before: "def.validate, def.defaultConfig, def.schema, def.configVersion and every other field",
+    after: "readDefinition(def).validate, listed",
+    why: "Authors do not read definitions. A test that needs one imports readDefinition from @glasshome/widget-sdk/host; widget code drops the read.",
+    example: {
+      lang: "ts",
+      before:
+        'import porch from "../src/porch";\nexpect(porch.validate(porch.defaultConfig).ok).toBe(true);',
+      after:
+        'import { readDefinition } from "@glasshome/widget-sdk/host";\nimport porch from "../src/porch";\nexpect(readDefinition(porch).validate(readDefinition(porch).defaultConfig).ok).toBe(true);',
+    },
+    names: NONE,
+  },
 ] as const satisfies readonly UpgradeRule[];

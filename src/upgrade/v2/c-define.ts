@@ -293,3 +293,90 @@ export const migrateSteps: RuleImpl = {
     });
   },
 };
+
+const DEFINITION_FIELDS = new Set([
+  "validate",
+  "defaultConfig",
+  "schema",
+  "configVersion",
+  "manifest",
+  "component",
+  "migrate",
+  "check",
+  "messages",
+]);
+const HOST = "@glasshome/widget-sdk/host";
+const SEALED =
+  "Authors do not read definitions. A test that needs one imports readDefinition from @glasshome/widget-sdk/host; widget code drops the read.";
+
+function isDefineCall(node: Node): boolean {
+  const call = unwrapParens(node);
+  if (!Node.isCallExpression(call)) return false;
+  const callee = call.getExpression();
+  const defines = localNames(call.getSourceFile(), [SDK], "defineWidget");
+  return Node.isIdentifier(callee) && defines.includes(callee.getText());
+}
+
+function exportsDefinition(file: SourceFile | undefined): boolean {
+  return (file?.getExportAssignments() ?? []).some(
+    (exported) => !exported.isExportEquals() && isDefinition(exported.getExpression()),
+  );
+}
+
+function isDefinition(node: Node): boolean {
+  if (isDefineCall(node)) return true;
+  if (!Node.isIdentifier(node)) return false;
+  return (node.getSymbol()?.getDeclarations() ?? []).some((decl) => {
+    if (Node.isVariableDeclaration(decl)) {
+      const init = decl.getInitializer();
+      return init !== undefined && isDefineCall(init);
+    }
+    if (!Node.isImportClause(decl) || decl.getDefaultImport() === undefined) return false;
+    const from = decl.getParent();
+    return Node.isImportDeclaration(from) && exportsDefinition(from.getModuleSpecifierSourceFile());
+  });
+}
+
+function definitionReads(file: SourceFile): Node[] {
+  const reads: Node[] = [];
+  for (const access of file.getDescendantsOfKind(SyntaxKind.PropertyAccessExpression)) {
+    if (DEFINITION_FIELDS.has(access.getName()) && isDefinition(access.getExpression())) {
+      reads.push(access.getExpression());
+    }
+  }
+  for (const decl of file.getDescendantsOfKind(SyntaxKind.VariableDeclaration)) {
+    const pattern = decl.getNameNode();
+    const init = decl.getInitializer();
+    if (!Node.isObjectBindingPattern(pattern) || !init || !isDefinition(init)) continue;
+    const named = pattern
+      .getElements()
+      .some((el) => DEFINITION_FIELDS.has(el.getPropertyNameNode()?.getText() ?? el.getName()));
+    if (named) reads.push(init);
+  }
+  return reads;
+}
+
+export const definitionReadsRule: RuleImpl = {
+  source(file, ctx) {
+    return rewriteFile(ctx, file, "C-definition-reads", (_file, imports) => {
+      const plan: Plan = { edits: [], held: [] };
+      const reads = definitionReads(file);
+      if (!reads.length) return plan;
+      const reader = imports.local("readDefinition", [HOST], HOST);
+      for (const read of reads) {
+        if (!reader) {
+          plan.held.push({ start: read.getStart(), status: "fix", message: SEALED });
+          continue;
+        }
+        plan.edits.push({
+          start: read.getStart(),
+          end: read.getEnd(),
+          text: `${reader}(${read.getText()})`,
+          status: "check",
+          message: SEALED,
+        });
+      }
+      return plan;
+    });
+  },
+};

@@ -47,6 +47,7 @@ const WIDGET_RULES = new Set<string>([
   "C-watch-shapes",
   "C-widget-props",
   "C-migrate-steps",
+  "C-definition-reads",
   "C-sheet-parts",
   "C-section-rows",
   "C-choice",

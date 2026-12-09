@@ -94,7 +94,7 @@ import { defaultSize, derivedExample, derivedGrants, messagesRule, nameFolder } 
 import { grantServices } from "./derived-services";
 import { bareKeys, exampleIds, pkgScope } from "./derived-keys";
 import { sectionRows, sheetParts } from "./c-sheet-parts";
-import { migrateSteps, watchShapes, widgetProps } from "./c-define";
+import { definitionReadsRule, migrateSteps, watchShapes, widgetProps } from "./c-define";
 import {
   entityOne,
   hassField,
@@ -268,6 +268,7 @@ export const RULE_IMPLS = {
   "C-watch-shapes": watchShapes,
   "C-widget-props": widgetProps,
   "C-migrate-steps": migrateSteps,
+  "C-definition-reads": definitionReadsRule,
   "C-picture": pictureRule,
   "C-attribute-read": attributeReadRule,
   "C-view-fields": viewFields,
