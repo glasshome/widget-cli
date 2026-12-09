@@ -8,6 +8,7 @@ import { renderScaffold } from "../scaffold/render";
 import {
   commandCalls,
   deriveCapabilities,
+  entityQueries,
   hassCalls,
   homeReads,
   sheetRows,
@@ -392,4 +393,36 @@ test("filtered targets, bound accessors, memos, helpers and component props reac
   ).toEqual(
     ["heat:setpoint", "locks:locked", "player:seek", "player:volume", "locks:color"].sort(),
   );
+});
+
+test("an entity field nested in a list reads its kind", () => {
+  const nested = {
+    type: "object",
+    properties: {
+      nodes: {
+        type: "array",
+        items: { oneOf: [{ properties: { level: { type: "string", domain: "sensor" } } }] },
+      },
+    },
+  };
+  expect(deriveCapabilities({ schema: nested, calls: [], reads: [] }).capabilities).toEqual([
+    { domain: "sensor", access: "read" },
+  ]);
+});
+
+test("a kind query reads its kind", () => {
+  const dir = writeRun({
+    "src/q/index.tsx": `import { defineWidget, useEntities } from "@glasshome/widget-sdk";
+function Q() {
+  const sensors = useEntities({ kind: "sensor" });
+  const lamps = useEntities(() => ({ kind: "light", area: "kitchen" }));
+  return <b>{sensors().length + lamps().length}</b>;
+}
+export default defineWidget({ manifest: { icon: "mdi:x" }, component: Q });
+`,
+  });
+  expect(entityQueries(join(dir, "src/q"))).toEqual(["sensor", "light"]);
+  expect(
+    deriveCapabilities({ schema: empty, calls: [], reads: [], queried: ["sensor"] }).capabilities,
+  ).toEqual([{ domain: "sensor", access: "read" }]);
 });
