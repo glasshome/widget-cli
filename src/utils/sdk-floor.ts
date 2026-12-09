@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { type DashRelease, dashRequirement } from "@glasshome/widget-contract/dash-releases";
 import { deriveFloor, releasesInChangelog } from "@glasshome/widget-contract/sdk-floor";
+import { historyAtRelease, sdkRelease } from "@glasshome/widget-contract/sdk-version";
 import { gt, minVersion, validRange } from "semver";
 import type { CliRefusal } from "../cli/codes";
 import { fetchDashReleases } from "./hub-api";
@@ -89,8 +90,8 @@ const isKeptReason = (why: string): why is keyof typeof KEPT_BECAUSE =>
 function kept(buildSdk: string, why: keyof typeof KEPT_BECAUSE): Floor {
   return {
     ok: true,
-    floor: buildSdk,
-    notice: `Floor kept at ${buildSdk}: ${KEPT_BECAUSE[why]}`,
+    floor: sdkRelease(buildSdk),
+    notice: `Floor kept at ${sdkRelease(buildSdk)}: ${KEPT_BECAUSE[why]}`,
   };
 }
 
@@ -106,8 +107,8 @@ function floorOf(cwd: string, widgetName: string): Floor {
 
   const result = deriveFloor({
     code,
-    history: record.history,
-    buildSdk,
+    history: historyAtRelease(record.history, buildSdk),
+    buildSdk: sdkRelease(buildSdk),
     releases: record.releases,
   });
   if (result.kind === "incomplete") {

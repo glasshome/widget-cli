@@ -114,6 +114,19 @@ const ONLY_PRERELEASE = [
 ];
 
 describe("settleSdkFloor", () => {
+  test("an SDK installed as a release candidate floors at its release", async () => {
+    releases = [release("1.6.0", "stable", "2.0.0")];
+    const dir = project({
+      files: { "demo/index.js": PLAIN },
+      sdkVersion: "2.0.0-rc.1",
+      history: { "2.0.0-rc.1": ["Widget"] },
+    });
+    expect(await settleSdkFloor(dir, "demo", hubUrl, recorder().deps)).toEqual({
+      ok: true,
+      floor: "^2.0.0",
+    });
+  });
+
   test("writes the floor derived from the bundle, an inlined dynamic import included, and prints the reach", async () => {
     releases = [
       release("1.2.0", "stable", "1.4.0"),
