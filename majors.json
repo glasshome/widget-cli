@@ -3,69 +3,9 @@
   "package": "widget-cli",
   "open": [
     {
-      "id": "D-23",
-      "targets": ["widget-sdk@2.0.0", "widget-cli@1.0.0"],
-      "what": "Compiler cap"
-    },
-    {
-      "id": "D-40",
-      "targets": ["widget-cli@1.0.0"],
-      "what": "Stage manifest sdkVersions"
-    },
-    {
-      "id": "D-42",
-      "targets": ["widget-sdk@2.0.0", "widget-cli@1.0.0"],
-      "what": "manifest.json readers read the build, fail on zero widgets"
-    },
-    {
-      "id": "D-43",
-      "targets": ["widget-contract@1.0.0", "widget-cli@1.0.0"],
-      "what": "Publish wire takes bump"
-    },
-    {
-      "id": "D-45",
-      "targets": ["widget-cli@1.0.0"],
-      "what": "^2 preview before dash 1.6 stable"
-    },
-    {
-      "id": "D-79",
-      "targets": ["widget-cli@1.0.0"],
-      "what": "Codes and exit status"
-    },
-    {
-      "id": "D-85",
-      "targets": ["widget-cli@1.0.0"],
-      "what": "Release track next, one install story"
-    },
-    {
       "id": "L-C-055",
       "targets": ["widget-sdk@2.0.0", "widget-cli@1.0.0"],
       "what": "the installed guide teaches the dialog-part spread, `useMaterial().terms` and a build warning that no longer exists"
-    },
-    {
-      "id": "L-C-061",
-      "targets": ["widget-cli@1.0.0"],
-      "what": "widget-cli 1.0 builds SDK 2 projects only; an older project keeps CLI 0.23, and `upgrade` moves it to SDK 2"
-    },
-    {
-      "id": "L-W-072",
-      "targets": ["widget-cli@1.0.0"],
-      "what": "CLI never auto-selects a scope: without --scope it prompts; non-interactive run without --scope fails"
-    },
-    {
-      "id": "L-W-188",
-      "targets": ["widget-sdk@2.0.0", "widget-cli@1.0.0"],
-      "what": "widget-cli 1.0: Vite peer ^8 or ^9, SDK as a peer, Solid plugins optional peers, no SDK or sync-layer runtime deps"
-    },
-    {
-      "id": "L-W-192",
-      "targets": ["widget-cli@1.0.0"],
-      "what": "Release track open: one release at landing, no prereleases, no 1.x backports (default), or prereleases on next"
-    },
-    {
-      "id": "L-W-204",
-      "targets": ["widget-cli@1.0.0"],
-      "what": "Dash owes a preview stage per SDK major; widget-cli preview refuses a stage whose SDK is outside the widget range"
     }
   ]
 }
