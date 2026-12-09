@@ -12,6 +12,7 @@
 import { copyFileSync, rmSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import type { CapabilityGrant } from "@glasshome/widget-contract";
+import type { DefinitionFields } from "@glasshome/widget-sdk/host";
 
 export interface ExampleConfigIssue {
   index: number;
@@ -58,10 +59,7 @@ export async function conditionProblemsOf(
   return sdk.conditionProblems?.(schema) ?? [];
 }
 
-type Validate = (config: unknown) => {
-  ok: boolean;
-  issues?: Array<{ path: (string | number)[]; message: string }>;
-};
+type Validate = DefinitionFields["validate"];
 
 /**
  * Check every example's config against the widget's own `validate`.
@@ -135,13 +133,11 @@ export async function installDom(): Promise<void> {
   }
 }
 
+/** A built bundle's default export: the fields `readDefinition` reads, unchecked, since any bundle can load here. */
 interface WidgetModule {
-  default?: {
+  default?: Partial<Pick<DefinitionFields, "configVersion" | "defaultConfig" | "validate">> & {
     manifest?: WidgetIntrospection["manifest"];
     schema?: { properties?: object };
-    defaultConfig?: Record<string, unknown>;
-    configVersion?: number;
-    validate?: Validate;
   };
 }
 
