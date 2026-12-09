@@ -12,7 +12,7 @@ interface DiscoveredWidget {
 export const isSharedFolder = (name: string) => name === "common" || name.startsWith("_");
 
 /** A widget is `src/<w>/index.tsx`. */
-export function discoverWidgets(srcDir: string): DiscoveredWidget[] {
+export function widgetEntries(srcDir: string): DiscoveredWidget[] {
   if (!existsSync(srcDir)) return [];
   return readdirSync(srcDir)
     .sort()
@@ -26,7 +26,7 @@ export function discoverWidgets(srcDir: string): DiscoveredWidget[] {
 
 /** The published manifest of every discovered widget the build has written. */
 function registryEntries(srcDir: string, outDir: string): unknown[] {
-  return discoverWidgets(srcDir).flatMap(({ name }) => {
+  return widgetEntries(srcDir).flatMap(({ name }) => {
     const paths = widgetDistPaths(outDir, name);
     if (!existsSync(paths.manifest)) return [];
     const parsed = widgetManifestSchema.safeParse(

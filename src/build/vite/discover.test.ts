@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { discoverWidgets, generateRegistry } from "./discover";
+import { widgetEntries, generateRegistry } from "./discover";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -43,13 +43,13 @@ describe("generateRegistry", () => {
   });
 });
 
-describe("discoverWidgets", () => {
+describe("widgetEntries", () => {
   test("a widget is src/<w>/index.tsx; common and _ folders are shared code", () => {
     const root = mkdtempSync(join(tmpdir(), "discover-"));
     dirs.push(root);
     for (const dir of ["clock", "common", "_art", "notes"]) mkdirSync(join(root, dir));
     for (const dir of ["clock", "common", "_art"]) writeFileSync(join(root, dir, "index.tsx"), "");
     writeFileSync(join(root, "notes", "manifest.json"), "{}");
-    expect(discoverWidgets(root).map((w) => w.name)).toEqual(["clock"]);
+    expect(widgetEntries(root).map((w) => w.name)).toEqual(["clock"]);
   });
 });

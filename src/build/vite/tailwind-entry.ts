@@ -5,7 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import type { Features as LightningFeatures } from "lightningcss";
 import { intersects, validRange } from "semver";
 import type { Plugin } from "vite";
-import { discoverWidgets } from "./discover";
+import { widgetEntries } from "./discover";
 import { normalizePath } from "./normalize-path";
 
 const BUILD_CACHE_DIR = "node_modules/.cache/glasshome-widgets";
@@ -26,7 +26,7 @@ function resolveExported(root: string, specifier: string): string | null {
 export function widgetProjectScanDirs(srcDir: string, widgetEntry: string): string[] {
   const src = resolve(srcDir);
   const own = dirname(widgetEntry);
-  const siblings = new Set(discoverWidgets(src).map((w) => dirname(w.entry)));
+  const siblings = new Set(widgetEntries(src).map((w) => dirname(w.entry)));
   const shared = readdirSync(src, { withFileTypes: true })
     .filter((e) => e.isDirectory())
     .map((e) => join(src, e.name))

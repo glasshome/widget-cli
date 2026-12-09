@@ -4,7 +4,7 @@ import solid from "@solidjs/vite-plugin";
 import type { InlineConfig, Plugin } from "vite";
 import { catalogImportPlugin } from "./catalog-import";
 import { derivedMessagesPlugin } from "./derived-messages";
-import { discoverWidgets, generateRegistry, isSharedFolder } from "./discover";
+import { widgetEntries, generateRegistry, isSharedFolder } from "./discover";
 import {
   guestSurfaceGuard,
   isWidgetExternal,
@@ -71,7 +71,7 @@ export async function buildWidgets(
   const srcDir = resolve(root, options?.srcDir ?? "src");
   const outDir = resolve(root, options?.outDir ?? "dist");
 
-  let widgets = discoverWidgets(srcDir);
+  let widgets = widgetEntries(srcDir);
   if (widgets.length === 0) {
     console.warn("[glasshome-widgets] No widgets found in", srcDir);
     return {};
