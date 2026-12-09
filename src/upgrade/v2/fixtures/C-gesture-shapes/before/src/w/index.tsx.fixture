@@ -1,0 +1,19 @@
+import { PanelRow, useWidgetGestures, Widget } from "@glasshome/widget-sdk";
+
+declare function show(): void;
+declare function set(v: number): void;
+declare const v: () => number;
+
+export default function W() {
+  const g = useWidgetGestures(() => ({ tap: show, hold: { action: show }, slide: { value: v(), onChange: set, min: 16, max: 30 } }));
+  const h = useWidgetGestures(() => ({ hold: { action: show, delay: 500 } }));
+  const s = { value: v(), onChange: set, min: 16, max: 30 };
+  return (
+    <Widget slide={{ value: v(), onChange: set, max: 10 }}>
+      <div ref={g.bindElement} />
+      <div ref={h.bindElement} />
+      <PanelRow icon="mdi:x" name="Heat" slide={{ value: v(), onChange: set, min: 7, max: 35, step: 0.5, label: "Target" }} />
+      <Widget slide={s} nested />
+    </Widget>
+  );
+}

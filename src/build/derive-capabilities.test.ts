@@ -332,3 +332,64 @@ test("sheet rows count as a control site", () => {
   expect(unused([{ domains: ["lock"] }])).toEqual([]);
   expect(unused([{ domains: ["cover"] }])).toHaveLength(1);
 });
+
+const SHAPES_WIDGET = `import { defineWidget, field, useEntities, useEntity, useEntityCommand, Widget, type WidgetProps } from "@glasshome/widget-sdk";
+import { createMemo } from "solid-js";
+import { useThermostat } from "../common/use-thermostat";
+import { Panel } from "./panel";
+import { Colours } from "./colours";
+const settings = { locks: field.entities("lock"), heat: field.entities("climate"), player: field.entities("media_player"), lamps: field.entities("light") };
+function W(props: WidgetProps<typeof settings>) {
+  const locks = useEntities(() => props.config.locks);
+  const lock = useEntityCommand(() => locks().filter((e) => e.state !== "locked"), "locked");
+  const heats = useEntities(() => props.config.heat);
+  const heat = createMemo(() => heats()[0]);
+  useThermostat(heat);
+  const playerId = () => props.config.player[0] ?? "";
+  const player = useEntity(playerId);
+  const volume = useEntityCommand(player, "volume");
+  return <Widget sheet={(scope) => <Colours lamps={scope()} />}><Panel entity={player()} /></Widget>;
+}
+export default defineWidget({ manifest: { icon: "mdi:x" }, settings, component: W });
+`;
+
+const SHAPES_PANEL = `import { type EntityView, useEntityCommand } from "@glasshome/widget-sdk";
+export function Panel(props: { entity: EntityView | undefined }) {
+  const target = () => props.entity;
+  useEntityCommand(target, "seek");
+  return null;
+}
+`;
+
+const SHAPES_COLOURS = `import { type EntityView, useEntityCommand } from "@glasshome/widget-sdk";
+export function Colours(props: { lamps: readonly EntityView[] }) {
+  const targets = (can: (e: EntityView) => boolean) => () => {
+    const anyOn = props.lamps.some((e) => e.state === "on");
+    return props.lamps.filter((e) => can(e) && (!anyOn || e.state === "on"));
+  };
+  useEntityCommand(targets((e) => e.can.color === true), "color");
+  return null;
+}
+`;
+
+const SHAPES_THERMOSTAT = `import { type EntityView, useEntityCommand } from "@glasshome/widget-sdk";
+export function useThermostat(entity: () => EntityView | undefined) {
+  return useEntityCommand(entity, "setpoint");
+}
+`;
+
+test("filtered targets, bound accessors, memos, helpers and component props reach their field", () => {
+  const dir = writeRun({
+    "src/w/index.tsx": SHAPES_WIDGET,
+    "src/w/panel.tsx": SHAPES_PANEL,
+    "src/w/colours.tsx": SHAPES_COLOURS,
+    "src/common/use-thermostat.ts": SHAPES_THERMOSTAT,
+  });
+  expect(
+    commandCalls(join(dir, "src/w"))
+      .map(({ field, command }) => `${field}:${command}`)
+      .sort(),
+  ).toEqual(
+    ["heat:setpoint", "locks:locked", "player:seek", "player:volume", "locks:color"].sort(),
+  );
+});

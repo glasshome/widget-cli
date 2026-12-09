@@ -15,6 +15,7 @@ const WIDGET_RULES = new Set<string>([
   "C-widget-gestures",
   "C-slide-fill",
   "C-slide-pace",
+  "C-gesture-shapes",
   "C-tile",
   "C-tone",
   "C-head-facts",

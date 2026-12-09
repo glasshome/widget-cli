@@ -180,10 +180,10 @@ test("C-copy replaces an expression-bodied handler's call and lists a stored res
 
 test("C-state-verdict leaves a comparison on anything but a state setter", async () => {
   const source = lines(
-    `import { useWidgetState } from ${SDK};`,
+    `import { useWidgetState, z } from ${SDK};`,
     "declare function go(): string;",
     "export function W() {",
-    '  const [a] = useWidgetState("a", 0);',
+    '  const [a] = useWidgetState("a", z.number(), 0);',
     '  return <b>{String(go() === "ok")}{a()}</b>;',
     "}",
   );
@@ -225,12 +225,12 @@ test("the whole rule set turns an SDK 1 widget into one a second run leaves alon
   writeFileSync(
     join(dir, "src/w/index.tsx"),
     lines(
-      `import { Widget, useMaterial, useWidgetContext, useWidgetDimensions, useReducedMotion, useWidgetState, isDark, asset, formatNumber } from ${SDK};`,
+      `import { Widget, useMaterial, useWidgetContext, useWidgetDimensions, useReducedMotion, useWidgetState, isDark, asset, formatNumber, z } from ${SDK};`,
       "export default function W(props) {",
       "  const ctx = useWidgetContext();",
       "  const dims = useWidgetDimensions();",
       "  const reduced = useReducedMotion();",
-      '  const [mode, setMode] = useWidgetState("mode", "auto");',
+      '  const [mode, setMode] = useWidgetState("mode", z.string(), "auto");',
       "  const ink = () => (isDark() ? useMaterial().terms.ink : asset('x.png'));",
       "  return <Widget>{ctx.dimensions().width}{dims().height}{String(reduced())}{mode()}{ink()}{formatNumber(1)}</Widget>;",
       "}",
@@ -241,6 +241,7 @@ test("the whole rule set turns an SDK 1 widget into one a second run leaves alon
   expect(first).toContain("useWidget");
   expect(first).not.toContain("useWidgetContext");
   expect(first).not.toContain("useWidgetDimensions");
+  expect(first).toContain('widget.state("mode", "auto")');
   expect((await runRules(dir)).edits).toBe(0);
 });
 
