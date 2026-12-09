@@ -325,6 +325,13 @@ function targetsOf(
   return found;
 }
 
+function literalWord(node: Node | undefined): string | null {
+  const word = unwrap(node);
+  return word && (Node.isStringLiteral(word) || Node.isNoSubstitutionTemplateLiteral(word))
+    ? word.getLiteralValue()
+    : null;
+}
+
 /** The kind a `useEntities({ kind })` query names, plain or as an accessor. */
 function queryKind(call: CallExpression): string | undefined {
   const arg = unwrap(call.getArguments()[0]);
@@ -361,20 +368,21 @@ export function parseCapabilityCalls(widgetDir: string): {
   const hass: Place[] = [];
   const sheet: { domains: string[] }[] = [];
   const queries: string[] = [];
+  const commandCall = (call: CallExpression): CommandCall[] => {
+    const [arg, word] = call.getArguments();
+    const command = literalWord(word);
+    return targetsOf(reachOf(arg, inClosure), firstEntity).map((target) => ({
+      ...target,
+      command,
+      ...place(call),
+    }));
+  };
   for (const file of files) {
-    for (const call of file.getDescendantsOfKind(ts.SyntaxKind.CallExpression)) {
-      const kind = isSdkCall(call, ["useEntities"]) && live(call) ? queryKind(call) : undefined;
+    const liveCalls = file.getDescendantsOfKind(ts.SyntaxKind.CallExpression).filter(live);
+    for (const call of liveCalls) {
+      const kind = isSdkCall(call, ["useEntities"]) ? queryKind(call) : undefined;
       if (kind !== undefined && !queries.includes(kind)) queries.push(kind);
-      if (!isSdkCall(call, ["useEntityCommand"]) || !live(call)) continue;
-      const [arg, word0] = call.getArguments();
-      const word = unwrap(word0);
-      const command =
-        word && (Node.isStringLiteral(word) || Node.isNoSubstitutionTemplateLiteral(word))
-          ? word.getLiteralValue()
-          : null;
-      for (const target of targetsOf(reachOf(arg, inClosure), firstEntity)) {
-        calls.push({ ...target, command, ...place(call) });
-      }
+      if (isSdkCall(call, ["useEntityCommand"])) calls.push(...commandCall(call));
     }
     reads.push(...readsIn(file, place, live));
     hass.push(...hassCallsIn(file, place, live));

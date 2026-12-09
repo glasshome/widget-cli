@@ -176,6 +176,23 @@ function usesOf(fn: Node, inside: (node: Node) => boolean): Use[] {
   });
 }
 
+/** A literal that names no entity: a string, an empty list, undefined. */
+const isNothing = (at: Node): boolean =>
+  Node.isStringLiteral(at) ||
+  Node.isNoSubstitutionTemplateLiteral(at) ||
+  (Node.isArrayLiteralExpression(at) && at.getElements().length === 0) ||
+  at.getText() === "undefined";
+
+/** The parts an expression's value may come from: the list of `list[i]`, either side of `??`, the right of a `&&` guard, both branches. */
+function valueParts(at: Node): Node[] | undefined {
+  if (Node.isElementAccessExpression(at)) return [at.getExpression()];
+  if (Node.isConditionalExpression(at)) return [at.getWhenTrue(), at.getWhenFalse()];
+  if (!Node.isBinaryExpression(at)) return undefined;
+  const op = at.getOperatorToken().getKind();
+  if (EITHER.has(op)) return [at.getLeft(), at.getRight()];
+  return op === ts.SyntaxKind.AmpersandAmpersandToken ? [at.getRight()] : undefined;
+}
+
 // The control-flow components whose child callback receives an item of one attribute.
 const FLOW_ITEM: Readonly<Record<string, string>> = { Show: "when", For: "each", Index: "each" };
 
@@ -213,26 +230,15 @@ class Tracer {
   private step(at: Node): Reach {
     const key = configKey(at);
     if (key) return { ...reach(), fields: new Set([key]) };
-    if (Node.isStringLiteral(at) || Node.isNoSubstitutionTemplateLiteral(at)) return reach();
-    if (Node.isArrayLiteralExpression(at) && at.getElements().length === 0) return reach();
-    if (at.getKind() === ts.SyntaxKind.UndefinedKeyword || at.getText() === "undefined")
-      return reach();
+    if (isNothing(at)) return reach();
     if (Node.isArrowFunction(at) || Node.isFunctionExpression(at)) {
-      if (at.getParameters().length > 0) return unseen();
-      return this.all(ownReturns(at));
+      return at.getParameters().length > 0 ? unseen() : this.all(ownReturns(at));
     }
     if (Node.isCallExpression(at)) return this.call(at);
-    if (Node.isElementAccessExpression(at)) return this.of(at.getExpression());
-    if (Node.isBinaryExpression(at)) {
-      const op = at.getOperatorToken().getKind();
-      if (EITHER.has(op)) return this.all([at.getLeft(), at.getRight()]);
-      // A guard's left side only decides whether the right side is the value.
-      if (op === ts.SyntaxKind.AmpersandAmpersandToken) return this.of(at.getRight());
-    }
-    if (Node.isConditionalExpression(at)) return this.all([at.getWhenTrue(), at.getWhenFalse()]);
     if (Node.isPropertyAccessExpression(at)) return this.prop(at);
     if (Node.isIdentifier(at)) return this.name(at);
-    return unseen();
+    const parts = valueParts(at);
+    return parts ? this.all(parts) : unseen();
   }
 
   private all(nodes: readonly (Node | undefined)[]): Reach {
