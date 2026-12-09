@@ -45,7 +45,7 @@
     {
       "id": "L-C-061",
       "targets": ["widget-cli@1.0.0"],
-      "what": "widget-cli 1.0 \"builds SDK 1 and SDK 2 widgets\"; `upgrade` stays within the installed major"
+      "what": "widget-cli 1.0 builds SDK 2 projects only; an older project keeps CLI 0.23, and `upgrade` moves it to SDK 2"
     },
     {
       "id": "L-W-072",
