@@ -5,6 +5,7 @@ import { Node, type ObjectLiteralExpression, type SourceFile } from "ts-morph";
 import {
   commandCalls,
   type CommandCall,
+  entityQueries,
   hassCalls,
   type HomeRead,
   homeReads,
@@ -129,6 +130,7 @@ export interface Reads {
   reads: HomeRead["field"][];
   hass: { file: string; line: number }[];
   sheet: { domains: string[] }[];
+  queried: string[];
 }
 
 /** The build's own readers over the project's current text, written to a scratch tree. */
@@ -149,6 +151,7 @@ export function readCode(file: SourceFile, ctx: RuleContext, folder: string): Re
       reads: [...new Set(homeReads(dir).map((read) => read.field))],
       hass: hassCalls(dir),
       sheet: sheetRows(dir),
+      queried: entityQueries(dir),
     };
   } finally {
     rmSync(scratch, { recursive: true, force: true });

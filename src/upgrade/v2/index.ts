@@ -74,6 +74,7 @@ import { activeRule, contentRule, glyphRule, headFacts, tileRule, toneRule } fro
 import { debugExtras, emptyState, groupRows, titleField } from "./c-group";
 import { commandOptions, commandRule, confirmRule, serviceShortcuts } from "./c-command";
 import { slidePace, slideFill, widgetGestures } from "./c-gestures";
+import { gestureShapes } from "./c-gesture-shapes";
 import { sheetAbsent, widgetSheet, widgetWrap } from "./c-sheet";
 import { deadProps, gesturesRef, statusValue, uiDoors, variantRule, widgetParts } from "./c-shell";
 import {
@@ -304,6 +305,7 @@ export const RULE_IMPLS = {
   "C-widget-gestures": widgetGestures,
   "C-slide-fill": slideFill,
   "C-slide-pace": slidePace,
+  "C-gesture-shapes": gestureShapes,
   "C-tone": toneRule,
   "C-head-facts": headFacts,
   "C-glyph": glyphRule,

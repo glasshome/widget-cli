@@ -12,6 +12,7 @@ import { projectSdkRefusal } from "../utils/widget-build";
 import {
   commandCalls,
   deriveCapabilities,
+  entityQueries,
   hassCalls,
   homeReads,
   sheetRows,
@@ -172,6 +173,7 @@ function writeDerivedCapabilities(cwd: string, name: string): ReportItem[] {
     schema: manifest.schema as Record<string, unknown> | undefined,
     calls: commandCalls(widgetDir),
     reads: [...new Set(homeReads(widgetDir).map((read) => read.field))],
+    queried: entityQueries(widgetDir),
     hass: hassCalls(widgetDir),
     sheet: sheetRows(widgetDir),
     widgetFile: `src/${name}/index.tsx`,

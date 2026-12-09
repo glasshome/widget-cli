@@ -3,7 +3,6 @@ import { isKind } from "@glasshome/widget-contract";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import {
   type CallExpression,
-  type Expression,
   type JsxOpeningElement,
   type JsxSelfClosingElement,
   Node,
@@ -12,12 +11,16 @@ import {
   type SourceFile,
   ts,
 } from "ts-morph";
+import {
+  boundInitializer,
+  isSdkCall,
+  isSdkModule,
+  type Reach,
+  reachOf,
+  unwrap,
+} from "./command-targets";
 import type { CommandCall, HomeRead } from "./derive-capabilities";
 import { HOOK_READS } from "./vite/schema-guard";
-
-const SDK = "@glasshome/widget-sdk";
-const isSdkModule = (specifier: string | undefined) =>
-  specifier === SDK || specifier === `${SDK}/hass`;
 
 const EXTENSIONS = [".tsx", ".ts", ".jsx", ".js"];
 
@@ -136,83 +139,7 @@ function reachable(entry: SourceFile | undefined): Live {
   };
 }
 
-const unwrap = (node: Node | undefined): Node | undefined => {
-  let at = node;
-  while (
-    at &&
-    (Node.isParenthesizedExpression(at) || Node.isAsExpression(at) || Node.isNonNullExpression(at))
-  ) {
-    at = at.getExpression();
-  }
-  return at;
-};
-
 const declarationsOf = (node: Node): Node[] => node.getSymbol()?.getDeclarations() ?? [];
-
-function isSdkName(callee: Node, names: readonly string[]): boolean {
-  if (Node.isIdentifier(callee)) {
-    return declarationsOf(callee).some(
-      (decl) =>
-        Node.isImportSpecifier(decl) &&
-        isSdkModule(decl.getImportDeclaration().getModuleSpecifierValue()) &&
-        names.includes(decl.getName()),
-    );
-  }
-  if (Node.isPropertyAccessExpression(callee) && names.includes(callee.getName())) {
-    return declarationsOf(callee.getExpression()).some(
-      (decl) =>
-        Node.isNamespaceImport(decl) &&
-        decl.getFirstAncestorByKind(ts.SyntaxKind.ImportDeclaration)?.getModuleSpecifierValue() ===
-          SDK,
-    );
-  }
-  return false;
-}
-
-const isSdkCall = (node: Node | undefined, names: readonly string[]): node is CallExpression =>
-  node !== undefined && Node.isCallExpression(node) && isSdkName(node.getExpression(), names);
-
-const boundInitializer = (identifier: Node): Node | undefined => {
-  for (const decl of declarationsOf(identifier)) {
-    if (Node.isVariableDeclaration(decl)) return unwrap(decl.getInitializer());
-  }
-  return undefined;
-};
-
-function firstParameterOf(identifier: Node): Node | undefined {
-  const decl = declarationsOf(identifier).find((decl) => Node.isParameterDeclaration(decl));
-  const owner = decl?.getParent();
-  return decl && owner && Node.isParametered(owner) && owner.getParameters()[0] === decl
-    ? owner
-    : undefined;
-}
-
-/** `X` for `p.config.X` where `p` is a function's first parameter. */
-function configKey(expression: Node | undefined): string | null {
-  const node = unwrap(expression);
-  if (!node || !Node.isPropertyAccessExpression(node)) return null;
-  const config = node.getExpression();
-  if (!Node.isPropertyAccessExpression(config) || config.getName() !== "config") return null;
-  const owner = config.getExpression();
-  return Node.isIdentifier(owner) && firstParameterOf(owner) ? node.getName() : null;
-}
-
-const arrowBody = (node: Node | undefined): Node | undefined => {
-  const arrow = unwrap(node);
-  return arrow && Node.isArrowFunction(arrow) && arrow.getParameters().length === 0
-    ? arrow.getBody()
-    : undefined;
-};
-
-function isSheetCallback(owner: Node): boolean {
-  const parent = owner.getParent();
-  if (Node.isPropertyAssignment(parent)) return parent.getName() === "sheet";
-  return (
-    Node.isJsxExpression(parent) &&
-    Node.isJsxAttribute(parent.getParent()) &&
-    (parent.getParent() as import("ts-morph").JsxAttribute).getNameNode().getText() === "sheet"
-  );
-}
 
 function settingsValue(definition: ObjectLiteralExpression): Node | undefined {
   const prop = definition.getProperty("settings");
@@ -259,23 +186,6 @@ function firstEntityField(settings: ObjectLiteralExpression | undefined): string
     }
   }
   return null;
-}
-
-function fieldOf(
-  target: Expression | undefined,
-  firstEntity: () => string | null,
-): { field: string | null; scope?: true } {
-  const node = unwrap(target);
-  if (!node) return { field: null };
-  const direct = configKey(arrowBody(node));
-  if (direct) return { field: direct };
-  if (!Node.isIdentifier(node)) return { field: null };
-  const bound = boundInitializer(node);
-  if (isSdkCall(bound, ["useEntity", "useEntities"])) {
-    return { field: configKey(arrowBody(bound.getArguments()[0])) };
-  }
-  const owner = firstParameterOf(node);
-  return owner && isSheetCallback(owner) ? { field: firstEntity(), scope: true } : { field: null };
 }
 
 function isHomeAccessor(node: Node | undefined): boolean {
@@ -402,11 +312,37 @@ function sheetRowsIn(file: SourceFile, live: Live): { domains: string[] }[] {
   return found;
 }
 
+/** One call per field the target reaches, the scope's first entity, and a loose call when part of it is unseen. */
+function targetsOf(
+  reach: Reach,
+  firstEntity: () => string | null,
+): { field: string | null; scope?: true }[] {
+  const found: { field: string | null; scope?: true }[] = [...reach.fields].map((field) => ({
+    field,
+  }));
+  if (reach.scope) found.push({ field: firstEntity(), scope: true });
+  if (reach.unseen || found.length === 0) found.push({ field: null });
+  return found;
+}
+
+/** The kind a `useEntities({ kind })` query names, plain or as an accessor. */
+function queryKind(call: CallExpression): string | undefined {
+  const arg = unwrap(call.getArguments()[0]);
+  const body = arg && Node.isArrowFunction(arg) ? unwrap(arg.getBody()) : arg;
+  if (!body || !Node.isObjectLiteralExpression(body)) return undefined;
+  const prop = body.getProperty("kind");
+  const value = Node.isPropertyAssignment(prop) ? unwrap(prop.getInitializer()) : undefined;
+  return value && Node.isStringLiteral(value) && isKind(value.getLiteralValue())
+    ? value.getLiteralValue()
+    : undefined;
+}
+
 export function parseCapabilityCalls(widgetDir: string): {
   calls: CommandCall[];
   reads: HomeRead[];
   hass: Place[];
   sheet: { domains: string[] }[];
+  queries: string[];
 } {
   const root = resolve(widgetDir, "../..");
   const files = closureOf(resolve(widgetDir), root);
@@ -418,27 +354,31 @@ export function parseCapabilityCalls(widgetDir: string): {
   const firstEntity = () =>
     first === undefined ? (first = firstEntityField(settingsOf(files))) : first;
   const live = reachable(files[0]);
+  const closure = new Set(files);
+  const inClosure = (node: Node) => closure.has(node.getSourceFile());
   const calls: CommandCall[] = [];
   const reads: HomeRead[] = [];
   const hass: Place[] = [];
   const sheet: { domains: string[] }[] = [];
+  const queries: string[] = [];
   for (const file of files) {
     for (const call of file.getDescendantsOfKind(ts.SyntaxKind.CallExpression)) {
+      const kind = isSdkCall(call, ["useEntities"]) && live(call) ? queryKind(call) : undefined;
+      if (kind !== undefined && !queries.includes(kind)) queries.push(kind);
       if (!isSdkCall(call, ["useEntityCommand"]) || !live(call)) continue;
-      const [target, command] = call.getArguments();
-      const word = unwrap(command);
-      calls.push({
-        ...fieldOf(target as Expression | undefined, firstEntity),
-        command:
-          word && (Node.isStringLiteral(word) || Node.isNoSubstitutionTemplateLiteral(word))
-            ? word.getLiteralValue()
-            : null,
-        ...place(call),
-      });
+      const [arg, word0] = call.getArguments();
+      const word = unwrap(word0);
+      const command =
+        word && (Node.isStringLiteral(word) || Node.isNoSubstitutionTemplateLiteral(word))
+          ? word.getLiteralValue()
+          : null;
+      for (const target of targetsOf(reachOf(arg, inClosure), firstEntity)) {
+        calls.push({ ...target, command, ...place(call) });
+      }
     }
     reads.push(...readsIn(file, place, live));
     hass.push(...hassCallsIn(file, place, live));
     sheet.push(...sheetRowsIn(file, live));
   }
-  return { calls, reads, hass, sheet };
+  return { calls, reads, hass, sheet, queries };
 }

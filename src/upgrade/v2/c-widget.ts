@@ -1,4 +1,11 @@
-import { type Identifier, type JsxAttribute, Node, type SourceFile, SyntaxKind } from "ts-morph";
+import {
+  type CallExpression,
+  type Identifier,
+  type JsxAttribute,
+  Node,
+  type SourceFile,
+  SyntaxKind,
+} from "ts-morph";
 import type { RuleImpl } from "./engine";
 import { Hoister, importedCalls, localsOf, scopeFunction, SDK, WIDGET } from "./sdk-kit";
 import { callRule, lineRange, wrapped } from "./sdk-syntax";
@@ -68,14 +75,17 @@ function rootName(expr: Node): string | undefined {
   return Node.isIdentifier(cur) ? cur.getText() : undefined;
 }
 
+const zodRooted = (call: CallExpression, arg: Node | undefined): boolean =>
+  !!arg && localsOf(call.getSourceFile(), [SDK], "z").includes(rootName(arg) ?? "");
+
 export const useWidgetState = callRule({
   rule: "C-use-widget-state",
   hook: "useWidgetState",
   door: WIDGET,
-  accept(call) {
-    const schema = call.getArguments()[1];
-    const zeds = localsOf(call.getSourceFile(), [SDK], "z");
-    return call.getArguments().length >= 2 && !(schema && zeds.includes(rootName(schema) ?? ""));
+  accept: (call) => call.getArguments().length === 2,
+  hold: (call) => {
+    const args = call.getArguments();
+    return args.length === 3 && !zodRooted(call, args[1]);
   },
   callee: (widget) => `${widget}.state`,
 });

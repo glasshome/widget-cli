@@ -40,6 +40,9 @@ export const homeReads = (widgetDir: string): HomeRead[] => parsed(widgetDir).re
 /** Every Sheet part that runs commands on handed entities, with the kinds its literals name. */
 export const sheetRows = (widgetDir: string): { domains: string[] }[] => parsed(widgetDir).sheet;
 
+/** Every kind a `useEntities({ kind })` query in the code the entry reaches names. */
+export const entityQueries = (widgetDir: string): string[] => parsed(widgetDir).queries;
+
 /** Every `useHass().callService` in the code the entry reaches. */
 export const hassCalls = (widgetDir: string): { file: string; line: number }[] =>
   parsed(widgetDir).hass;
@@ -48,6 +51,7 @@ interface DeriveInput {
   schema: Record<string, unknown> | undefined;
   calls: readonly CommandCall[];
   reads: readonly (keyof typeof HOOK_READS)[];
+  queried?: readonly string[];
   authored?: readonly CapabilityGrant[];
   hass?: readonly { file: string; line: number }[];
   widgetFile?: string;
@@ -71,6 +75,16 @@ function fieldDomains(schema: DeriveInput["schema"]): Map<string, string> {
     if (typeof domain === "string") found.set(key, domain);
   }
   return found;
+}
+
+/** The domain of every entity field in the schema, those inside a list item included. */
+function schemaDomains(node: unknown): string[] {
+  if (node === null || typeof node !== "object") return [];
+  const own = (node as { domain?: unknown }).domain;
+  return [
+    ...(typeof own === "string" ? [own] : []),
+    ...Object.values(node).flatMap((child) => schemaDomains(child)),
+  ];
 }
 
 const orWords = (words: readonly string[]) => words.join(" or ");
@@ -172,6 +186,9 @@ function derivedFromCalls(
   for (const domain of domains.values()) derived.push({ domain, access: "read" });
   for (const field of input.reads) {
     derived.push({ domain: HOOK_READS[field].split(".")[0] as string, access: "read" });
+  }
+  for (const domain of [...schemaDomains(input.schema?.properties), ...(input.queried ?? [])]) {
+    derived.push({ domain, access: "read" });
   }
   const entityKinds = new Set(domains.values());
   for (const call of input.calls) {

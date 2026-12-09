@@ -47,6 +47,7 @@ function droppable(
       schema,
       calls: code.calls,
       reads: code.reads,
+      queried: code.queried,
       hass: code.hass,
       sheet: code.sheet,
       widgetFile: `src/${folder}/index.tsx`,

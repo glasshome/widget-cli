@@ -205,6 +205,8 @@ interface CallSpec {
   modules?: readonly string[];
   door?: Hoist;
   accept?(call: CallExpression): boolean;
+  /** A call the rule cannot rewrite and lists as `fix` with the rule's why, every run. */
+  hold?(call: CallExpression): boolean;
   text?(call: CallExpression, bound: string): string;
   callee?(bound: string): string;
   rename?: string;
@@ -256,6 +258,10 @@ export function callRule(spec: CallSpec): RuleImpl {
         const plan: Plan = { edits: [], held: [] };
         const hoister = new Hoister(file, imports);
         for (const call of importedCalls(file, modules, spec.hook)) {
+          if (spec.hold?.(call)) {
+            plan.held.push({ start: call.getStart(), status: "fix", message: ruleWhy(spec.rule) });
+            continue;
+          }
           if (spec.accept && !spec.accept(call)) continue;
           const edit = callEdit(spec, call, hoister, imports, plan);
           if (edit) plan.edits.push(edit);

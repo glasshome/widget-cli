@@ -132,7 +132,7 @@ export const C_HASS_RULES = [
     title: "`isEntityActive` becomes `on`",
     before: "isEntityActive(e), countActiveEntities(list)",
     after: "e?.on, list.filter((e) => e.on).length",
-    why: "on reads a climate as on in every mode but off. Check this matches what the widget showed.",
+    why: "on reads this kind's states differently from isEntityActive (a paused player, a moving cover, an armed alarm). Check this matches what the widget showed.",
     example: {
       lang: "tsx",
       before: "const heating = () => isEntityActive(heat());",

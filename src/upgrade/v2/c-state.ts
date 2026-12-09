@@ -1,3 +1,4 @@
+import { ON_MEANING, STATE_WORDS } from "@glasshome/widget-contract";
 import {
   type BinaryExpression,
   type CallExpression,
@@ -9,15 +10,28 @@ import type { RuleImpl } from "./engine";
 import { DATA_MODULES, importedCalls } from "./sdk-kit";
 import { wrapped } from "./sdk-syntax";
 import { type Edit, type Plan, rewriteFile } from "./solid-edit";
-import { asOperand } from "./solid-kit";
+import { asOperand, ruleWhy } from "./solid-kit";
 import { literalText, paren, viewOf, viewOfType } from "./view-kit";
 import { unwrapParens } from "./widget-kit";
 
 const LIVE_HELD = "SDK 2 reports no reading as state null. Compare the view's state with null.";
 const REACH_HELD = "unavailable never arrives as a state in SDK 2. Read the view's reach.";
-const ON_CAREFUL =
-  "on reads a climate as on in every mode but off. Check this matches what the widget showed.";
-const CAREFUL_KINDS = new Set(["climate", "water_heater", "sensor"]);
+const SDK1_ACTIVE = new Set(["on", "open", "locked", "home", "playing", "active"]);
+
+/** Kinds whose every state word reads on in SDK 2 exactly when SDK 1's isEntityActive read it active. */
+const SAME_ON = new Set(
+  Object.entries(STATE_WORDS).flatMap(([kind, words]) => {
+    const meaning = (
+      ON_MEANING as Record<string, readonly string[] | { except: readonly string[] }>
+    )[kind];
+    if (!words || !meaning) return [];
+    const on = (word: string) =>
+      Array.isArray(meaning)
+        ? meaning.includes(word)
+        : !("except" in meaning && meaning.except.includes(word));
+    return words.every((word) => on(word) === SDK1_ACTIVE.has(word)) ? [kind] : [];
+  }),
+);
 const WORDS = new Set(["unavailable", "unknown"]);
 const EQUAL = new Set([SyntaxKind.EqualsEqualsEqualsToken, SyntaxKind.EqualsEqualsToken]);
 const UNEQUAL = new Set([
@@ -238,8 +252,10 @@ export const fieldReach: RuleImpl = {
 const ACTIVE = "isEntityActive";
 const COUNT = "countActiveEntities";
 
-const carefulNote = (careful: boolean) =>
-  careful ? { status: "check" as const, message: ON_CAREFUL } : { status: "done" as const };
+const carefulNote = (kind: string | undefined) =>
+  kind !== undefined && SAME_ON.has(kind)
+    ? { status: "done" as const }
+    : { status: "check" as const, message: ruleWhy("C-entity-field-on") };
 
 function activeEdits(file: SourceFile, plan: Plan): void {
   for (const call of importedCalls(file, DATA_MODULES, ACTIVE)) {
@@ -250,7 +266,7 @@ function activeEdits(file: SourceFile, plan: Plan): void {
       start: call.getStart(),
       end: call.getEnd(),
       text: `(${asOperand(arg)}?.on ?? false)`,
-      ...carefulNote(kind !== undefined && CAREFUL_KINDS.has(kind)),
+      ...carefulNote(kind),
     });
   }
 }
@@ -266,7 +282,7 @@ function countEdits(file: SourceFile, plan: Plan): void {
       start: call.getStart(),
       end: call.getEnd(),
       text: `${asOperand(arg)}.filter((${param}) => ${param}.on).length`,
-      ...carefulNote(view.kind !== undefined && CAREFUL_KINDS.has(view.kind)),
+      ...carefulNote(view.kind),
     });
   }
 }

@@ -99,7 +99,7 @@ function wrappers(file: SourceFile): Wrapper[] {
   });
 }
 
-function configObject(call: Node): ObjectLiteralExpression | undefined {
+export function configObject(call: Node): ObjectLiteralExpression | undefined {
   if (!Node.isCallExpression(call)) return undefined;
   const config = unwrapParens(call.getArguments()[0]);
   const body = config && Node.isArrowFunction(config) ? unwrapParens(config.getBody()) : undefined;
@@ -122,7 +122,9 @@ const valueTextOf = (prop: Node): string | undefined =>
       : undefined;
 
 /** The `hold` object's action and whether it set a delay, or undefined for a shape the upgrade does not read. */
-function holdParts(value: ObjectLiteralExpression): { action: string; delay: boolean } | undefined {
+export function holdParts(
+  value: ObjectLiteralExpression,
+): { action: string; delay: boolean } | undefined {
   let action: string | undefined;
   let delay = false;
   for (const inner of value.getProperties()) {

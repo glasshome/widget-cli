@@ -53,4 +53,21 @@ export const C_GESTURE_RULES = [
     },
     names: NONE,
   },
+  {
+    id: "C-gesture-shapes",
+    kind: "fix",
+    family: "C",
+    title: "Slide and hold take the `<Widget>` shapes",
+    before: "slide min and max, a sheet row's slide label, hold: { action }",
+    after: "range: { min, max }, the label listed, hold: action",
+    why: "A slide reads its bounds from range: { min, max, step }. Move min and max into range where the slide is built.",
+    example: {
+      lang: "tsx",
+      before:
+        "const g = useWidgetGestures(() => ({ hold: { action: show }, slide: { value: t(), onChange: setT, min: 16, max: 30 } }));",
+      after:
+        "const g = useWidgetGestures(() => ({ hold: show, slide: { value: t(), onChange: setT, range: { min: 16, max: 30 } } }));",
+    },
+    names: NONE,
+  },
 ] as const satisfies readonly UpgradeRule[];
