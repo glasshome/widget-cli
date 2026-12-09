@@ -38,7 +38,7 @@ export const unwrap = (node: Node | undefined): Node | undefined => {
   return at;
 };
 
-export const declarationsOf = (node: Node): Node[] => {
+const declarationsOf = (node: Node): Node[] => {
   const symbol = node.getSymbol();
   return (symbol?.getAliasedSymbol() ?? symbol)?.getDeclarations() ?? [];
 };
@@ -78,7 +78,7 @@ export const boundInitializer = (identifier: Node): Node | undefined => {
   return undefined;
 };
 
-export function firstParameterOf(identifier: Node): Node | undefined {
+function firstParameterOf(identifier: Node): Node | undefined {
   const decl = ownDeclarations(identifier).find((decl) => Node.isParameterDeclaration(decl));
   const owner = decl?.getParent();
   return decl && owner && Node.isParametered(owner) && owner.getParameters()[0] === decl
@@ -87,7 +87,7 @@ export function firstParameterOf(identifier: Node): Node | undefined {
 }
 
 /** `X` for `p.config.X` where `p` is a function's first parameter. */
-export function configKey(expression: Node | undefined): string | null {
+function configKey(expression: Node | undefined): string | null {
   const node = unwrap(expression);
   if (!node || !Node.isPropertyAccessExpression(node)) return null;
   const config = node.getExpression();
@@ -96,7 +96,7 @@ export function configKey(expression: Node | undefined): string | null {
   return Node.isIdentifier(owner) && firstParameterOf(owner) ? node.getName() : null;
 }
 
-export function isSheetCallback(owner: Node): boolean {
+function isSheetCallback(owner: Node): boolean {
   let parent = owner.getParent();
   while (
     parent &&
