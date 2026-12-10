@@ -5,6 +5,22 @@ All notable changes to `@glasshome/widget-cli` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-rc.1](https://github.com/glasshome/widget-cli/compare/v0.24.1...v1.0.0-rc.1) (2026-12-10)
+
+
+### Features
+
+* **upgrade:** C-definition-reads lists every read of a sealed widget definition and routes it through readDefinition ([d649725](https://github.com/glasshome/widget-cli/commit/d649725929615213dcd095e63647b292f8f505cd))
+* **upgrade:** C-definition-reads points tests at /testing and lists widget reads; C-gesture-shapes lists spread bounds ([cedbdcb](https://github.com/glasshome/widget-cli/commit/cedbdcb9846911d7df9013ede388da6ba4e3a22a))
+
+
+### Bug Fixes
+
+* **deps:** pin the SDK 2 release candidates ([d7f0f32](https://github.com/glasshome/widget-cli/commit/d7f0f320b6a0df4d5a85a1f1798b8305388f02b9))
+* **publish:** floors read a prerelease SDK as its release ([77caa5a](https://github.com/glasshome/widget-cli/commit/77caa5a5f2a07c4ccf8c7bc459069e7b2ca1f374))
+* upgrade keeps meaning or lists it; grants derive through the targets widgets write ([c9d4a13](https://github.com/glasshome/widget-cli/commit/c9d4a1313f06cf83b6fc02a2cd874cb918260624))
+* **upgrade:** the scope note names a team slug, the Hub's word ([63f3f1d](https://github.com/glasshome/widget-cli/commit/63f3f1d38f86206be7914040865d8a73c0ab263d))
+
 ## [0.24.1](https://github.com/glasshome/widget-cli/compare/v0.24.0...v0.24.1) (2026-12-08)
 
 
