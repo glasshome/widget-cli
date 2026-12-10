@@ -140,7 +140,11 @@ test("a project whose package.json stays on SDK 1 refuses instead of reporting s
     devDependencies: { "@glasshome/widget-sdk": "^1.36.1" },
   });
   calls.length = 0;
-  const result = await runUpgrade(dir, {}, deps);
+  const result = await runUpgrade(
+    dir,
+    {},
+    { ...deps, pins: { "@glasshome/widget-sdk": "1.36.1" } },
+  );
   expect(result.refusal?.code).toBe("sdk_not_moved");
   expect(result.refusal?.next).toContain("^2");
   expect(calls).toEqual([]);

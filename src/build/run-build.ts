@@ -18,6 +18,7 @@ import {
   sheetRows,
 } from "./derive-capabilities";
 import { projectCompilerCap } from "./compiler-cap";
+import { UPGRADE_HINT } from "./vite/upgrade-command";
 import { checkManifest, checkWidget, sharedFolders } from "./checks";
 import { buildWidgets } from "./vite";
 import { generateRegistry } from "./vite/discover";
@@ -87,9 +88,10 @@ function typecheck(cwd: string, deps: BuildDeps): BuildResult | null {
       return null;
     case "failed": {
       const items = compilerItems(result.output);
+      const solid1 = items.some((item) => /TS2307.*'solid-js\/(web|store)'/.test(item.message));
       const refusal: CliRefusal = {
         code: "typecheck_failed",
-        message: `The compiler found ${items.length} type error(s).`,
+        message: `The compiler found ${items.length} type error(s).${solid1 ? ` ${UPGRADE_HINT}` : ""}`,
       };
       return { refusal, items, widgets: [] };
     }

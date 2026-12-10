@@ -36,6 +36,7 @@ export interface UpgradeDeps {
   install(root: string): Promise<{ ok: boolean; stderr: string }>;
   build(root: string): Promise<CommandResult>;
   sdkPackage(version: string): Promise<SdkPins | null>;
+  pins?: Readonly<Record<string, string>>;
 }
 
 export interface UpgradeOptions {
@@ -151,7 +152,7 @@ async function preflight(
   }
   const target = targetOf(options.to);
   if ("code" in target) return target;
-  const pins = { ...SCAFFOLD_PINS };
+  const pins = { ...SCAFFOLD_PINS, ...deps.pins };
   if (options.to !== undefined && target.version !== SCAFFOLD_PINS[SDK_PKG]) {
     const found = await deps.sdkPackage(target.version);
     if (!found) {

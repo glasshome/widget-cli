@@ -1,9 +1,16 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { titleCase } from "../build/derive-manifest";
+import { getCliVersion } from "../utils/version";
 import pins from "./pins.json";
 
-export const SCAFFOLD_PINS: Readonly<Record<string, string>> = pins;
+const { "@glasshome/widget-sdk": sdkPin, ...otherPins } = pins;
+
+export const SCAFFOLD_PINS: Readonly<Record<string, string>> = {
+  "@glasshome/widget-sdk": sdkPin,
+  "@glasshome/widget-cli": getCliVersion(),
+  ...otherPins,
+};
 
 const TEMPLATE_DIR = resolve(import.meta.dir, "../../template");
 const SUFFIX = ".template";

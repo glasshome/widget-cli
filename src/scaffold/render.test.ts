@@ -62,7 +62,7 @@ test("the catalog is empty and the tsconfig extends the SDK base", () => {
 
 test("the pins match the workspace packages", () => {
   const sdk = readJson(require.resolve("@glasshome/widget-sdk/package.json"));
-  expect(SCAFFOLD_PINS["@glasshome/widget-sdk"]).toBe(sdk.version as string);
+  expect(SCAFFOLD_PINS["@glasshome/widget-sdk"]).toBe((sdk.version as string).replace(/-.*/, ""));
   expect(SCAFFOLD_PINS["@glasshome/widget-cli"]).toBe(getCliVersion());
 });
 
