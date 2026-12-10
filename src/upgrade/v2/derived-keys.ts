@@ -121,6 +121,7 @@ function pinnedKeys(
     .filter((source) => /\.tsx?$/.test(source.getFilePath()) && !source.isDeclarationFile());
   for (const key of wanted) {
     for (const source of sources) {
+      if (!source.getFullText().includes(key)) continue;
       const path = source.getFilePath();
       const inside = path.startsWith(`${ctx.root}/src/${widget}/`);
       const outsideSrc = !path.startsWith(`${ctx.root}/src/`);
