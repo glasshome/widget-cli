@@ -42,7 +42,7 @@ describe("the published manifest", () => {
     await buildWidgets({ root, outDir });
 
     const m = readManifest(outDir);
-    expect(m.sdkVersion).toMatch(/^\^2\.\d+\.\d+(-rc\.\d+)?$/);
+    expect(m.sdkVersion).toMatch(/^\^2\.\d+\.\d+$/);
     expect(m.schema).toMatchObject({ type: "object", properties: { dim: { type: "number" } } });
     expect(m.defaultConfig).toEqual({ dim: 40, configVersion: 1 });
     expect(m.configVersion).toBe(1);

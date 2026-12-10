@@ -40,7 +40,7 @@ function sdkFloor(root: string, sdk: InstalledSdk, bundle: string, widgetName: s
   });
   switch (result.kind) {
     case "floor":
-      return result.floor;
+      return result.floor.replace(/-.*/, "");
     case "refused":
       throw new Error(
         `[widget-sdk] "${widgetName}" imports ${result.names.join(", ")} from ${SDK_PKG}, which SDK ${sdk.version} does not export.`,
