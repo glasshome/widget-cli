@@ -1,0 +1,13 @@
+import { defineWidget, useEntityCommand, Widget } from "@glasshome/widget-sdk";
+
+function Dimmer(props) {
+  const level = useEntityCommand({
+    reported: () => level()?.level,
+    send: (v) => setLevel(v),
+    arrived: (v) => level()?.level === v,
+  });
+  const fine = useEntityCommand(() => props.config.entity, "level");
+  return <Widget slide={fine}>{level}</Widget>;
+}
+
+export default defineWidget({ component: Dimmer });

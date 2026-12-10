@@ -1,0 +1,14 @@
+import { defineWidget, field, useEntity, type Infer } from "@glasshome/widget-sdk";
+import { useHass } from "@glasshome/widget-sdk/hass";
+
+const settings = { lamp: field.entity("light") };
+type Config = Infer<typeof settings>;
+
+function W(props: { config: Config }) {
+  const hass = useHass();
+  const lamp = useEntity(() => props.config.lamp);
+  const canStep = () => (hass.raw(lamp())?.attributes.supported_features & 4) !== 0;
+  return <b>{String(canStep())}</b>;
+}
+
+export default defineWidget({ settings, component: W });

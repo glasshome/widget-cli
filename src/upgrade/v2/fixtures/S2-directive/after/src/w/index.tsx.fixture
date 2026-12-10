@@ -1,0 +1,14 @@
+declare function autofocus(el: HTMLElement, value: () => boolean): void;
+declare function tooltip(el: HTMLElement, value: () => string): void;
+declare const el: string;
+
+export default function W(props) {
+  let own: HTMLInputElement | undefined;
+  return (
+    <div>
+      <input ref={(el) => autofocus(el, () => true)} />
+      <input ref={[(node) => autofocus(node, () => true), (node) => tooltip(node, () => el)]} />
+      <input ref={own} use:autofocus={true} />
+    </div>
+  );
+}

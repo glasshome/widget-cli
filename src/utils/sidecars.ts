@@ -9,9 +9,11 @@ import {
   statSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
-import { LOCALES } from "@glasshome/widget-contract";
+import type { Clock } from "@glasshome/widget-contract/clock";
 import { sidecarPathRefusal } from "@glasshome/widget-contract/sidecars";
+import type { BuiltWidget } from "../build/run-build";
 import { uploadToR2 } from "./hub-api";
+import { distPaths } from "./manifest";
 
 export interface Sidecar {
   path: string;
@@ -31,9 +33,9 @@ const CONTENT_TYPES: Record<string, string> = {
   json: "application/json",
 };
 
-export function emitFiles(cwd: string, slug: string): void {
-  const from = resolve(cwd, "src", slug, "files");
-  const to = resolve(cwd, "dist", slug, "files");
+export function emitFiles(cwd: string, widget: Pick<BuiltWidget, "name">): void {
+  const from = resolve(cwd, "src", widget.name, "files");
+  const to = join(distPaths(cwd, widget.name).dir, "files");
   rmSync(to, { recursive: true, force: true });
   if (!existsSync(from)) return;
   mkdirSync(to, { recursive: true });
@@ -62,8 +64,8 @@ export function walkSidecars(distDir: string, slug: string): Sidecar[] {
 
 export function refusedSidecars(sidecars: readonly Sidecar[]): string[] {
   return sidecars.flatMap((sidecar) => {
-    const refusal = sidecarPathRefusal(sidecar.path, LOCALES);
-    return refusal ? [`${sidecar.path} (${refusal})`] : [];
+    const refusal = sidecarPathRefusal(sidecar.path);
+    return refusal ? [`${sidecar.path} (${refusal.kind})`] : [];
   });
 }
 
@@ -74,12 +76,13 @@ export function entries(sidecars: readonly Sidecar[]): SidecarEntry[] {
 export async function uploadSidecars(
   uploads: Record<string, string> | undefined,
   sidecars: readonly Sidecar[],
+  clock?: Clock,
 ): Promise<void> {
   for (const sidecar of sidecars) {
     const url = uploads?.[sidecar.path];
     if (!url) throw new Error(`the Hub gave no upload URL for ${sidecar.path}`);
     const extension = sidecar.path.slice(sidecar.path.lastIndexOf(".") + 1);
-    await uploadToR2(url, sidecar.data, CONTENT_TYPES[extension]);
+    await uploadToR2(url, sidecar.data, CONTENT_TYPES[extension], clock);
   }
 }
 

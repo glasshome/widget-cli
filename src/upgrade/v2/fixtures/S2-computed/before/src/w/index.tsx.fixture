@@ -1,0 +1,8 @@
+import { createComputed, createSignal } from "solid-js";
+
+export default function W(props) {
+  const [a] = createSignal(1);
+  const [b, setB] = createSignal(0);
+  createComputed(() => setB(a() * 2));
+  return <p>{b()}</p>;
+}

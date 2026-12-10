@@ -1,0 +1,7 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+export function catalogsOf(dir: string): Record<string, Record<string, string>> {
+  const path = join(import.meta.dirname, "..", "src", dir, "locales", "en.json");
+  return { en: JSON.parse(readFileSync(path, "utf8")) };
+}

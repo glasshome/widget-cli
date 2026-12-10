@@ -1,0 +1,6 @@
+import { merge } from "solid-js";
+
+export default function W(props) {
+  const p = merge({ size: 1 }, props);
+  return <p>{p.size}</p>;
+}

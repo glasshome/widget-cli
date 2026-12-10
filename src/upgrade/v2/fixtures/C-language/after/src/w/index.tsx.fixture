@@ -1,0 +1,8 @@
+import { formatNumber, useTranslation } from "@glasshome/widget-sdk";
+
+const watts = (v: number) => `${formatNumber(v)} W`;
+
+export default function W(props) {
+  const { formatNumber } = useTranslation();
+  return <b>{formatNumber(props.power)}{watts(props.power)}</b>;
+}

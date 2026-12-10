@@ -11,7 +11,11 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { checkSdkCompat } from "@glasshome/widget-contract";
 import { systemClock, withDeadline } from "@glasshome/widget-contract/clock";
+import type { SdkMajor } from "@glasshome/widget-contract/sdk-version";
+import type { CliRefusal } from "../cli/codes";
+import { formatRefusal } from "../cli/report";
 import semver from "semver";
 
 const STAGE_VERSION = 1;
@@ -27,14 +31,16 @@ const SHA256_HEX = /^[0-9a-f]{64}$/;
 export interface StageDir {
   dir: string;
   sdkVersion: string;
+  sdkVersions?: Partial<Record<SdkMajor, string>>;
   /** The query parameters the stage accepts; empty for a stage that lists none. */
   params: ReadonlySet<string>;
   from: "network" | "cache";
 }
 
-interface StageManifest {
+export interface StageManifest {
   stageVersion: number;
   sdkVersion: string;
+  sdkVersions?: Partial<Record<SdkMajor, string>>;
   params?: string[];
   files: Record<string, string>;
 }
@@ -116,7 +122,32 @@ async function download(url: URL, limit: number): Promise<Uint8Array> {
   return result.value;
 }
 
-function assertStagePaths(files: Record<string, unknown>): void {
+function stageHead(raw: unknown): Partial<StageManifest> {
+  const m = raw as Partial<StageManifest> | null;
+  if (!m || typeof m !== "object" || m.stageVersion !== STAGE_VERSION)
+    throw new Error(
+      `this dash serves a stage version ${String((m as { stageVersion?: unknown } | null)?.stageVersion)} this CLI does not know; upgrade @glasshome/widget-cli`,
+    );
+  if (typeof m.sdkVersion !== "string" || !semver.valid(m.sdkVersion))
+    throw new Error("the stage manifest names no SDK version");
+  const majors = m.sdkVersions;
+  if (
+    majors !== undefined &&
+    (!majors ||
+      typeof majors !== "object" ||
+      Array.isArray(majors) ||
+      !Object.values(majors).every((v) => typeof v === "string" && semver.valid(v)))
+  )
+    throw new Error("the stage manifest names an SDK version that is not one");
+  if (
+    m.params !== undefined &&
+    (!Array.isArray(m.params) || m.params.some((param) => typeof param !== "string"))
+  )
+    throw new Error("the stage manifest lists its parameters as something other than names");
+  return m;
+}
+
+function checkStagePaths(files: Record<string, unknown>): void {
   const paths = Object.keys(files);
   if (paths.length > MAX_FILES) throw new Error(`the stage lists more than ${MAX_FILES} files`);
   const lower = new Set<string>();
@@ -141,29 +172,62 @@ function parseManifest(bytes: Uint8Array): StageManifest {
   } catch {
     throw new Error("the stage manifest is not JSON");
   }
-  const m = raw as Partial<StageManifest> | null;
-  if (!m || typeof m !== "object" || m.stageVersion !== STAGE_VERSION)
-    throw new Error(
-      `this dash serves a stage version ${String((m as { stageVersion?: unknown } | null)?.stageVersion)} this CLI does not know; upgrade @glasshome/widget-cli`,
-    );
-  if (typeof m.sdkVersion !== "string" || !semver.valid(m.sdkVersion))
-    throw new Error("the stage manifest names no SDK version");
-  if (
-    m.params !== undefined &&
-    (!Array.isArray(m.params) || m.params.some((param) => typeof param !== "string"))
-  )
-    throw new Error("the stage manifest lists its parameters as something other than names");
+  const m = stageHead(raw);
   if (!m.files || typeof m.files !== "object" || Array.isArray(m.files))
     throw new Error("the stage manifest lists no files");
-  assertStagePaths(m.files);
+  checkStagePaths(m.files);
   return m as StageManifest;
 }
 
-function assertSdk(manifest: StageManifest, range: string): void {
-  if (!semver.satisfies(manifest.sdkVersion, range))
+export type StageGuest = { ok: true; major: SdkMajor } | { ok: false; refusal: CliRefusal };
+
+/** The guest the stage mounts a widget in: the one of the range's lowest major, and only when it admits the range. */
+export function pickStageGuest(
+  stage: Pick<StageManifest, "sdkVersion" | "sdkVersions">,
+  widgetRange: string,
+): StageGuest {
+  const served = Object.entries(stage.sdkVersions ?? {}).flatMap(([major, version]) =>
+    version ? [[Number(major) as SdkMajor, version] as const] : [],
+  );
+  const guests = served.length
+    ? served
+    : [[semver.major(stage.sdkVersion) as SdkMajor, stage.sdkVersion] as const];
+  const major = semver.validRange(widgetRange) ? semver.minVersion(widgetRange)?.major : undefined;
+  const guest = guests.find(([m]) => m === major);
+  if (guest && checkSdkCompat(guest[1], widgetRange).kind === "mount")
+    return { ok: true, major: guest[0] };
+  const versions = [...new Set(guests.map(([, version]) => version))];
+  return {
+    ok: false,
+    refusal: {
+      code: "stage_no_guest",
+      message: `The stage serves widget SDK ${versions.join(" and ")}; this widget needs ${widgetRange}.`,
+      next: "Run against a Dash 1.6 home: bun widget dev --dash <url>",
+    },
+  };
+}
+
+function assertSdk(
+  stage: Pick<StageManifest, "sdkVersion" | "sdkVersions">,
+  range: string,
+  label?: string,
+): void {
+  if (range === "*") return;
+  const guest = pickStageGuest(stage, range);
+  if (!guest.ok)
     throw new Error(
-      `the stage runs SDK ${manifest.sdkVersion}, outside the widget's sdkVersion ${range}`,
+      label ? `${label}: ${formatRefusal(guest.refusal)}` : formatRefusal(guest.refusal),
     );
+}
+
+function stageDir(dir: string, manifest: StageManifest, from: StageDir["from"]): StageDir {
+  return {
+    dir,
+    sdkVersion: manifest.sdkVersion,
+    sdkVersions: manifest.sdkVersions,
+    params: new Set(manifest.params ?? []),
+    from,
+  };
 }
 
 function verifiedEntry(dir: string): StageManifest | null {
@@ -221,10 +285,6 @@ async function downloadInto(
   }
 }
 
-function stageFacts(manifest: StageManifest): Pick<StageDir, "sdkVersion" | "params"> {
-  return { sdkVersion: manifest.sdkVersion, params: new Set(manifest.params ?? []) };
-}
-
 /** The dash's stage, verified file by file against its manifest and kept under `cacheRoot`. */
 export async function fetchStage(
   dashUrl: string,
@@ -248,24 +308,24 @@ export async function fetchStage(
     note(
       `${base.origin} is unreachable; using the cached stage (SDK ${cached.manifest.sdkVersion})`,
     );
-    return { dir: cached.dir, ...stageFacts(cached.manifest), from: "cache" };
+    return stageDir(cached.dir, cached.manifest, "cache");
   }
 
   const manifest = parseManifest(manifestBytes);
   assertSdk(manifest, widgetSdkRange);
   const dir = join(cacheRoot, sha256(manifestBytes));
-  if (verifiedEntry(dir)) return { dir, ...stageFacts(manifest), from: "cache" };
+  if (verifiedEntry(dir)) return stageDir(dir, manifest, "cache");
 
   mkdirSync(cacheRoot, { recursive: true });
   if (existsSync(dir)) {
-    if (verifiedEntry(dir)) return { dir, ...stageFacts(manifest), from: "cache" };
+    if (verifiedEntry(dir)) return stageDir(dir, manifest, "cache");
     renameSync(dir, `${dir}.stale-${process.pid}-${randomBytes(4).toString("hex")}`);
   }
   await downloadInto(base, manifest, manifestBytes, dir);
   for (const name of readdirSync(cacheRoot))
     if (name.startsWith(`${basename(dir)}.stale-${process.pid}-`))
       rmSync(join(cacheRoot, name), { recursive: true, force: true });
-  return { dir, ...stageFacts(manifest), from: "network" };
+  return stageDir(dir, manifest, "network");
 }
 
 /** The stage's bytes, read once and hashed again, so what is served is what the manifest names. */
@@ -284,8 +344,5 @@ export function readStage(stage: StageDir): Map<string, Uint8Array> {
 
 /** Throws naming `label` when the stage's SDK is outside `range`. */
 export function assertWidgetSdk(stage: StageDir, label: string, range: string): void {
-  if (!semver.satisfies(stage.sdkVersion, range))
-    throw new Error(
-      `${label}: the stage runs SDK ${stage.sdkVersion}, outside the widget's sdkVersion ${range}`,
-    );
+  assertSdk(stage, range, label);
 }

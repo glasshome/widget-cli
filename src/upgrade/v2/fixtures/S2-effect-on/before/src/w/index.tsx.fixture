@@ -1,0 +1,15 @@
+import { createEffect, createMemo, createSignal, on } from "solid-js";
+
+declare function load(v: string): void;
+declare function draw(x: number, y: number): void;
+
+export default function W(props) {
+  const [id] = createSignal("a");
+  const [a] = createSignal(1);
+  const [b] = createSignal(2);
+  createEffect(on(id, (v, prev) => load(v), { defer: true }));
+  createEffect(on([a, b], ([x, y]) => draw(x, y)));
+  createEffect(on(id, (v, prev, last) => load(v)));
+  const total = createMemo(on(a, (v) => v + 1));
+  return <p>{total()}</p>;
+}

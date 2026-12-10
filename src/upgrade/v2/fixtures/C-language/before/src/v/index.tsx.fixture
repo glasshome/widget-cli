@@ -1,0 +1,5 @@
+import { formatDate, t } from "@glasshome/widget-sdk";
+
+export default function V(props) {
+  return <b>{t("v.title")}{formatDate(props.at)}</b>;
+}

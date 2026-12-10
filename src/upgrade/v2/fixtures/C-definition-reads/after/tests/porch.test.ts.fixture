@@ -1,0 +1,14 @@
+import { expect, test } from "vitest";
+import { defineWidget } from "@glasshome/widget-sdk";
+import porch from "../src/porch/index";
+import { readDefinition } from "@glasshome/widget-sdk/testing";
+
+const lamp = defineWidget({ manifest: { name: "lamp" }, component: () => null });
+
+test("porch reads", () => {
+  expect(readDefinition(porch).validate(readDefinition(porch).defaultConfig).ok).toBe(true);
+  const { schema } = readDefinition(porch);
+  expect(schema).toBeDefined();
+  expect(readDefinition(lamp).configVersion).toBe(1);
+  expect(readDefinition(porch).manifest.name).toBe("porch");
+});

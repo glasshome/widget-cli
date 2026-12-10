@@ -1,0 +1,10 @@
+import { useWidgetState } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const [count, setCount] = useWidgetState("count", 0);
+  const go = (n: number) => {
+    if (setCount(n) === "ok") return true;
+    return false;
+  };
+  return <b onClick={() => go(count() + 1)}>{count()}</b>;
+}

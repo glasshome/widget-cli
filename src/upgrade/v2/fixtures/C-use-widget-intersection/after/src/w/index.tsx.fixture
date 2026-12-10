@@ -1,0 +1,13 @@
+import { Widget, useWidget } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const widget = useWidget();
+  const paused = () => !widget.visible();
+  return <Widget>{String(paused())}</Widget>;
+}
+
+export function Chart(props) {
+  const widget = useWidget();
+  const paused = () => !widget.visible();
+  return <Widget><canvas />{String(paused())}</Widget>;
+}

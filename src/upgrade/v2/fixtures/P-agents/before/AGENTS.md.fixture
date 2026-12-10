@@ -1,0 +1,7 @@
+# Porch
+
+<!-- glasshome-widget:start -->
+## GlassHome widgets
+
+Read `node_modules/@glasshome/widget-sdk/guide.md` before working on a widget. It matches the installed SDK; `glasshome-widget migrate` updates it.
+<!-- glasshome-widget:end -->

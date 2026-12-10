@@ -1,0 +1,7 @@
+import { defineWidget } from "@glasshome/widget-sdk";
+
+function Porch() {
+  return <div class="glasshome-sheet-row mine" />;
+}
+
+export default defineWidget({ component: Porch });

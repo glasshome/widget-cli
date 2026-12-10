@@ -6,8 +6,8 @@ import { filesBase, STAGE_CSP, startStageServer } from "./stage-server";
 
 const HERO = new Uint8Array([82, 73, 70, 70]);
 const dist = mkdtempSync(join(tmpdir(), "stage-server-"));
-writeFileSync(join(dist, "w.js"), "export default 1");
 mkdirSync(join(dist, "w", "files"), { recursive: true });
+writeFileSync(join(dist, "w", "index.js"), "export default 1");
 writeFileSync(join(dist, "w", "files", "hero.webp"), HERO);
 writeFileSync(join(dist, "w", "files", "notes.txt"), "notes");
 mkdirSync(join(dist, "other", "files"), { recursive: true });
@@ -35,7 +35,7 @@ test("every response carries the CLI's own policy, whatever the stage page says"
   for (const path of [
     "/index.html",
     "/assets/a.wasm",
-    "/dist/w.js",
+    "/dist/w/index.js",
     "/nope",
     "/iconify/mdi.json?icons=home",
   ]) {
@@ -53,7 +53,8 @@ test("files are served with their type, and only the listed ones", async () => {
     "application/wasm",
   );
   expect((await fetch(`${server.origin}/assets/../../etc/passwd`)).status).toBe(404);
-  expect((await fetch(`${server.origin}/dist/other.js`)).status).toBe(404);
+  expect((await fetch(`${server.origin}/dist/w/index.js`)).status).toBe(200);
+  expect((await fetch(`${server.origin}/dist/other/index.js`)).status).toBe(404);
 });
 
 test("a served widget's built files are images at the folder the stage names", async () => {
@@ -71,7 +72,7 @@ test("no other widget's files, and nothing outside the files grammar", async () 
     `${filesBase("w")}HERO.webp`,
     `${filesBase("w")}missing.webp`,
     "/widget-files/local/local/w/1.0.0/files/hero.webp",
-    `${filesBase("w")}%2E%2E%2Fw.js`,
+    `${filesBase("w")}%2E%2E%2Findex.js`,
   ])
     expect((await fetch(`${server.origin}${path}`)).status).toBe(404);
 });

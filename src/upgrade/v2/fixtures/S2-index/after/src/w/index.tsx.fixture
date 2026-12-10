@@ -1,0 +1,11 @@
+import { createSignal, Index, For } from "solid-js";
+
+export default function W(props) {
+  const [rows] = createSignal([{ name: "a" }]);
+  return (
+    <div>
+      <For each={rows()} keyed={false}>{(row, i) => <b>{row().name}{i}</b>}</For>
+      <Index each={rows()} {...props}>{(row) => <i>{row().name}</i>}</Index>
+    </div>
+  );
+}

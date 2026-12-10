@@ -1,0 +1,8 @@
+import { createStore } from "solid-js/store";
+import { snapshot } from "solid-js";
+
+export default function W(props) {
+  const [rows] = createStore({ list: [1] });
+  const plain = snapshot(rows);
+  return <p>{JSON.stringify(plain)}</p>;
+}

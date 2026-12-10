@@ -1,0 +1,12 @@
+import { Widget } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  return (
+    <>
+      <Widget tone={c()} />
+      <Widget tone={c() ?? "amber"} />
+      <Widget tone={a()} toneTo={b()} />
+      <Widget color={c()} accent={a()} />
+    </>
+  );
+}

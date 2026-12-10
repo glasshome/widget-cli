@@ -1,0 +1,6 @@
+import { z, field, defineConfig } from "@glasshome/widget-sdk";
+
+export const configSchema = defineConfig({
+  on: field.toggle({ title: "On", default: false }),
+  url: z.string().url().refine((v) => v.startsWith("https")),
+});

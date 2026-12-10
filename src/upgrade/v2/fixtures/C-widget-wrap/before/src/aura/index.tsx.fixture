@@ -1,0 +1,16 @@
+import { defineWidget, useWidgetDialog, useWidgetGestures, WidgetDialog } from "@glasshome/widget-sdk";
+
+function Aura(props) {
+  const { dialogProps, openDialog } = useWidgetDialog();
+  const g = useWidgetGestures(() => ({ tap: toggle, hold: { action: openDialog } }));
+  return (
+    <>
+      <div class="aura-root" ref={g.bindElement} onPointerDown={g.onPointerDown}>
+        <Glow />
+      </div>
+      <WidgetDialog {...dialogProps} sheet={() => <Rows />} />
+    </>
+  );
+}
+
+export default defineWidget({ component: Aura });

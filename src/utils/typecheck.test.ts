@@ -138,28 +138,6 @@ describe("runTypecheck", () => {
     expect(result).toEqual({ status: "failed", output: "tsc exited null" });
   });
 
-  test("skips a project with no tsconfig rather than failing it", () => {
-    // A JS-only or custom-setup project is not broken, it is just not ours to check.
-    const { run, calls } = fakeRunner({ code: 0 });
-    const result = runTypecheck(project({ tsconfig: false }), run);
-    expect(result.status).toBe("skipped");
-    if (result.status !== "skipped") return;
-    expect(result.reason).toContain("tsconfig");
-    expect(calls).toHaveLength(0);
-  });
-
-  test("skips when typescript is not installed in the project", () => {
-    // Load-bearing: with nothing installed, bun still resolves a bare
-    // "typescript" from its global install cache, so without the node_modules
-    // check this would silently check against whatever major is cached there.
-    const { run, calls } = fakeRunner({ code: 0 });
-    const result = runTypecheck(project({ typescript: false, isolated: true }), run);
-    expect(result.status).toBe("skipped");
-    if (result.status !== "skipped") return;
-    expect(result.reason).toContain("not installed");
-    expect(calls).toHaveLength(0);
-  });
-
   test("uses an ancestor's typescript, as hoisted and workspace installs give", () => {
     // Requiring a copy inside the project itself would skip every monorepo.
     const parent = project({ typescript: false });

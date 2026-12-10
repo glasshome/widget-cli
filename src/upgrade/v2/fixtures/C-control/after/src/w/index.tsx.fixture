@@ -1,0 +1,19 @@
+import { ColorWheel, Slider, Switch } from "@glasshome/ui";
+import { useEntityCommand } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const lamp = useEntityCommand(scope, "colorTemp");
+  return (
+    <>
+      <Slider
+        value={[level()]}
+        minValue={0}
+        maxValue={100}
+        onChange={(v) => setDrag(v[0])}
+        onChangeEnd={(v) => turnOn({ brightness_pct: v[0] })}
+      />
+      <Switch checked={on()} onChange={toggle} />
+      <ColorWheel value={c()} onChangeEnd={(v) => lamp.run(v)} />
+    </>
+  );
+}

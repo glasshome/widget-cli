@@ -1,0 +1,18 @@
+import { defineWidget, field, Widget, type WidgetProps } from "@glasshome/widget-sdk";
+import { label } from "../_shared";
+
+const settings = { lamp: field.entity("light") };
+
+function Barrel(_props: WidgetProps<typeof settings>) {
+  return (
+    <Widget>
+      <Widget.Head name={label} />
+    </Widget>
+  );
+}
+
+export default defineWidget({
+  manifest: { name: "Barrel", minSize: { w: 1, h: 1 }, maxSize: { w: 2, h: 2 } },
+  settings,
+  component: Barrel,
+});

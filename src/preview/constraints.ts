@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { systemClock, withDeadline } from "@glasshome/widget-contract/clock";
 import type { Browser, Page } from "playwright";
 import { chromium } from "playwright";
+import { widgetDistPaths } from "../build/vite/dist-layout";
 import { nixLdLibraryPath } from "./nix-ld";
 
 /**
@@ -86,7 +87,8 @@ export function watchEgress(page: Page, allowedOrigin: string): EgressLock {
  */
 export function hashWidgetArtifacts(distDir: string, widget: string): string {
   const hash = createHash("sha256");
-  for (const file of [`${distDir}/${widget}.js`, `${distDir}/${widget}.css`]) {
+  const { js, css } = widgetDistPaths(distDir, widget);
+  for (const file of [js, css]) {
     // CSS is optional — a widget that ships no stylesheet is legitimate.
     if (existsSync(file)) hash.update(readFileSync(file));
   }

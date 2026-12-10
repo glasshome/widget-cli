@@ -1,0 +1,15 @@
+.pop {
+  width: var(--kb-popper-anchor-width);
+}
+
+[data-kb-top-layer] {
+  z-index: 2;
+}
+
+.x {
+  --mine: 1px;
+  padding: var(--mine);
+  opacity: var(--material-ink-level);
+  color: var(--chart-2);
+  background: var(--card);
+}

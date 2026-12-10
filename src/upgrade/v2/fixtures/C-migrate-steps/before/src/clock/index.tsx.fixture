@@ -1,0 +1,12 @@
+import { defineWidget } from "@glasshome/widget-sdk";
+import { clockSteps } from "./steps";
+
+function Clock() {
+  return <div />;
+}
+
+export default defineWidget({
+  manifest: { name: "clock" },
+  migrate: clockSteps,
+  component: Clock,
+});

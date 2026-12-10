@@ -1,0 +1,12 @@
+import { Badge, CountPill } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  return (
+    <>
+      <Badge tone={t()}>{n()}</Badge>
+      <Badge>{n()}</Badge>
+      <CountPill>{n()}</CountPill>
+      <Badge variant="outline">{n()}</Badge>
+    </>
+  );
+}

@@ -1,0 +1,20 @@
+import { Show } from "solid-js";
+import { defineWidget, useEntities, useWidgetEntityGroup, Widget } from "@glasshome/widget-sdk";
+
+function Shorthand(props) {
+  const entities = useEntities(() => props.config.entities);
+  const { emptyState, hasEntities, count } = useWidgetEntityGroup({
+    entities,
+    aggregationMode: () => "switch",
+    emptyStateConfig: { title: t("none") },
+  });
+  return (
+    <Widget emptyState={emptyState()} sheet={count() > 1 ? () => <More /> : undefined}>
+      <Show when={hasEntities()}>
+        <b>{count()}</b>
+      </Show>
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Shorthand });

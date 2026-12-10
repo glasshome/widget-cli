@@ -1,0 +1,11 @@
+import { useEntity, useHistory } from "@glasshome/widget-sdk";
+
+const id: string = "sensor.x";
+
+export default function W(props) {
+  const a = useEntity(props.config.entity);
+  const b = useEntity("sensor.x");
+  const c = useHistory(id, { startTime: new Date() });
+  const d = useEntity(() => props.config.entity);
+  return <b>{String(a())}{String(b())}{String(c())}{String(d())}</b>;
+}

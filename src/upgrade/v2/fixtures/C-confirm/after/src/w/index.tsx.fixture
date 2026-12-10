@@ -1,0 +1,19 @@
+import {
+  defineWidget,
+  useConfirm,
+  useEntityCommand,
+  Widget,
+} from "@glasshome/widget-sdk";
+
+function Scene(props) {
+  const confirm = useConfirm();
+  const go = useEntityCommand(() => props.config.entity, "press");
+  return (
+    <Widget>
+      <Widget.Action icon="mdi:play" run={go} />
+      {confirm.has(props.key)}
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Scene });

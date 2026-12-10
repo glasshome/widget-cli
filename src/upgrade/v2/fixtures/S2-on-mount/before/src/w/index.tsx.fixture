@@ -1,0 +1,16 @@
+import { createSignal, onCleanup, onMount } from "solid-js";
+
+declare function measure(): void;
+declare function off(): void;
+
+export default function W(props) {
+  onMount(() => {
+    measure();
+    onCleanup(() => off());
+  });
+  onMount(() => {
+    const [x, setX] = createSignal(0);
+  });
+  onMount(() => measure());
+  return <p>{props.title}</p>;
+}

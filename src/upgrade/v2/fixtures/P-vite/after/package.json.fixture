@@ -1,0 +1,1 @@
+{"name":"f","devDependencies":{"@glasshome/widget-sdk":"{{sdk}}","@solidjs/vite-plugin":"3.0.1"}}

@@ -1,0 +1,10 @@
+import { defineWidget } from "@glasshome/widget-sdk";
+
+function Sized() {
+  return <div />;
+}
+
+export default defineWidget({
+  manifest: { name: "sized", minSize: { w: 1, h: 1 } },
+  component: Sized,
+});

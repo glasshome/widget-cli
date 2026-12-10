@@ -1,0 +1,22 @@
+import { defineWidget, useTranslation } from "@glasshome/widget-sdk";
+
+const PINNED = "porch.pinned";
+
+function Porch(props) {
+  const { t } = useTranslation();
+  const mode = () => (props.on ? "on" : "off");
+  return (
+    <div>
+      <h1>{t("title")}</h1>
+      <p>{t("line")}</p>
+      <p>{t(`porch.${mode()}`)}</p>
+      <p>{t("common.on")}</p>
+      <p>{t(PINNED)}</p>
+      <p>{t("porch." + mode())}</p>
+    </div>
+  );
+}
+
+export default defineWidget({ manifest: { icon: "mdi:door" }, component: Porch });
+
+export const DEMO_ENTITY = "porch.front_door";

@@ -1,17 +1,12 @@
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { isSidecarLocale } from "@glasshome/widget-contract";
 import { reservedKeys } from "@glasshome/widget-contract/catalog-reserved";
 import { parseCatalog } from "@glasshome/widget-contract/i18n";
-import { readRegistry } from "./manifest";
+import type { BuiltWidget } from "../build/run-build";
+import { mergeCatalogs } from "../build/merge-catalogs";
+import { sharedKeyFilter } from "../build/shared-keys";
+import { distPaths } from "./manifest";
 
 export interface LocaleFile {
   tag: string;
@@ -33,8 +28,8 @@ export function builtLocaleFiles(distDir: string, slug: string): LocaleFile[] {
   return localeFiles(join(distDir, slug, "locales")).filter((file) => isSidecarLocale(file.tag));
 }
 
-export function readAuthorEnglish(cwd: string, slug: string): Record<string, string> {
-  const path = resolve(cwd, "src", slug, "locales", "en.json");
+function readAuthorCatalog(cwd: string, folder: string, tag: string): Record<string, string> {
+  const path = resolve(cwd, "src", folder, "locales", `${tag}.json`);
   if (!existsSync(path)) return {};
   assertCatalog(cwd, path);
   return JSON.parse(readFileSync(path, "utf8")) as Record<string, string>;
@@ -47,21 +42,36 @@ function assertCatalog(cwd: string, path: string): void {
   }
 }
 
-export function emitCatalogs(cwd: string): void {
-  const registry = readRegistry(cwd);
-  if (!registry) return;
-  for (const widget of registry.widgets) {
-    const slug = widget.bundleUrl.replace(/^\.\//, "").replace(/\.js$/, "");
-    const out = resolve(cwd, "dist", slug, "locales");
-    rmSync(out, { recursive: true, force: true });
-    mkdirSync(out, { recursive: true });
-    const english = { ...readAuthorEnglish(cwd, slug), ...reservedKeys(widget) };
-    writeFileSync(join(out, "en.json"), `${JSON.stringify(english, null, 2)}\n`);
-    for (const file of localeFiles(resolve(cwd, "src", slug, "locales"))) {
-      if (file.tag !== "en" && isSidecarLocale(file.tag)) {
-        assertCatalog(cwd, file.path);
-        copyFileSync(file.path, join(out, `${file.tag}.json`));
-      }
+function sidecarTags(cwd: string, folders: readonly string[]): string[] {
+  const tags = new Set(["en"]);
+  for (const folder of folders) {
+    for (const { tag } of localeFiles(resolve(cwd, "src", folder, "locales"))) {
+      if (isSidecarLocale(tag)) tags.add(tag);
     }
+  }
+  return [...tags];
+}
+
+/** Emits the widget's catalog per language: its own over the catalogs of the shared folders it imports. */
+export function emitCatalogs(
+  cwd: string,
+  widget: Pick<BuiltWidget, "name" | "manifest">,
+  shared: readonly string[] = [],
+  sharedFiles: readonly string[] = [],
+): void {
+  const keep = sharedKeyFilter(cwd, widget.name, sharedFiles);
+  const out = join(distPaths(cwd, widget.name).dir, "locales");
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  for (const tag of sidecarTags(cwd, [widget.name, ...shared])) {
+    const { catalog } = mergeCatalogs(
+      widget.name,
+      readAuthorCatalog(cwd, widget.name, tag),
+      shared.map((folder) => ({ folder, catalog: readAuthorCatalog(cwd, folder, tag) })),
+      tag,
+      keep,
+    );
+    const body = tag === "en" ? { ...catalog, ...reservedKeys(widget.manifest) } : catalog;
+    writeFileSync(join(out, `${tag}.json`), `${JSON.stringify(body, null, 2)}\n`);
   }
 }

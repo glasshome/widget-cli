@@ -1,0 +1,25 @@
+import { defineWidget, field, useEntity, useEntityCommand, Widget } from "@glasshome/widget-sdk";
+import { useHass } from "@glasshome/widget-sdk/hass";
+
+const settings = { entity: field.entity("light") };
+
+function Night(props) {
+  const lamp = useEntity(() => props.config.entity);
+  const power = useEntityCommand(lamp, "power");
+  const hass = useHass();
+  const run = () => hass.callService("script", "turn_on", {}, { entity_id: "script.night" });
+  return <Widget tap={() => (power.run(true), run())} />;
+}
+
+export default defineWidget({
+  manifest: {
+    icon: "mdi:lamp",
+    capabilities: [
+      { domain: "light", access: "read" },
+      { domain: "light", access: "control" },
+      { domain: "script", access: "control" },
+    ],
+  },
+  settings,
+  component: Night,
+});

@@ -1,0 +1,12 @@
+import { defineWidget, useWidgetGestures, Widget } from "@glasshome/widget-sdk";
+
+function Odd(props) {
+  const g = useWidgetGestures(() => ({ tap: toggle }));
+  return (
+    <Widget gestures={g}>
+      <div style={{ "touch-action": g.touchAction() }} />
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Odd });

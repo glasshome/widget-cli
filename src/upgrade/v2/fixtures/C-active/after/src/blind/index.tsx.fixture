@@ -1,0 +1,9 @@
+import { defineWidget, field, Widget } from "@glasshome/widget-sdk";
+
+const settings = { entity: field.entity("cover") };
+
+function Blind(props) {
+  return <Widget.Head />;
+}
+
+export default defineWidget({ manifest, settings, component: Blind });

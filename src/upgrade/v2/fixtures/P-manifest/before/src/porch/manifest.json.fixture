@@ -1,0 +1,7 @@
+{
+  "name": "porch",
+  "version": "1.2.0",
+  "sdkVersion": "^1.36.0",
+  "icon": "mdi:door",
+  "description": "Porch light"
+}

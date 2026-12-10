@@ -1,0 +1,12 @@
+import { createSignal } from "solid-js";
+
+export default function W(props) {
+  const [width, setWidth] = createSignal(0);
+  return (
+    <div>
+      <div ref={(el) => setWidth(el.offsetWidth)} />
+      <div ref={(el) => el.classList.add("a")} />
+      <p>{width()}</p>
+    </div>
+  );
+}

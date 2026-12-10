@@ -1,0 +1,8 @@
+[
+  { "status": "fix", "file": "src/porch/version.ts", "line": 3 },
+  { "status": "check", "file": "tests/porch.test.ts", "line": 9 },
+  { "status": "check", "file": "tests/porch.test.ts", "line": 9 },
+  { "status": "check", "file": "tests/porch.test.ts", "line": 10 },
+  { "status": "check", "file": "tests/porch.test.ts", "line": 12 },
+  { "status": "check", "file": "tests/porch.test.ts", "line": 13 }
+]

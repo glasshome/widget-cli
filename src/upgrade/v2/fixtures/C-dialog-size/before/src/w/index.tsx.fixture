@@ -1,0 +1,14 @@
+import { WidgetDialog } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  return (
+    <>
+      <WidgetDialog maxWidth="2xl" />
+      <WidgetDialog maxWidth="3xl" />
+      <WidgetDialog maxWidth="md" />
+      <WidgetDialog size="lg" />
+      <WidgetDialog maxWidth="4xl" />
+      <WidgetDialog maxWidth={props.width} />
+    </>
+  );
+}

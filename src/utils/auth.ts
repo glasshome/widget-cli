@@ -1,13 +1,18 @@
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { log, spinner } from "@clack/prompts";
+import { type Clock, systemClock } from "@glasshome/widget-contract/clock";
+import open from "open";
+import { type HubReply, hubFetch } from "./hub-fetch";
 
 interface HubAuth {
   accessToken: string;
   refreshToken: string;
   expiresAt: number;
   hubUrl: string;
-  scope: string;
 }
 
 interface HostAuth {
@@ -18,38 +23,55 @@ interface HostAuth {
 interface StoredAuthFile {
   hub?: HubAuth;
   hosts: Record<string, HostAuth>;
+  legacy?: Record<string, unknown>;
 }
 
-// Legacy shape written by older CLI versions (hub auth only, no hosts key)
-type LegacyStoredAuth = HubAuth;
-
-const AUTH_DIR = join(homedir(), ".glasshome");
-const AUTH_FILE = join(AUTH_DIR, "auth.json");
+const authDir = () => join(homedir(), ".glasshome");
+const authFile = () => join(authDir(), "auth.json");
 
 function ensureDir(): void {
-  if (!existsSync(AUTH_DIR)) {
-    mkdirSync(AUTH_DIR, { recursive: true, mode: 0o700 });
+  if (!existsSync(authDir())) {
+    mkdirSync(authDir(), { recursive: true, mode: 0o700 });
   }
+}
+
+const isLegacy = (raw: Record<string, unknown>): boolean =>
+  raw.hub === undefined && (typeof raw.accessToken === "string" || typeof raw.token === "string");
+
+function parseAuth(path: string): StoredAuthFile | null {
+  if (!existsSync(path)) return null;
+  try {
+    const raw = JSON.parse(readFileSync(path, "utf-8")) as Record<string, unknown>;
+    const hosts = (raw.hosts ?? {}) as Record<string, HostAuth>;
+    if (isLegacy(raw)) {
+      const { hosts: _hosts, ...legacy } = raw;
+      return { hosts, legacy };
+    }
+    return { hub: raw.hub as HubAuth | undefined, hosts };
+  } catch {
+    return null;
+  }
+}
+
+/** The stored login file; null when there is none, it cannot be read, or it holds the legacy shape. */
+export function readAuth(path: string): StoredAuthFile | null {
+  const parsed = parseAuth(path);
+  return parsed && !parsed.legacy ? parsed : null;
+}
+
+/** True while the auth file holds a login in the shape older CLIs wrote; `publish --re-auth` replaces it. */
+export function hasLegacyLogin(path: string = authFile()): boolean {
+  return parseAuth(path)?.legacy !== undefined;
 }
 
 function readAuthFile(): StoredAuthFile {
-  if (!existsSync(AUTH_FILE)) return { hosts: {} };
-  try {
-    const raw = JSON.parse(readFileSync(AUTH_FILE, "utf-8")) as StoredAuthFile | LegacyStoredAuth;
-    // Migrate legacy format (hub-only, no hosts key)
-    if ("accessToken" in raw) {
-      return { hub: raw as HubAuth, hosts: {} };
-    }
-    const typed = raw as StoredAuthFile;
-    return { hub: typed.hub, hosts: typed.hosts ?? {} };
-  } catch {
-    return { hosts: {} };
-  }
+  return parseAuth(authFile()) ?? { hosts: {} };
 }
 
 function writeAuthFile(data: StoredAuthFile): void {
   ensureDir();
-  writeFileSync(AUTH_FILE, JSON.stringify(data, null, 2), { mode: 0o600 });
+  const { legacy, ...current } = data;
+  writeFileSync(authFile(), JSON.stringify({ ...legacy, ...current }, null, 2), { mode: 0o600 });
 }
 
 // --- Host-keyed token storage (for device auth / widget connect) ---
@@ -77,9 +99,10 @@ export function clearHostToken(host: string): void {
 
 // --- Hub auth storage (for widget publishing) ---
 
-export function storeToken(hubData: HubAuth): void {
+function storeToken(hubData: HubAuth): void {
   const data = readAuthFile();
   data.hub = hubData;
+  data.legacy = undefined;
   writeAuthFile(data);
 }
 
@@ -87,22 +110,14 @@ function getStoredAuth(): HubAuth | null {
   return readAuthFile().hub ?? null;
 }
 
+/** The stored hub login's access token while it is for this hub and not about to end; the device tokens `dev` keeps are never read. */
+export function usableHubToken(stored: HubAuth | null, hubUrl: string, now: number): string | null {
+  if (!stored || stored.hubUrl !== hubUrl) return null;
+  return now < stored.expiresAt - 60_000 ? stored.accessToken : null;
+}
+
 export async function getToken(hubUrl: string): Promise<string | null> {
-  // Check host-keyed token first (for connect flow)
-  const host = extractHost(hubUrl);
-  const hostToken = getHostToken(host);
-  if (hostToken) return hostToken;
-
-  // Fall back to hub auth (for publishing)
-  const stored = getStoredAuth();
-  if (!stored) return null;
-  if (stored.hubUrl !== hubUrl) return null;
-
-  if (Date.now() < stored.expiresAt - 60_000) {
-    return stored.accessToken;
-  }
-
-  return renewHubToken(hubUrl);
+  return usableHubToken(getStoredAuth(), hubUrl, Date.now()) ?? (await renewHubToken(hubUrl));
 }
 
 /** Trades the stored refresh token for a new access token; null when there is none or the hub refuses it. */
@@ -111,7 +126,7 @@ export async function renewHubToken(hubUrl: string): Promise<string | null> {
   if (!stored?.refreshToken || stored.hubUrl !== hubUrl) return null;
 
   try {
-    const res = await fetch(`${hubUrl}/api/auth/oauth2/token`, {
+    const res = await hubFetch("renewing the login", `${hubUrl}/api/auth/oauth2/token`, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
@@ -123,7 +138,7 @@ export async function renewHubToken(hubUrl: string): Promise<string | null> {
 
     if (!res.ok) return null;
 
-    const tokenData = (await res.json()) as {
+    const tokenData = JSON.parse(res.text) as {
       access_token: string;
       refresh_token?: string;
       expires_in: number;
@@ -134,7 +149,6 @@ export async function renewHubToken(hubUrl: string): Promise<string | null> {
       refreshToken: tokenData.refresh_token ?? stored.refreshToken,
       expiresAt: Date.now() + tokenData.expires_in * 1000,
       hubUrl: stored.hubUrl,
-      scope: stored.scope,
     });
 
     return tokenData.access_token;
@@ -145,7 +159,9 @@ export async function renewHubToken(hubUrl: string): Promise<string | null> {
 
 const loginEnded = () =>
   Object.assign(
-    new Error("Your GlassHome Hub login has ended. Run `glasshome-widget login`, then try again."),
+    new Error(
+      "Your GlassHome Hub login has ended. Run `glasshome-widget publish --re-auth`, then try again.",
+    ),
     { status: 401 },
   );
 
@@ -180,22 +196,31 @@ export function renewingCaller(
   };
 }
 
-function clearToken(): void {
+export function clearToken(): void {
   const data = readAuthFile();
   delete data.hub;
+  data.legacy = undefined;
   writeAuthFile(data);
 }
 
-export function getHubUrl(): string {
-  const stored = getStoredAuth();
-  if (stored) {
-    if (stored.hubUrl.includes("localhost") || stored.hubUrl.includes("127.0.0.1")) {
-      clearToken();
-    } else {
-      return stored.hubUrl;
-    }
+const DEFAULT_HUB = "https://glasshome.app";
+
+export const storedHubUrl = (): string | undefined => getStoredAuth()?.hubUrl;
+
+/** The Hub a publish goes to: the flag, else the stored login's Hub unless that is a local one. */
+export function resolveHub(
+  stored: string | undefined,
+  flag: string | undefined,
+): { url: string; note: string | null } {
+  if (flag) return { url: flag, note: null };
+  if (!stored) return { url: DEFAULT_HUB, note: null };
+  if (stored.includes("localhost") || stored.includes("127.0.0.1")) {
+    return {
+      url: DEFAULT_HUB,
+      note: `Your stored login is for ${stored}; publishing to ${DEFAULT_HUB}. Pass --hub to choose.`,
+    };
   }
-  return "https://glasshome.app";
+  return { url: stored, note: null };
 }
 
 // --- OAuth device authorization grant (RFC 8628) ---
@@ -325,4 +350,176 @@ export function extractHost(url: string): string {
     // Bare host:port or path-less string
     return url.replace(/^https?:\/\//, "").split("/")[0] ?? url;
   }
+}
+
+// --- Hub login (browser OAuth with PKCE, for widget publishing) ---
+
+// Public client: PKCE authenticates it, no client secret. The redirect is an
+// IP-loopback URI (RFC 8252) registered on the hub.
+const REDIRECT_HOST = "127.0.0.1";
+const REDIRECT_PORT = 9274;
+const REDIRECT_URI = `http://${REDIRECT_HOST}:${REDIRECT_PORT}/callback`;
+const LOGIN_TIMEOUT_MS = 120_000;
+
+// offline_access gets a refresh token, so a login renews for the hub's 30 days instead of ending after an hour.
+const SCOPE = "openid profile email offline_access widgets:publish";
+const SIGN_IN_MAX_AGE_SECONDS = 86_400;
+
+function base64url(buf: Buffer): string {
+  return buf.toString("base64url");
+}
+
+export function authorizeUrl(hub: string, pkce: { challenge: string; state: string }): URL {
+  const url = new URL(`${hub}/api/auth/oauth2/authorize`);
+  url.searchParams.set("client_id", CLI_CLIENT_ID);
+  url.searchParams.set("redirect_uri", REDIRECT_URI);
+  url.searchParams.set("response_type", "code");
+  url.searchParams.set("code_challenge", pkce.challenge);
+  url.searchParams.set("code_challenge_method", "S256");
+  url.searchParams.set("state", pkce.state);
+  url.searchParams.set("scope", SCOPE);
+  // The hub's 30 days count from the browser sign-in, so ask for one no older than a day.
+  url.searchParams.set("max_age", String(SIGN_IN_MAX_AGE_SECONDS));
+  return url;
+}
+
+export async function loginToHub(hub: string, clock: Clock = systemClock): Promise<void> {
+  // Generate PKCE parameters
+  const codeVerifier = base64url(randomBytes(32));
+  const codeChallenge = base64url(createHash("sha256").update(codeVerifier).digest());
+  const state = randomBytes(16).toString("hex");
+
+  const s = spinner();
+
+  // Start local callback server
+  const { code, receivedState } = await new Promise<{
+    code: string;
+    receivedState: string;
+  }>((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      server.close();
+      reject(new Error("Login timed out, no response from browser within 120 seconds."));
+    }, LOGIN_TIMEOUT_MS);
+
+    const server = createServer((req: IncomingMessage, res: ServerResponse) => {
+      const url = new URL(req.url ?? "/", `http://${REDIRECT_HOST}:${REDIRECT_PORT}`);
+
+      if (url.pathname !== "/callback") {
+        res.writeHead(404);
+        res.end("Not found");
+        return;
+      }
+
+      const code = url.searchParams.get("code");
+      const receivedState = url.searchParams.get("state");
+      const error = url.searchParams.get("error");
+
+      if (error) {
+        res.writeHead(200, { "Content-Type": "text/html" });
+        res.end("<html><head><script>window.close()</script></head><body></body></html>");
+        clearTimeout(timeout);
+        server.close();
+        reject(new Error(`OAuth error: ${error}`));
+        return;
+      }
+
+      if (!code || !receivedState) {
+        res.writeHead(400);
+        res.end("Missing code or state");
+        return;
+      }
+
+      res.writeHead(200, { "Content-Type": "text/html" });
+      res.end("<html><head><script>window.close()</script></head><body></body></html>");
+
+      clearTimeout(timeout);
+      server.close();
+      resolve({ code, receivedState });
+    });
+
+    server.on("error", (err: NodeJS.ErrnoException) => {
+      clearTimeout(timeout);
+      reject(
+        new Error(
+          err.code === "EADDRINUSE"
+            ? `Port ${REDIRECT_PORT} is in use, so the browser login cannot report back. Close what holds it and run again.`
+            : `The login could not listen on port ${REDIRECT_PORT}: ${err.message}`,
+        ),
+      );
+    });
+
+    server.listen(REDIRECT_PORT, REDIRECT_HOST, () => {
+      const authUrl = authorizeUrl(hub, { challenge: codeChallenge, state });
+
+      log.info(`Opening browser for login at ${hub}`);
+      s.start("Waiting for browser login...");
+      open(authUrl.toString()).catch(() => {
+        log.warn(`Could not open browser. Visit this URL manually:\n  ${authUrl.toString()}`);
+      });
+    });
+  });
+
+  s.stop("Browser login complete");
+
+  // Verify state (spinner already stopped, use log, not s.stop)
+  if (receivedState !== state) {
+    throw new Error("State mismatch. Possible CSRF attack.");
+  }
+
+  // Exchange code for tokens
+  s.start("Exchanging code for tokens...");
+
+  let tokenRes: HubReply;
+  let userRes: HubReply;
+  let tokenData: { access_token: string; refresh_token: string; expires_in: number };
+  try {
+    tokenRes = await hubFetch(
+      "exchanging the login code",
+      `${hub}/api/auth/oauth2/token`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "authorization_code",
+          code,
+          redirect_uri: REDIRECT_URI,
+          code_verifier: codeVerifier,
+          client_id: CLI_CLIENT_ID,
+        }),
+      },
+      clock,
+    );
+    if (!tokenRes.ok) throw new Error(`Token exchange failed: ${tokenRes.text}`);
+    tokenData = JSON.parse(tokenRes.text);
+    s.message("Fetching user info...");
+    userRes = await hubFetch(
+      "reading the account",
+      `${hub}/api/auth/oauth2/userinfo`,
+      { headers: { Authorization: `Bearer ${tokenData.access_token}` } },
+      clock,
+    );
+    if (!userRes.ok) throw new Error("Could not fetch user info.");
+  } catch (err) {
+    s.stop("Login failed");
+    throw err;
+  }
+
+  const userInfo = JSON.parse(userRes.text) as {
+    name?: string;
+    email?: string;
+    sub?: string;
+    username?: string;
+  };
+  const displayName = userInfo.name || userInfo.email || userInfo.sub || "unknown";
+  // Store tokens
+  storeToken({
+    accessToken: tokenData.access_token,
+    refreshToken: tokenData.refresh_token,
+    expiresAt: Date.now() + tokenData.expires_in * 1000,
+    hubUrl: hub,
+  });
+
+  s.stop("Logged in successfully");
+  log.success(`Authenticated as ${displayName}`);
+  log.info(`Hub: ${hub}`);
 }

@@ -1,34 +1,42 @@
 import { expect, test } from "bun:test";
-import { cliNudge, sdkNudge } from "./version";
+import { createManualClock } from "@glasshome/widget-contract/clock";
+import { cliNudge, latestVersion, sdkNudge } from "./version";
 
-test("an SDK 1 project is pointed at the CLI 1 upgrade once CLI 1 is out", () => {
-  expect(sdkNudge("^1.36.0", { cli: "1.0.0", sdk: "2.0.0" })).toBe(
-    "Widget SDK 2 is out (2.0.0). Move this project to it: bunx @glasshome/widget-cli@1 upgrade",
+test("a version check that never answers gives up after 2000 ms", async () => {
+  const clock = createManualClock();
+  const pending = latestVersion(clock, () => new Promise(() => {}));
+  await clock.advance(2000);
+  expect(await pending).toBeNull();
+});
+
+test("a version check that answers returns the version", async () => {
+  expect(await latestVersion(createManualClock(), async () => "1.2.3")).toBe("1.2.3");
+});
+
+test("a version check that fails returns null", async () => {
+  const failing = async () => {
+    throw new Error("offline");
+  };
+  expect(await latestVersion(createManualClock(), failing)).toBeNull();
+});
+
+test("the SDK nudge names the upgrade command across a major and the plain update inside one", () => {
+  const latest = { cli: "1.0.0", sdk: "2.1.0" };
+  expect(sdkNudge("^1.36.0", latest)).toBe(
+    "Widget SDK 2 is out (2.1.0). Move this project to it: bunx @glasshome/widget-cli@1 upgrade",
   );
-});
-
-test("an SDK 1 project is pointed at the docs while CLI 1 is unreleased", () => {
-  expect(sdkNudge("^1.36.0", { cli: "0.23.2", sdk: "2.0.0" })).toBe(
-    "Widget SDK 2 is out (2.0.0). Moving to it changes your widget code: https://glasshome.app/docs/widgets/widget-sdk-2-0",
+  expect(sdkNudge("^2.0.0", latest)).toBe(
+    "A newer widget SDK is available (2.0.0 → 2.1.0). Update:  bun widget upgrade",
   );
+  expect(sdkNudge("^2.1.0", latest)).toBeNull();
+  expect(sdkNudge("^1.0.0", { cli: null, sdk: null })).toBeNull();
 });
 
-test("a project on the latest SDK gets no nudge", () => {
-  expect(sdkNudge("^1.36.1", { cli: "0.23.2", sdk: "1.36.1" })).toBeNull();
-});
-
-test("a CLI below 1 is told SDK 2 projects need CLI 1", () => {
-  expect(cliNudge("0.23.2", "1.0.0")).toBe(
-    "widget-cli 1 builds SDK 2 projects only; this project stays on 0.23. To move it to SDK 2: bunx @glasshome/widget-cli@1 upgrade",
+test("the CLI nudge stays inside the running major and names the project install", () => {
+  expect(cliNudge("1.0.0", "1.2.0")).toBe(
+    "A newer widget CLI is available (1.0.0 → 1.2.0). Update:  bun add -d @glasshome/widget-cli@1.2.0",
   );
-});
-
-test("a newer CLI in the same major is a plain project update", () => {
-  expect(cliNudge("0.23.1", "0.23.2")).toBe(
-    "widget-cli 0.23.2 is available. Update: bun add -d @glasshome/widget-cli@0.23.2",
-  );
-});
-
-test("a current CLI gets no nudge", () => {
-  expect(cliNudge("0.23.2", "0.23.2")).toBeNull();
+  expect(cliNudge("0.23.1", "1.0.0")).toBeNull();
+  expect(cliNudge("1.2.0", "1.2.0")).toBeNull();
+  expect(cliNudge("1.0.0", null)).toBeNull();
 });

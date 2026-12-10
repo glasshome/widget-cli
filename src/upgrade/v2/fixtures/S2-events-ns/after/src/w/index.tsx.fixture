@@ -1,0 +1,14 @@
+declare function Btn(props: { "on:click"?: () => void }): unknown;
+
+export default function W(props) {
+  const go = () => {};
+  const grab = () => {};
+  return (
+    <div>
+      <button onClick={go}>Go</button>
+      <div oncapture:pointerdown={grab} />
+      <button onScroll={go} />
+      <Btn on:click={go} />
+    </div>
+  );
+}

@@ -1,0 +1,9 @@
+import { defineWidget, field, type WidgetProps } from "@glasshome/widget-sdk";
+
+const settings = { light: field.entity("light") };
+
+function Lamp(props: WidgetProps<typeof settings>) {
+  return <b>{props.config.light}</b>;
+}
+
+export default defineWidget({ settings, component: Lamp });

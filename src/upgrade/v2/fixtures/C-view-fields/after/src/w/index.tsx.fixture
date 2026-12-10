@@ -1,0 +1,46 @@
+import { defineWidget, field, useEntity, type EntityView, type Infer } from "@glasshome/widget-sdk";
+import { useHass } from "@glasshome/widget-sdk/hass";
+
+const settings = {
+  heat: field.entity("climate"),
+  lamp: field.entity("light"),
+  player: field.entity("media_player"),
+  cam: field.entity("camera"),
+  sky: field.entity("weather"),
+  lock: field.entity("lock"),
+};
+type Config = Infer<typeof settings>;
+
+function W(props: { config: Config }) {
+  const hass = useHass();
+  const heat = useEntity(() => props.config.heat);
+  const lamp = useEntity(() => props.config.lamp);
+  const player = useEntity(() => props.config.player);
+  const cam = useEntity(() => props.config.cam);
+  const sky = useEntity(() => props.config.sky);
+  const lock = useEntity(() => props.config.lock);
+  const now = () => heat()?.current;
+  const doing = () => heat()?.activity;
+  const level = () => Math.round(lamp()?.level ?? 0);
+  const loose = () => lamp()?.level ?? 0;
+  const raw = () => hass.raw(lamp())?.attributes.brightness;
+  const vol = () => Math.round(player()?.volume ?? 0);
+  const members = () => player()?.members;
+  const at = () => player()?.media?.position;
+  const title = () => player()?.media?.title;
+  const sound = () => player()?.soundMode;
+  const model = () => cam()?.model;
+  const temp = () => sky()?.current;
+  const wind = () => sky()?.wind?.speed;
+  const code = () => hass.raw(lock())?.attributes.code_format;
+  const name = () => lamp()?.friendlyName;
+  const all = () => ({ ...heat()?.attributes });
+  const wrong = () => hass.raw(lamp())?.attributes.current_temperature;
+  return <b>{[now(), doing(), level(), loose(), raw(), vol(), members(), at(), title(), sound(), model(), temp(), wind(), code(), name(), all(), wrong()]}</b>;
+}
+
+function describe(e: EntityView<"light">) {
+  return e.attributes.effect_list;
+}
+
+export default defineWidget({ settings, component: W });

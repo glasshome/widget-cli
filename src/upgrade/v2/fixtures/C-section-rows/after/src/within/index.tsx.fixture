@@ -1,0 +1,18 @@
+import { defineWidget, PanelEntityRow, Sheet, Widget, useEntities } from "@glasshome/widget-sdk";
+import { For } from "solid-js";
+
+function Within(props) {
+  return (
+    <>
+      <Sheet.Section label="Switches" rows={props.entities} />
+      <Sheet.Section label="Plain" rows={props.entities} />
+      <Sheet.Section label="Held">
+        <For each={props.entities}>
+          {(e) => <PanelEntityRow entityId={e().id} onHold={() => focus(e().id)} />}
+        </For>
+      </Sheet.Section>
+    </>
+  );
+}
+
+export default defineWidget({ component: Within });

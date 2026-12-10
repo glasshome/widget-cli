@@ -1,0 +1,24 @@
+import { defineWidget, field, Sheet, Widget, type WidgetProps } from "@glasshome/widget-sdk";
+
+const settings = { area: field.area() };
+const SECTIONS = [{ domains: ["cover", "lock"] }];
+
+function Rows(props: WidgetProps<typeof settings>) {
+  const byDomain = (domains: string[]) => domains.map((domain) => `${domain}.${props.config.area}`);
+  return (
+    <Widget sheet={() => <>{SECTIONS.map((s) => <Sheet.Section rows={byDomain(s.domains)} />)}</>}>
+      <Widget.Head name="Rows" />
+    </Widget>
+  );
+}
+
+export default defineWidget({
+  manifest: {
+    name: "Rows",
+    capabilities: [{ domain: "lock", access: "control" }],
+    minSize: { w: 1, h: 1 },
+    maxSize: { w: 2, h: 2 },
+  },
+  settings,
+  component: Rows,
+});

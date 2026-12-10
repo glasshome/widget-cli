@@ -1,0 +1,7 @@
+import { useEntity } from "@glasshome/widget-sdk";
+import { monotoneCubicPath } from "./monotone-cubic-path";
+
+export function Chart(props) {
+  const lamp = useEntity(() => props.id);
+  return <path d={monotoneCubicPath(props.points)} data-id={lamp()?.id} />;
+}

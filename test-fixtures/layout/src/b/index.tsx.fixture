@@ -1,0 +1,11 @@
+import { defineWidget } from "@glasshome/widget-sdk";
+import "./b.css";
+
+export default defineWidget({
+  manifest: { name: "B", minSize: { w: 1, h: 1 }, maxSize: { w: 2, h: 2 }, capabilities: [] },
+  component: () => {
+    const node = document.createElement("div");
+    node.className = "b";
+    return node;
+  },
+});

@@ -1,0 +1,7 @@
+import { useTranslation } from "@glasshome/widget-sdk";
+
+export default function V(props) {
+  const { t } = useTranslation();
+  const { formatDate } = useTranslation();
+  return <b>{t("v.title")}{formatDate(props.at)}</b>;
+}

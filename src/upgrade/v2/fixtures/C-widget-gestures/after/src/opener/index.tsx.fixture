@@ -1,0 +1,12 @@
+import { defineWidget, useWidgetDialog, Widget } from "@glasshome/widget-sdk";
+
+function Cam(props) {
+  const { openDialog } = useWidgetDialog();
+  return (
+    <Widget tap={retry} hold={() => openDialog("edit")}>
+      <Widget.Head />
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Cam });

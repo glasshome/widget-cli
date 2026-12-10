@@ -1,0 +1,14 @@
+[
+  { "status": "check", "file": "src/more/index.tsx", "line": 10 },
+  { "status": "check", "file": "src/more/index.tsx", "line": 12 },
+  { "status": "check", "file": "src/more/index.tsx", "line": 14 },
+  { "status": "check", "file": "src/more/index.tsx", "line": 16 },
+  { "status": "check", "file": "src/more/index.tsx", "line": 17 },
+  { "status": "check", "file": "src/w/index.tsx", "line": 11 },
+  { "status": "check", "file": "src/w/index.tsx", "line": 13 },
+  { "status": "check", "file": "src/w/index.tsx", "line": 14 },
+  { "status": "check", "file": "src/w/index.tsx", "line": 16 },
+  { "status": "check", "file": "src/w/index.tsx", "line": 18 },
+  { "status": "check", "file": "src/w/index.tsx", "line": 20 },
+  { "status": "fix", "file": "src/w/index.tsx", "line": 21 }
+]

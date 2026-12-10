@@ -1,0 +1,6 @@
+import { mergeProps as mp } from "solid-js";
+
+export default function W(props) {
+  const p = mp({ size: 1 }, props);
+  return <p>{p.size}</p>;
+}

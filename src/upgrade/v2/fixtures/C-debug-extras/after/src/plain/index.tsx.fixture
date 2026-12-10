@@ -1,0 +1,11 @@
+import { defineWidget, Widget } from "@glasshome/widget-sdk";
+
+function Plain(props) {
+  return (
+    <Widget>
+      <Widget.Head />
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Plain });

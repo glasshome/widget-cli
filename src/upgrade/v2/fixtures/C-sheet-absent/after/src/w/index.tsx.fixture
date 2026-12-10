@@ -1,0 +1,12 @@
+import { Widget } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  return (
+    <>
+      <Widget sheet={hasRows() ? () => <Rows /> : undefined}>
+        <Widget.Head />
+      </Widget>
+      <Widget sheet={bare() ? undefined : sheet} />
+    </>
+  );
+}

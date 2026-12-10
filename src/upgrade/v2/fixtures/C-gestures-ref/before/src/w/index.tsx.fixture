@@ -1,0 +1,20 @@
+import { onCleanup } from "solid-js";
+import { useWidgetGestures } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const g = useWidgetGestures(() => ({ tap: toggle, hold: { action: openMenu } }));
+  onCleanup(g.dispose);
+  return (
+    <div
+      ref={g.bindElement}
+      onPointerDown={g.onPointerDown}
+      onPointerMove={g.onPointerMove}
+      onPointerUp={g.onPointerUp}
+      onPointerCancel={g.onPointerCancel}
+      on:pointerenter={g.onPointerEnter}
+      style={{ "touch-action": g.touchAction() }}
+    >
+      a
+    </div>
+  );
+}

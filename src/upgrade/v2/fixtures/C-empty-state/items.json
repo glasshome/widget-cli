@@ -1,0 +1,8 @@
+[
+  { "status": "fix", "file": "src/legacy/index.tsx", "line": 5 },
+  { "status": "check", "file": "src/porch/index.tsx", "line": 6 },
+  { "status": "fix", "file": "src/reads/index.tsx", "line": 5 },
+  { "status": "fix", "file": "src/reads/index.tsx", "line": 6 },
+  { "status": "fix", "file": "src/reads/index.tsx", "line": 8 },
+  { "status": "check", "file": "src/shorthand/index.tsx", "line": 7 }
+]

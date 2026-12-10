@@ -1,0 +1,19 @@
+import { defineWidget, field, useCalendarEvents, useEntityStatistics, useForecast, useHistory, type Infer } from "@glasshome/widget-sdk";
+
+const settings = { sky: field.entity("weather"), diary: field.entity("calendar"), meter: field.entity("sensor") };
+type Config = Infer<typeof settings>;
+
+function W(props: { config: Config }) {
+  const forecast = useForecast(() => props.config.sky, ["daily"]);
+  const history = useHistory(() => props.config.meter);
+  const diary = useCalendarEvents(() => props.config.diary);
+  const energy = useEntityStatistics(() => "sensor:energy_import", { period: "day" });
+  const low = () => forecast()?.forecasts.daily?.[0]?.native_temperature;
+  const high = () => forecast()?.forecasts.daily?.[0]?.temp_high;
+  const points = () => history()?.entityHistory;
+  const failed = () => diary()?.error?.message;
+  const broken = () => history()?.error?.kind;
+  return <b>{[low(), high(), points(), failed(), broken(), energy()]}</b>;
+}
+
+export default defineWidget({ settings, component: W });
