@@ -5,6 +5,14 @@ All notable changes to `@glasshome/widget-cli` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-rc.2](https://github.com/glasshome/widget-cli/compare/v1.0.0-rc.1...v1.0.0-rc.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* a bundle built on a prerelease SDK floors at that SDK's release ([b2c06be](https://github.com/glasshome/widget-cli/commit/b2c06be209ccb06757659edcd16ae305faaa783c))
+* a bundle built on a prerelease SDK floors at that SDK's release ([2ba83da](https://github.com/glasshome/widget-cli/commit/2ba83da8047d3134fe0e0ae6f672cd40a9edccc0))
+
 ## [1.0.0-rc.1](https://github.com/glasshome/widget-cli/compare/v0.24.1...v1.0.0-rc.1) (2026-12-10)
 
 
