@@ -65,7 +65,7 @@ test("SDK 0.x and a --to outside major 2 refuse", async () => {
 });
 
 test("a --to the registry cannot read refuses", async () => {
-  expect((await runUpgrade(gitCopy("zod-config"), { to: "2.0.1" }, deps)).refusal?.code).toBe(
+  expect((await runUpgrade(gitCopy("zod-config"), { to: "2.99.0" }, deps)).refusal?.code).toBe(
     "registry_unreachable",
   );
 });

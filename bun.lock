@@ -23,7 +23,7 @@
         "zod": "4.6.7",
       },
       "devDependencies": {
-        "@glasshome/widget-sdk": "2.0.0",
+        "@glasshome/widget-sdk": "2.0.1",
         "@iconify/types": "^2.0.0",
         "@types/bun": "^1.4.0",
         "@types/semver": "^7.0.0",
@@ -86,7 +86,7 @@
 
     "@glasshome/widget-contract": ["@glasshome/widget-contract@1.0.0", "", { "dependencies": { "@formatjs/icu-messageformat-parser": "3.5.22", "es-module-lexer": "^2.3.2", "semver": "^7.7.0", "zod": "^4.4.3" } }, "sha512-pjVvfm8Ixw/l4pqAh/HqvWQbJUfNtLBvEVVoGFBBDJOa/zU2QHhyren6V+njTCejbddBI6ee71jg0XJuWcSEzQ=="],
 
-    "@glasshome/widget-sdk": ["@glasshome/widget-sdk@2.0.0", "", { "dependencies": { "@glasshome/widget-contract": "1.0.0", "clsx": "^2.1.1", "hls.js": "^1.6.15", "tailwind-merge": "^3.5.0", "zod": "^4.1.13" }, "peerDependencies": { "@glasshome/sync-layer": "1.0.0", "@glasshome/ui": "2.0.1", "@solidjs/web": "^2.0.3", "solid-js": "^2.0.3" } }, "sha512-HLiex9XnXFOgk67cXjAyPszMHQHOgxqHEDsTwqG6KOuwlj7zT5YLqMQrkqU/7kCNuBZD0vVamgskoStxmJiiiA=="],
+    "@glasshome/widget-sdk": ["@glasshome/widget-sdk@2.0.1", "", { "dependencies": { "@glasshome/widget-contract": "1.0.0", "clsx": "^2.1.1", "hls.js": "^1.6.15", "tailwind-merge": "^3.5.0", "zod": "^4.1.13" }, "peerDependencies": { "@glasshome/sync-layer": "1.0.0", "@glasshome/ui": "2.0.1", "@solidjs/web": "^2.0.3", "solid-js": "^2.0.3" } }, "sha512-p1MhWtyP8wOrQcEkxPKYqn0qXRwIoKK8HOx0F+RzP82GKtpHyr8IomkkjWJjnKZbQof+ONafJaiZe6pHM/FseQ=="],
 
     "@iconify-json/lucide": ["@iconify-json/lucide@1.2.147", "", { "dependencies": { "@iconify/types": "*" } }, "sha512-7Qqa/joSBeUxihWsQJx5nKcqMWtV3YrH90Jldxcx4J9ciTLavRUlpexQwRTcx9dcb7CJpISfjZTj42zD/30sqA=="],
 
