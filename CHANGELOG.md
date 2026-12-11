@@ -5,6 +5,19 @@ All notable changes to `@glasshome/widget-cli` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-rc.3](https://github.com/glasshome/widget-cli/compare/v1.0.0-rc.2...v1.0.0-rc.3) (2026-12-11)
+
+
+### Bug Fixes
+
+* **upgrade:** bare-keys reads only the files that name a key ([e1f169d](https://github.com/glasshome/widget-cli/commit/e1f169d1677cac2ad68d4a87b295efb160a857c4))
+* **upgrade:** bare-keys reads only the files that name a key ([ae36b7f](https://github.com/glasshome/widget-cli/commit/ae36b7f59e8e5d3ecddab1d5640f7fd5c6e6b4df))
+
+
+### Miscellaneous Chores
+
+* release 1.0.0-rc.3 ([c041685](https://github.com/glasshome/widget-cli/commit/c04168581ac2b4c733ebdf883892bf4542d9fae4))
+
 ## [1.0.0-rc.2](https://github.com/glasshome/widget-cli/compare/v1.0.0-rc.1...v1.0.0-rc.2) (2026-12-10)
 
 
