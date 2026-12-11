@@ -6,3 +6,6 @@ dist/
 .env*.local
 
 test-fixtures/.runs/
+
+# Tests that resolve imports against node_modules write scratch dirs beside themselves.
+src/**/.*-test-*/
