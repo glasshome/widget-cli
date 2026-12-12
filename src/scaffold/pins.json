@@ -1,6 +1,6 @@
 {
-  "@glasshome/widget-sdk": "2.0.1",
-  "solid-js": "2.0.3",
-  "@solidjs/web": "2.0.3",
+  "@glasshome/widget-sdk": "2.0.2",
+  "solid-js": "2.0.5",
+  "@solidjs/web": "2.0.5",
   "typescript": "7.0.2"
 }

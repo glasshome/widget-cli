@@ -7,7 +7,7 @@ import { renderScaffold, SCAFFOLD_PINS } from "../scaffold/render";
 import { gitCopy } from "../../test-fixtures/run-copy";
 import { runUpgrade, type UpgradeDeps } from "./run";
 
-const PINS = { solid: "2.0.3", web: "2.0.3", typescript: "7.0.2" };
+const PINS = { solid: "2.0.5", web: "2.0.5", typescript: "7.0.2" };
 const TO = "2.0.0";
 const DEPS: UpgradeDeps = {
   install: async () => ({ ok: true, stderr: "" }),
