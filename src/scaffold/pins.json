@@ -1,5 +1,5 @@
 {
-  "@glasshome/widget-sdk": "2.0.2",
+  "@glasshome/widget-sdk": "2.1.0",
   "solid-js": "2.0.5",
   "@solidjs/web": "2.0.5",
   "typescript": "7.0.2"
