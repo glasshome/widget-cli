@@ -5,6 +5,23 @@ All notable changes to `@glasshome/widget-cli` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.2](https://github.com/glasshome/widget-cli/compare/v1.0.1-rc.5...v1.0.2) (2026-12-13)
+
+
+### Bug Fixes
+
+* **widget-cli:** scaffold pins follow widget-sdk 2.1.0 ([952bc66](https://github.com/glasshome/widget-cli/commit/952bc6686ba166257049abc0bac2ce1653bb9d59))
+* **widget-cli:** scaffold pins follow widget-sdk 2.1.0 ([591c10d](https://github.com/glasshome/widget-cli/commit/591c10dd78ce32163dba43f63c8e19acae9d2027))
+* **widget-cli:** scaffold pins follow widget-sdk 2.1.1 ([92e721b](https://github.com/glasshome/widget-cli/commit/92e721b42f149eecc5a5b07546f3665d19ce2e4d))
+* **widget-cli:** scaffold pins follow widget-sdk 2.1.1 ([6ae0b53](https://github.com/glasshome/widget-cli/commit/6ae0b538342657c23d033da6435f7ec1b4c107a1))
+* **widget-cli:** scaffold pins follow widget-sdk 2.1.2 ([651ebd0](https://github.com/glasshome/widget-cli/commit/651ebd0e2733d4b720fe3551d527a053745fc351))
+* **widget-cli:** scaffold pins follow widget-sdk 2.1.2 ([c045412](https://github.com/glasshome/widget-cli/commit/c04541235b8ec0ece6d87147aa773ae83850a278))
+
+
+### Miscellaneous Chores
+
+* release 1.0.2 ([298f52a](https://github.com/glasshome/widget-cli/commit/298f52ab7d098eb5e3352da27ececa32dd9e274e))
+
 ## [1.0.1-rc.5](https://github.com/glasshome/widget-cli/compare/v1.0.0-rc.5...v1.0.1-rc.5) (2026-12-12)
 
 
