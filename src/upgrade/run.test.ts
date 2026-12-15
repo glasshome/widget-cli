@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { expect, test } from "bun:test";
 import { exitCode } from "../cli/report";
 import { SCAFFOLD_PINS } from "../scaffold/render";
-import { gitCopy, runCopy, treeText } from "../../test-fixtures/run-copy";
+import { fixtureGit, gitCopy, runCopy, treeText } from "../../test-fixtures/run-copy";
 import { RERUN_LINE, runUpgrade, sdkDependencySection, type UpgradeDeps } from "./run";
 import { UPGRADE_LINE } from "../cli/names";
 
@@ -16,13 +16,8 @@ const deps: UpgradeDeps = {
 
 function writeJsonAndCommit(dir: string, path: string, json: unknown): void {
   writeFileSync(join(dir, path), JSON.stringify(json));
-  const git = (...args: string[]) =>
-    Bun.spawnSync(
-      ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args],
-      { cwd: dir },
-    );
-  git("add", path);
-  git("commit", "-q", "-m", "change");
+  fixtureGit(dir, "add", path);
+  fixtureGit(dir, "commit", "-q", "-m", "change");
 }
 
 test("a dirty tree refuses before any rule runs", async () => {
@@ -127,10 +122,8 @@ function installSdk(dir: string, version: string, declared: string): void {
       devDependencies: { "@glasshome/widget-sdk": declared },
     }),
   );
-  Bun.spawnSync(["git", "add", ".gitignore", "package.json"], { cwd: dir });
-  Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "sdk"], {
-    cwd: dir,
-  });
+  fixtureGit(dir, "add", ".gitignore", "package.json");
+  fixtureGit(dir, "commit", "-q", "-m", "sdk");
 }
 
 test("a project whose package.json stays on SDK 1 refuses instead of reporting success", async () => {

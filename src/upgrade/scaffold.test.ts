@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import { runBuild } from "../build/run-build";
 import type { ReportItem } from "../cli/report";
 import { renderScaffold, SCAFFOLD_PINS } from "../scaffold/render";
-import { gitCopy } from "../../test-fixtures/run-copy";
+import { fixtureGit, gitCopy } from "../../test-fixtures/run-copy";
 import { runUpgrade, type UpgradeDeps } from "./run";
 
 const PINS = { solid: "2.0.5", web: "2.0.5", typescript: "7.0.2" };
@@ -16,21 +16,7 @@ const DEPS: UpgradeDeps = {
 };
 
 function commit(dir: string, message: string): void {
-  Bun.spawnSync(
-    [
-      "git",
-      "-c",
-      "user.name=t",
-      "-c",
-      "user.email=t@t",
-      "-c",
-      "commit.gpgsign=false",
-      "commit",
-      "-qam",
-      message,
-    ],
-    { cwd: dir },
-  );
+  fixtureGit(dir, "commit", "-qam", message);
 }
 
 const typeErrors = (items: readonly ReportItem[]): string[] =>

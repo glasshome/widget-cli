@@ -128,15 +128,29 @@ export function treeText(dir: string): Record<string, string> {
   return Object.fromEntries(entries.sort(([a], [b]) => a.localeCompare(b)));
 }
 
+// A commit's detached auto maintenance holds a lock file that a copy of the repo can race.
+export function fixtureGit(dir: string, ...args: string[]) {
+  return Bun.spawnSync(
+    [
+      "git",
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@t",
+      "-c",
+      "commit.gpgsign=false",
+      "-c",
+      "maintenance.auto=false",
+      ...args,
+    ],
+    { cwd: dir },
+  );
+}
+
 export function gitCopy(name: string): string {
   const dir = runCopy(name);
-  const git = (...args: string[]) =>
-    Bun.spawnSync(
-      ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args],
-      { cwd: dir },
-    );
-  git("init", "-q");
-  git("add", ".");
-  git("commit", "-q", "-m", "fixture");
+  fixtureGit(dir, "init", "-q");
+  fixtureGit(dir, "add", ".");
+  fixtureGit(dir, "commit", "-q", "-m", "fixture");
   return dir;
 }
