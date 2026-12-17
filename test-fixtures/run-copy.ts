@@ -5,14 +5,43 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, sep } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { SCAFFOLD_PINS } from "../src/scaffold/render";
 
 const FIXTURES = import.meta.dir;
+const RUNS = join(FIXTURES, ".runs");
 const SUFFIX = ".fixture";
+
+function running(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/** Removes every copy but those of test processes still running. */
+export function sweepRuns(runs: string): void {
+  if (!existsSync(runs)) return;
+  for (const entry of readdirSync(runs)) {
+    const pid = Number(entry);
+    if (Number.isInteger(pid) && running(pid)) continue;
+    rmSync(join(runs, entry), { recursive: true, force: true });
+  }
+}
+
+sweepRuns(RUNS);
+
+function newRun(prefix: string): string {
+  const dir = join(RUNS, String(process.pid), `${prefix}-${crypto.randomUUID().slice(0, 8)}`);
+  mkdirSync(dirname(dir), { recursive: true });
+  return dir;
+}
 
 function stripSuffix(dir: string): void {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -23,9 +52,7 @@ function stripSuffix(dir: string): void {
 }
 
 export function runCopy(name: string): string {
-  const runs = join(FIXTURES, ".runs");
-  mkdirSync(runs, { recursive: true });
-  const dir = join(runs, `${name}-${crypto.randomUUID().slice(0, 8)}`);
+  const dir = newRun(name);
   cpSync(join(FIXTURES, name), dir, { recursive: true });
   stripSuffix(dir);
   return dir;
@@ -98,9 +125,7 @@ function listFiles(dir: string, base: string = dir): string[] {
 }
 
 export function fixtureRun(dir: string): string {
-  const runs = join(FIXTURES, ".runs");
-  mkdirSync(runs, { recursive: true });
-  const run = join(runs, `fixture-${crypto.randomUUID().slice(0, 8)}`);
+  const run = newRun("fixture");
   cpSync(dir, run, { recursive: true });
   stripSuffix(run);
   for (const file of listFiles(run).filter((path) => path.endsWith(".json"))) {
