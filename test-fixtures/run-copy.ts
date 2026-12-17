@@ -37,7 +37,7 @@ export function sweepRuns(runs: string): void {
 
 sweepRuns(RUNS);
 
-function newRun(prefix: string): string {
+export function newRun(prefix: string): string {
   const dir = join(RUNS, String(process.pid), `${prefix}-${crypto.randomUUID().slice(0, 8)}`);
   mkdirSync(dirname(dir), { recursive: true });
   return dir;

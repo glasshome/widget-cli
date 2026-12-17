@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { exitCode } from "../cli/report";
 import { runBuild } from "../build/run-build";
 import { getCliVersion } from "../utils/version";
+import { newRun } from "../../test-fixtures/run-copy";
 import { renderScaffold, SCAFFOLD_PINS } from "./render";
 
 const made: string[] = [];
@@ -17,8 +18,7 @@ function readJson(path: string): Record<string, unknown> {
 }
 
 function writeRun(files: Record<string, string>): string {
-  const runs = join(import.meta.dir, "../../test-fixtures/.runs");
-  const dir = join(runs, `scaffold-${crypto.randomUUID().slice(0, 8)}`);
+  const dir = newRun("scaffold");
   made.push(dir);
   for (const [path, content] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
