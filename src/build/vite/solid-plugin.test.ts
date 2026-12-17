@@ -3,12 +3,9 @@ import { cpSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { withQuietStdout } from "../../utils/quiet";
 import { buildWidgets } from "./build";
+import { newRun } from "../../../test-fixtures/run-copy";
 
-const work = join(
-  import.meta.dir,
-  "../../../test-fixtures/.runs",
-  `jsx-${crypto.randomUUID().slice(0, 8)}`,
-);
+const work = newRun("jsx");
 mkdirSync(work, { recursive: true });
 const jsxFixture = join(work, "jsx");
 const outDir = join(work, "dist");
