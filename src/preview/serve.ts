@@ -4,7 +4,13 @@ import { distPaths } from "../utils/manifest";
 import { existsSync } from "node:fs";
 import { formatItem, formatRefusal } from "../cli/report";
 import { filesBase, startStageServer } from "./stage-server";
-import { assertWidgetSdk, fetchStage, readStage, stageCacheRoot } from "./stage";
+import {
+  assertExampleSetup,
+  assertWidgetSdk,
+  fetchStage,
+  readStage,
+  stageCacheRoot,
+} from "./stage";
 
 export interface HarnessServer {
   base: string;
@@ -91,8 +97,10 @@ export async function serveBuilt(
 
   progress(`Fetching the stage from ${dashUrl}...`);
   const stage = await fetchStage(dashUrl, cacheRoot, "*", note);
-  for (const widget of builtWidgets)
+  for (const widget of builtWidgets) {
     assertWidgetSdk(stage, widget.name, widget.manifest.sdkVersion);
+    assertExampleSetup(stage, widget.name, widget.manifest.examples ?? []);
+  }
 
   // An older dash's stage refuses a parameter it does not list.
   const withFiles = new Set(

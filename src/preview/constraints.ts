@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
+import { DEFAULT_EXAMPLE_TIME } from "@glasshome/widget-contract";
 import { systemClock, withDeadline } from "@glasshome/widget-contract/clock";
 import type { Browser, Page } from "playwright";
 import { chromium } from "playwright";
@@ -96,7 +97,12 @@ export function hashWidgetArtifacts(distDir: string, widget: string): string {
 }
 
 /** The stage's own default instant; `pinDate` and the stage's demo house agree on it. */
-const STAGE_TIME = new Date("2026-06-21T12:00:00Z");
+const STAGE_TIME = new Date(DEFAULT_EXAMPLE_TIME);
+
+/** A shot's instant: the author's --at, else the example's own, else the default. */
+export function shotInstant(cliAt: Date | undefined, exampleAt: string | undefined): Date {
+  return cliAt ?? (exampleAt ? new Date(exampleAt) : STAGE_TIME);
+}
 
 /** The page's `Date` reads `at`; timers and `performance` stay real, as in a home. */
 export async function pinDate(page: Page, at: Date = STAGE_TIME): Promise<void> {

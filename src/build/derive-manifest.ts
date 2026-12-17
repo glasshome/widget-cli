@@ -1,7 +1,7 @@
-import type { WidgetManifest } from "@glasshome/widget-contract";
+import type { ExampleSetup, WidgetManifest } from "@glasshome/widget-contract";
 
 type Size = WidgetManifest["minSize"];
-type Example = { label?: string; size: Size; config: Record<string, unknown> };
+type Example = ExampleSetup & { label?: string; size: Size; config: Record<string, unknown> };
 
 export interface AuthorManifest {
   name?: string;

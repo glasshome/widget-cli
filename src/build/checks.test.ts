@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { WidgetManifest } from "@glasshome/widget-contract";
-import { checkManifest, checkWidget, exampleIdItems } from "./checks";
+import { checkManifest, checkWidget, exampleIdItems, exampleStateItems } from "./checks";
 
 let root: string | undefined;
 const SDK_HOOK = 'import { useTranslation } from "@glasshome/widget-sdk"; ';
@@ -268,5 +268,64 @@ describe("exampleIdItems", () => {
       examples: example({ lamp: ["light.porch_left"] }),
     };
     expect(summary(cwd, withExample)).toEqual(["error CHECK-example-id src/climate/index.tsx"]);
+  });
+});
+
+describe("exampleStateItems", () => {
+  const example = (state: Record<string, string>) => [
+    { label: "Garage", size: { w: 3, h: 3 }, config: {}, state },
+  ];
+  const doc = "https://glasshome.app/md/widgets/widget-cli#check-example-state";
+
+  test("a device the demo home lacks is an error", () => {
+    expect(exampleStateItems("area", example({ "cover.barn_door": "open" }))).toEqual([
+      {
+        status: "error",
+        file: "src/area/index.tsx",
+        rule: "CHECK-example-state",
+        message: "Example Garage sets cover.barn_door, which the demo home does not have.",
+        fix: "Use an id from the demo home.",
+        doc,
+      },
+    ]);
+  });
+
+  test("an entity that takes no state is an error", () => {
+    const [item] = exampleStateItems("area", example({ "binary_sensor.garage_motion": "on" }));
+    expect(item?.message).toBe(
+      "Example Garage sets binary_sensor.garage_motion, which takes no state.",
+    );
+    expect(item?.fix).toBe(
+      "Set a light, switch, fan, cover, lock, climate, water heater or media player.",
+    );
+  });
+
+  test("a word the entity does not take names the words it does", () => {
+    const [item] = exampleStateItems("area", example({ "cover.garage_door": "ajar" }));
+    expect(item?.message).toBe('Example Garage sets cover.garage_door to "ajar".');
+    expect(item?.fix).toBe("Use one of: open, closed.");
+  });
+
+  test("a valid state passes", () => {
+    expect(
+      exampleStateItems(
+        "area",
+        example({ "cover.garage_door": "open", "light.garage_ceiling": "on" }),
+      ),
+    ).toEqual([]);
+  });
+
+  test("checkWidget reports a bad state", () => {
+    const manifest = {
+      name: "area",
+      minSize: { w: 1, h: 1 },
+      maxSize: { w: 4, h: 4 },
+      sdkVersion: "^2.0.0",
+      examples: example({ "cover.garage_door": "ajar" }),
+    } as WidgetManifest;
+    const rules = checkWidget(mkdtempSync(join(tmpdir(), "state-")), "area", manifest).map(
+      (item) => item.rule,
+    );
+    expect(rules).toContain("CHECK-example-state");
   });
 });

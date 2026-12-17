@@ -56,6 +56,11 @@ const RULES = {
     message: "An example names an entity the demo home does not have.",
     fix: "Use an id from the demo home.",
   },
+  "CHECK-example-state": {
+    status: "error",
+    message: "An example sets a device to a state the demo home cannot rest it in.",
+    fix: "Use a state word the device takes.",
+  },
   "CAP-command-kind": {
     status: "warn",
     message:

@@ -107,3 +107,22 @@ test("a board frame carries the sheet, time, config and services the page was op
   expect(url.searchParams.getAll("svc")).toEqual(["a.b|c"]);
   expect([url.searchParams.get("ex"), url.searchParams.get("theme")]).toEqual(["1", "dark"]);
 });
+
+test("a frame carries its example's time onto the stage", () => {
+  const [frame] = boardFrames(
+    "area",
+    [{ label: "Night", size: { w: 3, h: 3 }, at: "2026-06-21T23:00:00Z" }],
+    { themes: ["dark"], sizes: [], examples: [] },
+  );
+  expect(frame).toEqual({ label: "Night", theme: "dark", ex: 0, at: "2026-06-21T23:00:00Z" });
+  if (!frame) throw new Error("no frame");
+  const url = new URL(boardFrameUrl("src=x&ex=-1", frame, new URLSearchParams()), "http://b");
+  expect(url.searchParams.getAll("at")).toEqual(["2026-06-21T23:00:00Z"]);
+});
+
+test("the page's --at beats the frame's own time", () => {
+  const frame = { label: "Night", theme: "dark" as const, ex: 0, at: "2026-06-21T23:00:00Z" };
+  const page = new URLSearchParams("at=2026-06-15T21:00:00.000Z");
+  const url = new URL(boardFrameUrl("src=x&ex=-1", frame, page), "http://b");
+  expect(url.searchParams.getAll("at")).toEqual(["2026-06-15T21:00:00.000Z"]);
+});

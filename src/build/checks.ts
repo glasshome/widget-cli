@@ -8,7 +8,7 @@ import {
   publishManifestSchema,
   type WidgetManifest,
 } from "@glasshome/widget-contract";
-import { DEMO_HOME_IDS } from "@glasshome/widget-contract/demo-home";
+import { DEMO_HOME_IDS, DEMO_HOME_STATES } from "@glasshome/widget-contract/demo-home";
 import { parseCatalog } from "@glasshome/widget-contract/i18n";
 import {
   reservedKeysLeftOut,
@@ -127,7 +127,11 @@ function tKeyItems(
   return items;
 }
 
-type ExampleLike = { label?: string; config?: Record<string, unknown> };
+type ExampleLike = {
+  label?: string;
+  config?: Record<string, unknown>;
+  state?: Record<string, string>;
+};
 
 const DEMO_HOME = new Set(DEMO_HOME_IDS);
 const domainOf = (id: string) => id.split(".")[0] ?? id;
@@ -189,6 +193,36 @@ export function exampleIdItems(
   });
 }
 
+function stateItem(name: string, id: string, word: string): [string, string] | null {
+  const words = DEMO_HOME_STATES[id];
+  if (!DEMO_HOME.has(id)) {
+    return [
+      `${name} sets ${id}, which the demo home does not have.`,
+      "Use an id from the demo home.",
+    ];
+  }
+  if (!words) {
+    return [
+      `${name} sets ${id}, which takes no state.`,
+      "Set a light, switch, fan, cover, lock, climate, water heater or media player.",
+    ];
+  }
+  if (!words.includes(word))
+    return [`${name} sets ${id} to "${word}".`, `Use one of: ${words.join(", ")}.`];
+  return null;
+}
+
+/** Every device an example's state sets that the demo home cannot rest in that word. */
+export function exampleStateItems(widget: string, examples: readonly ExampleLike[]): ReportItem[] {
+  const file = `src/${widget}/index.tsx`;
+  return examples.flatMap((example) =>
+    Object.entries(example.state ?? {}).flatMap(([id, word]) => {
+      const item = stateItem(`Example ${example.label ?? widget}`, id, word);
+      return item ? [finding("CHECK-example-state", { file }, item[0], item[1])] : [];
+    }),
+  );
+}
+
 export const sharedFolders = (files: readonly string[]): string[] => [
   ...new Set(files.map((file) => file.split("/")[0] ?? file)),
 ];
@@ -226,6 +260,7 @@ export function checkWidget(
     ...merged.items,
     ...manifestTextItems(name, manifest, en.catalog),
     ...exampleIdItems(name, manifest.examples ?? [], manifest.schema),
+    ...exampleStateItems(name, manifest.examples ?? []),
     ...localeFiles(resolve(cwd, "src", name, "locales")).flatMap((locale) =>
       localeItems(name, locale, manifest, en.catalog, merged.catalog),
     ),
