@@ -5,6 +5,19 @@ All notable changes to `@glasshome/widget-cli` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0](https://github.com/glasshome/widget-cli/compare/v1.0.3...v1.1.0) (2026-12-19)
+
+
+### Features
+
+* **preview:** examples set the time and device states each shot draws ([952ba0b](https://github.com/glasshome/widget-cli/commit/952ba0bd83c32078ee324b8bce5c610eae8a45bd))
+* **preview:** examples set the time and device states each shot draws ([8a8a305](https://github.com/glasshome/widget-cli/commit/8a8a305309b00f648cc85b935dce917c03d43a19))
+
+
+### Bug Fixes
+
+* **deps:** pin widget-contract 1.1.0, which carries ExampleSetup ([82d3193](https://github.com/glasshome/widget-cli/commit/82d3193ac0930962c21379f118890655f4c2fee8))
+
 ## [1.0.3](https://github.com/glasshome/widget-cli/compare/v1.0.2...v1.0.3) (2026-12-14)
 
 
