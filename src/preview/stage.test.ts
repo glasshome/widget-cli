@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "bun:test";
-import { assertWidgetSdk, fetchStage, pickStageGuest } from "./stage";
+import { assertExampleSetup, assertWidgetSdk, fetchStage, pickStageGuest } from "./stage";
 
 const FILES: Record<string, string> = { "stage.js": "export {}", "assets/a.css": "a{}" };
 const SHA = "0".repeat(64);
@@ -215,4 +215,33 @@ test("a stage with no guest of the widget's major refuses and names --dash", () 
 
 test("a stage without sdkVersions is one guest of its own major", () => {
   expect(pickStageGuest({ sdkVersion: "1.30.0" }, "^1.0.0")).toEqual({ ok: true, major: 1 });
+});
+
+test("the features a stage lists are kept; a list of something other than names is refused", async () => {
+  serveManifest({ stageVersion: 1, sdkVersion: "1.30.0", features: ["example-setup"], files: {} });
+  expect([...(await fetchStage(url(), tmp(), "^1.0.0")).features]).toEqual(["example-setup"]);
+  serveManifest({ stageVersion: 1, sdkVersion: "1.30.0", features: "example-setup", files: {} });
+  await expect(fetchStage(url(), tmp(), "^1.0.0")).rejects.toThrow("features");
+});
+
+test("an older stage refuses examples that set time or state, and names --dash", async () => {
+  serveManifest({ stageVersion: 1, sdkVersion: "1.30.0", files: {} });
+  const stage = await fetchStage(url(), tmp(), "^1.0.0");
+  const posed = [{ state: { "cover.garage_door": "open" } }];
+  expect(() => assertExampleSetup(stage, "area", posed)).toThrow(
+    "area: this home's stage cannot set an example's time or device states. Run against a newer home: bun widget dev --dash <url>",
+  );
+  expect(() => assertExampleSetup(stage, "area", [{ at: "2026-06-21T23:00:00Z" }])).toThrow(
+    "--dash",
+  );
+});
+
+test("an older stage still previews examples without time or state; a newer stage takes both", async () => {
+  serveManifest({ stageVersion: 1, sdkVersion: "1.30.0", files: {} });
+  const old = await fetchStage(url(), tmp(), "^1.0.0");
+  expect(() => assertExampleSetup(old, "area", [{}, { state: {} }])).not.toThrow();
+  serveManifest({ stageVersion: 1, sdkVersion: "1.30.0", features: ["example-setup"], files: {} });
+  const fresh = await fetchStage(url(), tmp(), "^1.0.0");
+  const posed = [{ at: "2026-06-21T23:00:00Z", state: { "cover.garage_door": "open" } }];
+  expect(() => assertExampleSetup(fresh, "area", posed)).not.toThrow();
 });

@@ -8,6 +8,7 @@ export interface Box {
 export interface ShotListEntry {
   label?: string;
   size: { w: number; h: number };
+  at?: string;
 }
 
 export interface BoardRequest {
@@ -21,6 +22,7 @@ export interface BoardFrame {
   theme: Theme;
   ex: number;
   box?: Box;
+  at?: string;
 }
 
 export const BOARD_CSP =
@@ -35,12 +37,16 @@ export function boardFrames(
   const boxes: (Box | undefined)[] = req.sizes.length > 0 ? req.sizes : [undefined];
   return indexes.flatMap((ex) =>
     req.themes.flatMap((theme) =>
-      boxes.map((box) => ({
-        label: examples[ex]?.label ?? `${widget} ${ex}`,
-        theme,
-        ex,
-        ...(box ? { box } : {}),
-      })),
+      boxes.map((box) => {
+        const at = examples[ex]?.at;
+        return {
+          label: examples[ex]?.label ?? `${widget} ${ex}`,
+          theme,
+          ex,
+          ...(box ? { box } : {}),
+          ...(at ? { at } : {}),
+        };
+      }),
     ),
   );
 }
@@ -59,6 +65,7 @@ export function boardFrameUrl(
     q.set("pw", String(frame.box.width));
     q.set("ph", String(frame.box.height));
   }
+  if (frame.at && !page.has("at")) q.set("at", frame.at);
   for (const key of CARRIED) for (const value of page.getAll(key)) q.append(key, value);
   return `/index.html?${q}`;
 }

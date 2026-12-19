@@ -8,6 +8,7 @@ import {
   awaitStage,
   pinDate,
   settleFrames,
+  shotInstant,
   WidgetCrash,
   watchEgress,
   withRenderTimeout,
@@ -46,6 +47,7 @@ export interface SweepSummary {
 interface Example {
   label?: string;
   size: { w: number; h: number };
+  at?: string;
 }
 
 interface Bounds {
@@ -111,7 +113,7 @@ export async function runSweep(opts: SweepOptions): Promise<SweepSummary> {
   let shots = 0;
   let sheets = 0;
 
-  const query = (widget: string, ex: number, theme: Theme, box?: Box) =>
+  const query = (widget: string, ex: number, theme: Theme, at: Date, box?: Box) =>
     stageUrl(server, {
       widget,
       ex,
@@ -119,13 +121,13 @@ export async function runSweep(opts: SweepOptions): Promise<SweepSummary> {
       box,
       config: opts.config,
       services: opts.services,
-      at: opts.at,
+      at,
       sheet: opts.sheet,
     });
 
-  const render = async (page: Page, url: string, file: string): Promise<unknown> => {
+  const render = async (page: Page, url: string, at: Date, file: string): Promise<unknown> => {
     watchEgress(page, server.origin);
-    await pinDate(page, opts.at);
+    await pinDate(page, at);
     await page.goto(url, { waitUntil: "domcontentloaded" });
     await awaitStage(page);
     if (opts.click) {
@@ -155,7 +157,9 @@ export async function runSweep(opts: SweepOptions): Promise<SweepSummary> {
         let examples: Example[] = [];
         let bounds: Bounds | undefined;
         try {
-          await probe.goto(query(widget, -1, "light"), { waitUntil: "domcontentloaded" });
+          await probe.goto(query(widget, -1, "light", shotInstant(opts.at, undefined)), {
+            waitUntil: "domcontentloaded",
+          });
           await awaitStage(probe, 30_000);
           examples = JSON.parse(
             (await probe.getAttribute("html", "data-harness-examples")) ?? "[]",
@@ -188,6 +192,7 @@ export async function runSweep(opts: SweepOptions): Promise<SweepSummary> {
             `${example.label ?? `example-${ex}`}${opts.sheet ? `-sheet-${opts.sheet}` : ""}`,
           );
           const boxes = opts.sizes.length ? opts.sizes.filter(fits) : [undefined];
+          const at = shotInstant(opts.at, example.at);
           for (const theme of opts.themes) {
             progress(`Rendering ${widget} / ${label} / ${theme}...`);
             const shot: { box: Box | undefined; file: string }[] = [];
@@ -197,7 +202,7 @@ export async function runSweep(opts: SweepOptions): Promise<SweepSummary> {
               const page = await browser.newPage();
               try {
                 const result = await withRenderTimeout(`${widget} ${label} ${theme}${size}`, () =>
-                  render(page, query(widget, ex, theme, box), file),
+                  render(page, query(widget, ex, theme, at, box), at, file),
                 );
                 shots++;
                 shot.push({ box, file });

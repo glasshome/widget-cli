@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { checkSdkCompat } from "@glasshome/widget-contract";
+import { checkSdkCompat, type ExampleSetup } from "@glasshome/widget-contract";
 import { systemClock, withDeadline } from "@glasshome/widget-contract/clock";
 import type { SdkMajor } from "@glasshome/widget-contract/sdk-version";
 import type { CliRefusal } from "../cli/codes";
@@ -34,6 +34,8 @@ export interface StageDir {
   sdkVersions?: Partial<Record<SdkMajor, string>>;
   /** The query parameters the stage accepts; empty for a stage that lists none. */
   params: ReadonlySet<string>;
+  /** What the stage can do beyond its parameters; empty for a stage that lists none. */
+  features: ReadonlySet<string>;
   from: "network" | "cache";
 }
 
@@ -42,6 +44,7 @@ export interface StageManifest {
   sdkVersion: string;
   sdkVersions?: Partial<Record<SdkMajor, string>>;
   params?: string[];
+  features?: string[];
   files: Record<string, string>;
 }
 
@@ -144,6 +147,11 @@ function stageHead(raw: unknown): Partial<StageManifest> {
     (!Array.isArray(m.params) || m.params.some((param) => typeof param !== "string"))
   )
     throw new Error("the stage manifest lists its parameters as something other than names");
+  if (
+    m.features !== undefined &&
+    (!Array.isArray(m.features) || m.features.some((feature) => typeof feature !== "string"))
+  )
+    throw new Error("the stage manifest lists its features as something other than names");
   return m;
 }
 
@@ -226,6 +234,7 @@ function stageDir(dir: string, manifest: StageManifest, from: StageDir["from"]):
     sdkVersion: manifest.sdkVersion,
     sdkVersions: manifest.sdkVersions,
     params: new Set(manifest.params ?? []),
+    features: new Set(manifest.features ?? []),
     from,
   };
 }
@@ -345,4 +354,18 @@ export function readStage(stage: StageDir): Map<string, Uint8Array> {
 /** Throws naming `label` when the stage's SDK is outside `range`. */
 export function assertWidgetSdk(stage: StageDir, label: string, range: string): void {
   assertSdk(stage, range, label);
+}
+
+/** Throws naming `label` when an example sets time or device states and the stage cannot. */
+export function assertExampleSetup(
+  stage: StageDir,
+  label: string,
+  examples: readonly ExampleSetup[],
+): void {
+  if (stage.features.has("example-setup")) return;
+  const sets = examples.some((e) => e.at !== undefined || Object.keys(e.state ?? {}).length > 0);
+  if (sets)
+    throw new Error(
+      `${label}: this home's stage cannot set an example's time or device states. Run against a newer home: bun widget dev --dash <url>`,
+    );
 }

@@ -5,6 +5,7 @@ import {
   awaitStage,
   hashWidgetArtifacts,
   pinDate,
+  shotInstant,
   type SharedBrowser,
   WidgetCrash,
   watchEgress,
@@ -122,13 +123,14 @@ export async function capturePreviews(opts: PreviewOptions): Promise<PreviewSumm
 
         for (let i = 0; i < examples.length; i++) {
           const label = slug(examples[i].label ?? `example-${i}`);
+          const at = shotInstant(undefined, examples[i].at);
           for (const theme of THEMES) {
-            const url = stageUrl(server, { widget, ex: i, theme });
+            const url = stageUrl(server, { widget, ex: i, theme, at });
             const file = resolve(outDir, `${widget}-${label}-${theme}.png`);
 
             const shoot = async (page: import("playwright").Page) => {
               const lock = watchEgress(page, origin);
-              await pinDate(page);
+              await pinDate(page, at);
               await page.goto(url, { waitUntil: "domcontentloaded" });
               await awaitStage(page);
               await page.locator("#stage").screenshot({ path: file, omitBackground: true });
