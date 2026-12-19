@@ -1,6 +1,5 @@
 node_modules/
 dist/
 preview/
-.glasshome-preview/
 .env
 *.local

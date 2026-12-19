@@ -1,0 +1,6 @@
+import { useSheetDormant } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const dormant = useSheetDormant();
+  return <b>{String(dormant())}</b>;
+}

@@ -1,0 +1,24 @@
+import { batch as b, createSignal } from "solid-js";
+
+declare function f(): number;
+declare function update(): void;
+
+export default function W(props) {
+  const [a, setA] = createSignal(0);
+  const [c, setC] = createSignal(0);
+  const go = () => {
+    b(() => {
+      setA(1);
+      setC(2);
+    });
+  };
+  const v = b(() => f());
+  b(update);
+  const scoped = () => {
+    b(() => {
+      const next = a() + 1;
+      setA(next);
+    });
+  };
+  return <p onClick={() => { go(); scoped(); }}>{a() + c() + v}</p>;
+}

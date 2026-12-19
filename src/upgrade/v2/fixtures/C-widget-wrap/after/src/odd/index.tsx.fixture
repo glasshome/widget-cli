@@ -1,0 +1,13 @@
+import { defineWidget, useWidgetDialog, WidgetDialog } from "@glasshome/widget-sdk";
+
+function Odd(props) {
+  const { dialogProps } = useWidgetDialog();
+  return (
+    <>
+      <div class="odd-root" />
+      <WidgetDialog {...dialogProps} tabs={[{ id: "a" }]} sheet={() => <Rows />} />
+    </>
+  );
+}
+
+export default defineWidget({ component: Odd });

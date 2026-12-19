@@ -1,0 +1,5 @@
+import { Label } from "@glasshome/ui";
+
+export default function W(props) {
+  return <Label for="start">{t("clock.start")}</Label>;
+}

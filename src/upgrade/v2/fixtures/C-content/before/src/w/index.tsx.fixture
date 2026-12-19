@@ -1,0 +1,34 @@
+import { Show } from "solid-js";
+import { Widget, WidgetContent } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  return (
+    <>
+      <Widget>
+        <Widget.Content class="gap-2" tone="amber">
+          <Widget.Head />
+        </Widget.Content>
+      </Widget>
+      <Widget tone="blue">
+        <Widget.Content tone="amber">
+          <Widget.Head />
+        </Widget.Content>
+      </Widget>
+      <Widget>
+        <span>{n()}</span>
+      </Widget>
+      <Widget>
+        <WidgetContent>
+          <Widget.Head />
+        </WidgetContent>
+      </Widget>
+      <Widget>
+        <Show when={ready()}>
+          <Widget.Content>
+            <Widget.Head />
+          </Widget.Content>
+        </Show>
+      </Widget>
+    </>
+  );
+}

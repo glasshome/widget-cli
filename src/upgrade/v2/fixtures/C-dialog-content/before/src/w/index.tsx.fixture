@@ -1,0 +1,11 @@
+import { WidgetDialog } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  return (
+    <>
+      <WidgetDialog controlsContent={<Rows />} />
+      <WidgetDialog description={t("energy.line")} controlsContent={<Rows />} />
+      <WidgetDialog editContent={<Form />} onSave={save} defaultTab="edit" />
+    </>
+  );
+}

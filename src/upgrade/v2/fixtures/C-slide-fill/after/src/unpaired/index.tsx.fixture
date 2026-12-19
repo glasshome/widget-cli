@@ -1,0 +1,11 @@
+import { defineWidget, Widget } from "@glasshome/widget-sdk";
+
+function Unpaired(props) {
+  return (
+    <Widget slide={{ value: level(), onChange: setLevel }}>
+      <Widget.SliderFill value={shown()} />
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Unpaired });

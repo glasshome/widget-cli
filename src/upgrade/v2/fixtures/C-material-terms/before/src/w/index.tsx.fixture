@@ -1,0 +1,6 @@
+import { useMaterial } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const ink = useMaterial().terms.ink;
+  return <b>{ink}</b>;
+}

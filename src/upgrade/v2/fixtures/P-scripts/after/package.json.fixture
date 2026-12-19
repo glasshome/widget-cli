@@ -1,0 +1,15 @@
+{
+  "name": "porch",
+  "private": true,
+  "scripts": {
+    "dev": "bun ../widget-cli/bin/cli.ts dev --dash http://localhost:3123",
+    "x": "glasshome-widget dev --name clock --png",
+    "y": "glasshome-widget build",
+    "z": "glasshome-widget upgrade",
+    "p": "glasshome-widget publish --bump keep",
+    "l": "glasshome-widget publish --lower-floor",
+    "m": "glasshome-widget migrate config",
+    "i": "glasshome-widget login",
+    "widget": "glasshome-widget"
+  }
+}

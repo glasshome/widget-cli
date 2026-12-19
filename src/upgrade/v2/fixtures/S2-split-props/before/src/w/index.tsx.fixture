@@ -1,0 +1,20 @@
+import { splitProps } from "solid-js";
+
+declare function use(value: unknown): void;
+declare const keys: ["b"];
+
+export function Row(props) {
+  const [local, rest] = splitProps(props, ["a"]);
+  return <div {...rest}>{local.a}</div>;
+}
+
+export function Whole(props) {
+  const [local, rest] = splitProps(props, ["a", "data-x"]);
+  use(local);
+  return <div {...rest}>{local.a}</div>;
+}
+
+export function Dynamic(props) {
+  const [local, rest] = splitProps(props, keys);
+  return <div {...rest}>{local.b}</div>;
+}

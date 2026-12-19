@@ -1,0 +1,9 @@
+import { createResource, createSignal } from "solid-js";
+
+declare function fetchRoom(id: string): Promise<string>;
+
+export default function W(props) {
+  const [id] = createSignal("a");
+  const [room, { refetch }] = createResource(id, fetchRoom);
+  return <p onClick={refetch}>{room()}</p>;
+}

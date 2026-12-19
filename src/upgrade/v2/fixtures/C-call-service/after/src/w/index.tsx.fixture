@@ -1,0 +1,8 @@
+import { useHass } from "@glasshome/widget-sdk/hass";
+
+export default function W(props) {
+  const hass = useHass();
+  const night = () => hass.callService("script", "turn_on", { variables: { mode: "night" } }, { entity_id: "script.night" });
+  const add = () => hass.callService("todo", "add_item", { item: "Milk" }, { entity_id: props.id });
+  return <b onClick={night}>{String(add)}</b>;
+}

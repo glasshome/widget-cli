@@ -1,0 +1,7 @@
+import { expect, test } from "bun:test";
+
+const view = (id: string) => ({ id, kind: id.split(".")[0], state: "on" });
+
+test("a view of a light", () => {
+  expect(view("light.porch").kind).toBe("light");
+});

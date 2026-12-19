@@ -1,0 +1,6 @@
+[
+  { "status": "check", "file": "src/blind/index.tsx", "line": 6 },
+  { "status": "check", "file": "src/lamp/index.tsx", "line": 10 },
+  { "status": "check", "file": "src/lamp/index.tsx", "line": 13 },
+  { "status": "fix", "file": "src/lamp/index.tsx", "line": 17 }
+]

@@ -1,0 +1,7 @@
+{
+  "name": "porch",
+  "private": true,
+  "devDependencies": {
+    "@solidjs/testing-library": "1.0.0-rc.2"
+  }
+}

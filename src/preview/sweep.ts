@@ -1,26 +1,24 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Page } from "playwright";
+import type { Box, Theme } from "./board";
 import { slug } from "./capture";
+import type { ScalarConfig } from "./scalar-config";
 import {
-  assertNoCrash,
-  freezeClock,
-  settleAnimations,
+  awaitStage,
+  pinDate,
+  settleFrames,
+  shotInstant,
+  WidgetCrash,
   watchEgress,
   withRenderTimeout,
   withSharedBrowser,
 } from "./constraints";
-import { serveHarness } from "./serve";
-
-export type Theme = "light" | "dark";
-
-export interface Box {
-  width: number;
-  height: number;
-}
+import { serveHarness, stageUrl } from "./serve";
 
 export interface SweepOptions {
   projectDir: string;
+  dashUrl: string;
   only: string[];
   themes: Theme[];
   /** Example indexes to render; all when empty. */
@@ -28,10 +26,12 @@ export interface SweepOptions {
   /** Pixel boxes to render; each example's own size when empty. */
   sizes: Box[];
   at?: Date;
-  config?: Record<string, unknown>;
+  config?: ScalarConfig;
   /** `domain.service|entity_id|json`, replayed against the demo home before mount. */
   services: string[];
   click?: string;
+  /** A dialog tab the stage opens before the shot; the shot then takes the whole page. */
+  sheet?: string;
   evaluate?: string;
   onProgress?: (message: string) => void;
   onResult?: (line: string) => void;
@@ -47,6 +47,7 @@ export interface SweepSummary {
 interface Example {
   label?: string;
   size: { w: number; h: number };
+  at?: string;
 }
 
 interface Bounds {
@@ -58,18 +59,48 @@ export const DEFAULT_SIZES: Box[] = [70, 156, 242, 328].flatMap((height) =>
   [84, 150, 200, 270, 340, 420].map((width) => ({ width, height })),
 );
 
-// Inverse of the harness's tilePx height: rows * 70 + (rows - 1) * 16.
+// Inverse of the stage lattice's height: rows * 70 + (rows - 1) * 16.
 const rowsFor = (height: number) => Math.round((height + 16) / 86);
 
-// Roots stay closed as in dash, so a handler that cannot fire there fails here too; --eval and --click reach in through this.
-function keepShadowRoots(): void {
-  // oxlint-disable-next-line typescript/unbound-method -- captured to re-call with .call(this) from the patch
-  const attach = Element.prototype.attachShadow;
-  Element.prototype.attachShadow = function (init) {
-    const root = attach.call(this, init);
-    Object.defineProperty(this, "__widgetRoot", { value: root });
-    return root;
-  };
+interface DomNode {
+  backendNodeId: number;
+  shadowRoots?: DomNode[];
+}
+
+// Roots stay closed as in dash; --eval and --click reach in through Chromium's own view over CDP, as dash's byRole does.
+async function callOnWidgetRoot(
+  page: Page,
+  functionDeclaration: string,
+  args: unknown[] = [],
+): Promise<unknown> {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const { root: doc } = await cdp.send("DOM.getDocument", { depth: 0 });
+    const { nodeId } = await cdp.send("DOM.querySelector", {
+      nodeId: doc.nodeId,
+      selector: "#stage > div",
+    });
+    const host = nodeId
+      ? ((await cdp.send("DOM.describeNode", { nodeId, depth: 1, pierce: true })).node as DomNode)
+      : undefined;
+    const shadow = host?.shadowRoots?.[0];
+    const target = shadow
+      ? await cdp.send("DOM.resolveNode", { backendNodeId: shadow.backendNodeId })
+      : await cdp.send("Runtime.evaluate", { expression: "globalThis" });
+    const objectId = "object" in target ? target.object.objectId : target.result.objectId;
+    const { result, exceptionDetails } = await cdp.send("Runtime.callFunctionOn", {
+      objectId,
+      functionDeclaration: `function (...args) { return (${functionDeclaration})(${shadow ? "this" : "undefined"}, ...args); }`,
+      arguments: args.map((value) => ({ value })),
+      returnByValue: true,
+      awaitPromise: true,
+    });
+    if (exceptionDetails)
+      throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+    return result.value;
+  } finally {
+    await cdp.detach().catch(() => {});
+  }
 }
 
 export async function runSweep(opts: SweepOptions): Promise<SweepSummary> {
@@ -77,51 +108,45 @@ export async function runSweep(opts: SweepOptions): Promise<SweepSummary> {
   const report = opts.onResult ?? (() => {});
   const projectDir = resolve(opts.projectDir);
   const outDir = resolve(projectDir, "preview", "sweep");
-  const server = await serveHarness(projectDir, opts.only, progress);
+  const server = await serveHarness(projectDir, opts.only, opts.dashUrl, progress, progress);
   const failures: string[] = [];
   let shots = 0;
   let sheets = 0;
 
-  const query = (widget: string, ex: number, theme: Theme, box?: Box) => {
-    const q = new URLSearchParams({ widget, ex: String(ex), theme });
-    if (box) {
-      q.set("pw", String(box.width));
-      q.set("ph", String(box.height));
-    }
-    if (opts.config) q.set("cfg", JSON.stringify(opts.config));
-    for (const s of opts.services) q.append("svc", s);
-    return `${server.base}?${q}`;
-  };
-
-  const render = async (page: Page, url: string, file: string): Promise<unknown> => {
-    watchEgress(page, server.origin);
-    await page.addInitScript(keepShadowRoots);
-    if (opts.at) await page.clock.install({ time: opts.at });
-    else await freezeClock(page);
-    await page.goto(url, { waitUntil: "domcontentloaded" });
-    await page.waitForSelector("html[data-harness-ready='1']", {
-      state: "attached",
-      timeout: 20_000,
+  const query = (widget: string, ex: number, theme: Theme, at: Date, box?: Box) =>
+    stageUrl(server, {
+      widget,
+      ex,
+      theme,
+      box,
+      config: opts.config,
+      services: opts.services,
+      at,
+      sheet: opts.sheet,
     });
-    await settleAnimations(page);
-    await assertNoCrash(page);
+
+  const render = async (page: Page, url: string, at: Date, file: string): Promise<unknown> => {
+    watchEgress(page, server.origin);
+    await pinDate(page, at);
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+    await awaitStage(page);
     if (opts.click) {
-      // Playwright's actionability checks wait on animation frames, which a frozen clock never runs.
-      await page.clock.resume();
-      const at = await page.evaluate((selector) => {
-        const stage = document.getElementById("stage") as { __widgetRoot?: ShadowRoot } | null;
-        const box = stage?.__widgetRoot?.querySelector(selector)?.getBoundingClientRect();
-        return box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null;
-      }, opts.click);
+      const at = (await callOnWidgetRoot(
+        page,
+        `function (root, selector) {
+          const box = root?.querySelector(selector)?.getBoundingClientRect();
+          return box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null;
+        }`,
+        [opts.click],
+      )) as { x: number; y: number } | null;
       if (!at) throw new Error(`--click: nothing matches ${opts.click} inside the widget`);
       await page.mouse.click(at.x, at.y);
-      await page.waitForTimeout(1_500);
+      await settleFrames(page);
     }
-    await page.locator("#stage").screenshot({ path: file, omitBackground: true });
+    if (opts.sheet) await page.screenshot({ path: file });
+    else await page.locator("#stage").screenshot({ path: file, omitBackground: true });
     if (!opts.evaluate) return undefined;
-    return page.evaluate(
-      `(function (root) { return (${opts.evaluate}); })(document.getElementById("stage")?.__widgetRoot)`,
-    );
+    return callOnWidgetRoot(page, `function (root) { return (${opts.evaluate}); }`);
   };
 
   try {
@@ -132,15 +157,18 @@ export async function runSweep(opts: SweepOptions): Promise<SweepSummary> {
         let examples: Example[] = [];
         let bounds: Bounds | undefined;
         try {
-          await probe.goto(query(widget, 0, "light"), { waitUntil: "domcontentloaded" });
-          await probe.waitForSelector("html[data-harness-bounds]", {
-            state: "attached",
-            timeout: 30_000,
+          await probe.goto(query(widget, -1, "light", shotInstant(opts.at, undefined)), {
+            waitUntil: "domcontentloaded",
           });
+          await awaitStage(probe, 30_000);
           examples = JSON.parse(
             (await probe.getAttribute("html", "data-harness-examples")) ?? "[]",
           );
           bounds = JSON.parse((await probe.getAttribute("html", "data-harness-bounds")) ?? "null");
+        } catch (err) {
+          if (!(err instanceof WidgetCrash)) throw err;
+          failures.push(`${widget}: ${err.message}`);
+          continue;
         } finally {
           await probe.context().close();
         }
@@ -160,8 +188,11 @@ export async function runSweep(opts: SweepOptions): Promise<SweepSummary> {
             failures.push(`${widget}: no example ${ex}`);
             continue;
           }
-          const label = slug(example.label ?? `example-${ex}`);
+          const label = slug(
+            `${example.label ?? `example-${ex}`}${opts.sheet ? `-sheet-${opts.sheet}` : ""}`,
+          );
           const boxes = opts.sizes.length ? opts.sizes.filter(fits) : [undefined];
+          const at = shotInstant(opts.at, example.at);
           for (const theme of opts.themes) {
             progress(`Rendering ${widget} / ${label} / ${theme}...`);
             const shot: { box: Box | undefined; file: string }[] = [];
@@ -171,7 +202,7 @@ export async function runSweep(opts: SweepOptions): Promise<SweepSummary> {
               const page = await browser.newPage();
               try {
                 const result = await withRenderTimeout(`${widget} ${label} ${theme}${size}`, () =>
-                  render(page, query(widget, ex, theme, box), file),
+                  render(page, query(widget, ex, theme, at, box), at, file),
                 );
                 shots++;
                 shot.push({ box, file });

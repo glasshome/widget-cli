@@ -1,0 +1,16 @@
+import { defineWidget, Widget } from "@glasshome/widget-sdk";
+import { useHass } from "@glasshome/widget-sdk/hass";
+
+function Hasser() {
+  const hass = useHass();
+  return (
+    <Widget tap={() => hass.callService("script", "turn_on", {})}>
+      <Widget.Head name="Hasser" />
+    </Widget>
+  );
+}
+
+export default defineWidget({
+  manifest: { name: "Hasser", minSize: { w: 1, h: 1 }, maxSize: { w: 2, h: 2 } },
+  component: Hasser,
+});

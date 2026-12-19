@@ -1,0 +1,11 @@
+import { defineWidget, Widget } from "@glasshome/widget-sdk";
+
+function Bare(props) {
+  return (
+    <Widget slide={{ value: pos(), onChange: setPos }}>
+      <Widget.Head />
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Bare });

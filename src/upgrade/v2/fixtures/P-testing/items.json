@@ -1,0 +1,5 @@
+[
+  { "status": "check", "file": "tests/a.test.tsx", "line": 7 },
+  { "status": "check", "file": "tests/c.test.tsx", "line": 8 },
+  { "status": "check", "file": "tests/c.test.tsx", "line": 11 }
+]

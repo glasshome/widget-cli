@@ -1,0 +1,15 @@
+import { defineWidget, useWidgetEntityGroup, Widget } from "@glasshome/widget-sdk";
+
+function Reads(props) {
+  const group = useWidgetEntityGroup({ entityIds: () => props.config.entities });
+  const first = group.entities()[0];
+  const total = group.aggregatedData();
+  return (
+    <Widget emptyState={group.emptyState()}>
+      {first}
+      {total}
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Reads });

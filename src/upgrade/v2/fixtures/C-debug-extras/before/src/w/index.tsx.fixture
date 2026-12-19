@@ -1,0 +1,13 @@
+import { createMemo } from "solid-js";
+import { buildDebugData, defineWidget, Widget } from "@glasshome/widget-sdk";
+
+function Lamp(props) {
+  const debug = createMemo(() => buildDebugData(props.config, ents(), { seen: n() }));
+  return (
+    <Widget debugData={debug()}>
+      <Widget.Head />
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Lamp });

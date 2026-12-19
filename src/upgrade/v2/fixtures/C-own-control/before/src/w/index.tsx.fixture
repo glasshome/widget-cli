@@ -1,0 +1,10 @@
+import { Progress, Slider } from "@glasshome/ui";
+
+export default function W(props) {
+  return (
+    <>
+      <Slider thumbColors={["#f80"]} fillTone="var(--warm)" class="h-8" />
+      <Progress indeterminate class="h-1" />
+    </>
+  );
+}

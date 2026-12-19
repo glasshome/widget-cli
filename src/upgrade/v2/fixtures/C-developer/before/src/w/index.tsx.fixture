@@ -1,0 +1,8 @@
+import { useWidgetContext } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const ctx = useWidgetContext();
+  const a = () => useWidgetContext().developer();
+  const b = ctx.developer();
+  return <b>{String(a())}{String(b)}</b>;
+}

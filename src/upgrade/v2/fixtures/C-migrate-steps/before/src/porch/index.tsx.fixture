@@ -1,0 +1,11 @@
+import { defineWidget } from "@glasshome/widget-sdk";
+
+function Porch() {
+  return <div />;
+}
+
+export default defineWidget({
+  manifest: { name: "porch", configVersion: 2 },
+  migrate: (config, from) => (from < 2 ? { ...config, units: "c" } : config),
+  component: Porch,
+});

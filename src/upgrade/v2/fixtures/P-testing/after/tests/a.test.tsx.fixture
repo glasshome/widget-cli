@@ -1,0 +1,8 @@
+import { expect, test } from "bun:test";
+import { flush } from "solid-js";
+
+test("the toggle writes its state", () => {
+  setOn(true);
+  flush();
+  expect(el.dataset.on).toBe("true");
+});

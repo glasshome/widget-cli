@@ -1,0 +1,15 @@
+import { defineWidget, field } from "@glasshome/widget-sdk";
+import { hassField } from "@glasshome/widget-sdk/hass";
+
+const settings = {
+  night: field.entity("scene"),
+  flags: field.entities("switch"),
+  list: hassField.entity("todo"),
+  lamp: field.entity("light"),
+};
+
+function W() {
+  return <b />;
+}
+
+export default defineWidget({ settings, component: W });

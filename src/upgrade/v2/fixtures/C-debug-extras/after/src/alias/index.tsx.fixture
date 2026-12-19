@@ -1,0 +1,17 @@
+import { createMemo } from "solid-js";
+import { buildDebugData, defineWidget, Widget } from "@glasshome/widget-sdk";
+
+function Alias(props) {
+  const debug = createMemo(() => {
+    const ents = entities();
+    if (ents.length === 0) return undefined;
+    return buildDebugData(props.config, ents, { first: ents[0] });
+  });
+  return (
+    <Widget debug={debug()}>
+      <Widget.Head />
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Alias });

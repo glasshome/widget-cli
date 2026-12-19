@@ -1,0 +1,4 @@
+import { defineWidget } from "@glasshome/widget-sdk";
+import en from "./locales/en.json";
+
+export default defineWidget({ manifest: { icon: "mdi:clock" }, messages: en, component: () => <div /> });

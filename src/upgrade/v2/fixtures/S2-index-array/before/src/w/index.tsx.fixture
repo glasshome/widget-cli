@@ -1,0 +1,10 @@
+import { createSignal, indexArray } from "solid-js";
+
+declare const extra: unknown;
+
+export default function W(props) {
+  const [rows] = createSignal([{ name: "a" }]);
+  const names = indexArray(rows, (row, i) => `${i}: ${row().name}`);
+  const held = indexArray(rows, (row) => row().name, extra);
+  return <p>{names().length}</p>;
+}

@@ -1,0 +1,20 @@
+import { defineWidget, Widget } from "@glasshome/widget-sdk";
+
+function Dim(props) {
+  return (
+    <>
+      <Widget slide={{ value: level(), onChange: setLevel }} class="duration-0">
+        <Widget.SliderFill value={level()} isDragging={dragging()} />
+        <Widget.Head />
+      </Widget>
+      <Widget
+        slide={{ value: level(), onChange: setLevel }}
+        class={dragging() ? "duration-0" : undefined}
+      >
+        <Widget.SliderFill value={level()} isDragging={dragging()} />
+      </Widget>
+    </>
+  );
+}
+
+export default defineWidget({ component: Dim });

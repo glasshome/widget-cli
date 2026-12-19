@@ -1,0 +1,3 @@
+import { type SettingsShape, field } from "@glasshome/widget-sdk";
+
+export const shape: SettingsShape = { on: field.toggle() };

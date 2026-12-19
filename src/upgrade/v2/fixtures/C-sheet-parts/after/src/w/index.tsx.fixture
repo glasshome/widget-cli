@@ -1,0 +1,25 @@
+import { defineWidget, PanelRow, type SheetFact, Sheet } from "@glasshome/widget-sdk";
+
+function Lights() {
+  const go = () => {};
+  const more = () => {};
+  const n = () => "Lamp";
+  const v = () => 3;
+  const lit = () => true;
+  const rest = { icon: "mdi:lamp", name: "Spare", on: true };
+  const facts: SheetFact[] = [{ label: "CO2", value: "400" }];
+  return (
+    <>
+      <Sheet.Section label="Lights">
+        <Sheet.Row icon="mdi:lamp" name={n()} tap={go} hold={more} aside={<b>{v()}</b>} />
+      </Sheet.Section>
+      <Sheet.Row icon="mdi:lamp" name={n()} active={lit()} />
+      <Sheet.Row icon="mdi:lamp" name="Hall" active />
+      <Sheet.Facts items={facts} />
+      <PanelRow {...rest} />
+      <PanelRow icon="mdi:lamp" name="Odd" on={false} data-x="1" />
+    </>
+  );
+}
+
+export default defineWidget({ component: Lights });

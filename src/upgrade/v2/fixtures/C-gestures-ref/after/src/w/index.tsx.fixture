@@ -1,0 +1,12 @@
+import { useWidgetGestures } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const g = useWidgetGestures(() => ({ tap: toggle, hold: { action: openMenu } }));
+  return (
+    <div
+      ref={g}
+    >
+      a
+    </div>
+  );
+}

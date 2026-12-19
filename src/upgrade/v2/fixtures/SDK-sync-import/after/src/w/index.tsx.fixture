@@ -1,0 +1,8 @@
+import { state } from "@glasshome/sync-layer/solid";
+import { getEntityView } from "@glasshome/sync-layer";
+import { useEntity } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const lamp = useEntity(() => props.config.lamp);
+  return <b>{lamp()?.id}{state.hassUrl}{getEntityView("light.a")?.id}</b>;
+}

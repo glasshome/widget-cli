@@ -1,0 +1,5 @@
+import type { PorchConfig } from "./index";
+
+export function PorchSheet(props: { config: PorchConfig }) {
+  return <b>{props.config.light}</b>;
+}

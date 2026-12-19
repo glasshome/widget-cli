@@ -1,0 +1,6 @@
+import { expect, test } from "bun:test";
+
+test("the toggle writes its state", () => {
+  setOn(true);
+  expect(el.dataset.on).toBe("true");
+});

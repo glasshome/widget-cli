@@ -1,0 +1,15 @@
+{
+  "name": "porch",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "widget": "glasshome-widget"
+  },
+  "devDependencies": {
+    "@glasshome/widget-sdk": "{{sdk}}",
+    "@glasshome/widget-cli": "{{cli}}",
+    "solid-js": "{{solid}}",
+    "@solidjs/web": "{{web}}",
+    "typescript": "{{typescript}}"
+  }
+}

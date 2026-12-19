@@ -1,0 +1,7 @@
+[
+  { "status": "fix", "file": "package.json", "line": 9 },
+  { "status": "fix", "file": "package.json", "line": 10 },
+  { "status": "fix", "file": "package.json", "line": 11 },
+  { "status": "fix", "file": "package.json", "line": 12 },
+  { "status": "check", "file": ".github/workflows/ci.yml", "line": 8 }
+]

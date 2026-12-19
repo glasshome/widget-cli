@@ -1,0 +1,5 @@
+import { SchemaForm } from "@glasshome/ui";
+
+export default function W(props) {
+  return <SchemaForm schema={configSchema} value={c} onChange={save} />;
+}

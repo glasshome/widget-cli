@@ -1,0 +1,12 @@
+import { createSignal, flush } from "solid-js";
+import { expect, test } from "bun:test";
+
+test("two reads follow two writes", () => {
+  const [on, setOn] = createSignal(false);
+  setOn(true);
+  flush();
+  expect(on()).toBe(true);
+  setOn(false);
+  flush();
+  expect(on()).toBe(false);
+});

@@ -1,0 +1,11 @@
+import { EntityDataContext } from "@glasshome/ui/solid";
+import { render } from "@solidjs/testing-library";
+import W from "../../src/w/index";
+
+const NO_DATA = { useEntities: () => () => [] };
+
+render(() => (
+  <EntityDataContext value={NO_DATA}>
+    <W />
+  </EntityDataContext>
+));

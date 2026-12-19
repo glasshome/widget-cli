@@ -1,0 +1,10 @@
+import { createRoot } from "solid-js";
+import { createStore } from "solid-js/store";
+
+export default function W(props) {
+  const shared = createRoot(() => {
+    const [s, set] = createStore({ on: false });
+    return { s, set };
+  });
+  return <p>{String(shared.s.on)}</p>;
+}

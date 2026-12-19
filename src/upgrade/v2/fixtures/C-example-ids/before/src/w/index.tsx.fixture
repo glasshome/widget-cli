@@ -1,0 +1,13 @@
+import { defineWidget, field } from "@glasshome/widget-sdk";
+
+const settings = { lamp: field.entity("light"), level: field.entity("sensor") };
+
+export default defineWidget({
+  manifest: {
+    minSize: { w: 2, h: 2 },
+    maxSize: { w: 4, h: 4 },
+    examples: [{ size: { w: 2, h: 2 }, config: { lamp: ["light.bathroom"], level: ["sensor.ev_soc"] } }],
+  },
+  settings,
+  component: () => <div />,
+});

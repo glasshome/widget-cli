@@ -1,0 +1,6 @@
+[
+  { "status": "check", "file": "src/delay/index.tsx", "line": 5 },
+  { "status": "fix", "file": "src/dialog/index.tsx", "line": 5 },
+  { "status": "fix", "file": "src/dialog/index.tsx", "line": 8 },
+  { "status": "fix", "file": "src/odd/index.tsx", "line": 6 }
+]

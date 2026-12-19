@@ -1,0 +1,14 @@
+import { WidgetDialog } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  return (
+    <>
+      <WidgetDialog />
+      <WidgetDialog />
+      <WidgetDialog />
+      <WidgetDialog />
+      <WidgetDialog sheetSize="full" />
+      <WidgetDialog />
+    </>
+  );
+}

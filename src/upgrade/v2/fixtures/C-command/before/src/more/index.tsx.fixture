@@ -1,0 +1,22 @@
+import { defineWidget, useService, Widget } from "@glasshome/widget-sdk";
+
+function More(props) {
+  const { callService } = useService();
+  const volume = (v: number) =>
+    callService("media_player", "volume_set", { volume_level: v }, { entity_id: props.config.player });
+  const band = (low: number, high: number) =>
+    callService(
+      "climate",
+      "set_temperature",
+      { target_temp_low: low, target_temp_high: high },
+      { entity_id: props.config.climate },
+    );
+  const tint = (h: number, s: number) =>
+    callService("light", "turn_on", { hs_color: [h, s] }, { entity_id: props.config.lamp });
+  const arm = (code: string) =>
+    callService("alarm_control_panel", "alarm_arm_home", { code }, { entity_id: props.config.panel });
+  const scene = () => callService("script", "turn_on", {}, { entity_id: "script.night" });
+  return <Widget tap={scene}>{[volume, band, tint, arm]}</Widget>;
+}
+
+export default defineWidget({ component: More });

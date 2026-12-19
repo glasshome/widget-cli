@@ -1,0 +1,8 @@
+import { defineWidget } from "@glasshome/widget-sdk";
+import { Body } from "./body";
+
+function Shell(props) {
+  return <Body config={props.config} />;
+}
+
+export default defineWidget({ component: Shell });

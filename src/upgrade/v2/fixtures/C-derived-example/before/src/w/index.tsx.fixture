@@ -1,0 +1,13 @@
+import { defineWidget, field } from "@glasshome/widget-sdk";
+
+const settings = { entity: field.entity("light") };
+
+export default defineWidget({
+  manifest: {
+    minSize: { w: 2, h: 2 },
+    maxSize: { w: 4, h: 4 },
+    examples: [{ size: { w: 2, h: 2 }, config: { entity: [] } }],
+  },
+  settings,
+  component: () => <div />,
+});

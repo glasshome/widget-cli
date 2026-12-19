@@ -20,9 +20,13 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - name: Refuse a cut while a planned break is open
+        run: bash scripts/refuse-open-majors.sh
+
       - uses: googleapis/release-please-action@v4
         id: release
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         with:
           release-type: node
 
@@ -87,10 +91,12 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         if: ${{ steps.gate.outputs.go == 'true' }}
+        with:
+          bun-version: 1.4.4
       - run: |
           set -euo pipefail
           for attempt in 1 2 3; do
-            if bun install; then
+            if bun install --frozen-lockfile; then
               exit 0
             fi
             echo "bun install failed (attempt $attempt)"
@@ -102,5 +108,8 @@ jobs:
         if: ${{ steps.gate.outputs.go == 'true' }}
       - run: bun run test
         if: ${{ steps.gate.outputs.go == 'true' }}
-      - run: npm publish --provenance --access public
+      - run: |
+          set -euo pipefail
+          tag=$(bun scripts/dist-tag.ts "$(node -p "require('./package.json').version")")
+          npm publish --provenance --access public ${tag:+--tag "$tag"}
         if: ${{ steps.gate.outputs.go == 'true' }}

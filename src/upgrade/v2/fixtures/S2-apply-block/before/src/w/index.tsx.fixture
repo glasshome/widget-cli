@@ -1,0 +1,17 @@
+import { createEffect, createSignal } from "solid-js";
+
+export default function W(props) {
+  const [n] = createSignal(0);
+  const [last, setLast] = createSignal(0);
+  createEffect(
+    () => n(),
+    (v) => setLast(v),
+  );
+  createEffect(
+    () => n(),
+    (v) => {
+      setLast(v);
+    },
+  );
+  return <p>{last()}</p>;
+}

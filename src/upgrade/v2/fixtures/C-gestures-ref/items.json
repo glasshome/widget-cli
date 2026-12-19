@@ -1,0 +1,5 @@
+[
+  { "status": "check", "file": "src/aura/index.tsx", "line": 7 },
+  { "status": "fix", "file": "src/odd/index.tsx", "line": 4 },
+  { "status": "check", "file": "src/split/index.tsx", "line": 7 }
+]

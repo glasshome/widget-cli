@@ -1,0 +1,7 @@
+import { createSignal } from "solid-js";
+import type { JSX } from "@solidjs/web";
+
+export default function W(props: { icon: JSX.Element }) {
+  const [n] = createSignal(0);
+  return <p>{props.icon}{n()}</p>;
+}

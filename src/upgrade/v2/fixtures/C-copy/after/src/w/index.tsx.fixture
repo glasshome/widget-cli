@@ -1,0 +1,8 @@
+import { useCopyText } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const { copy } = useCopyText();
+  const go = () => {
+  };
+  return <button onClick={go}>{String(copy)}</button>;
+}

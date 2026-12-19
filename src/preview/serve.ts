@@ -1,96 +1,138 @@
-import { copyFileSync, mkdirSync, readdirSync, rmSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { buildWidgets } from "@glasshome/widget-sdk/vite";
-import tailwindcss from "@tailwindcss/vite";
-import { createServer } from "vite";
-import solid from "vite-plugin-solid";
+import { resolve } from "node:path";
+import { type BuiltWidget, runBuild } from "../build/run-build";
+import { distPaths } from "../utils/manifest";
+import { existsSync } from "node:fs";
+import { formatItem, formatRefusal } from "../cli/report";
+import { filesBase, startStageServer } from "./stage-server";
+import {
+  assertExampleSetup,
+  assertWidgetSdk,
+  fetchStage,
+  readStage,
+  stageCacheRoot,
+} from "./stage";
 
 export interface HarnessServer {
   base: string;
   origin: string;
+  /** The board page, which draws every widget and redraws it after `rebuilt`. */
+  board: string;
   distDir: string;
   widgets: string[];
+  sdkVersion: string;
+  withCss: ReadonlySet<string>;
+  rebuilt: (names: string[], findings?: string[]) => void;
+  withFiles: ReadonlySet<string>;
   close: () => Promise<void>;
 }
 
-// Every ancestor of the project dir, so vite's fs guard allows the harness to
-// reach node_modules hoisted anywhere up the workspace (bun hoists widget-cli's
-// deps to the project root, which may be several levels above a widget project).
-function ancestors(dir: string): string[] {
-  const out: string[] = [];
-  let d = dir;
-  for (;;) {
-    out.push(d);
-    const parent = dirname(d);
-    if (parent === d) break;
-    d = parent;
+export interface StageRequest {
+  widget: string;
+  ex: number;
+  theme: "light" | "dark";
+  box?: { width: number; height: number };
+  config?: Record<string, string | number | boolean>;
+  services?: string[];
+  at?: Date;
+  sheet?: string;
+}
+
+export function stageUrl(
+  server: Pick<HarnessServer, "base" | "withCss" | "withFiles">,
+  req: StageRequest,
+): string {
+  const q = new URLSearchParams({
+    src: `/dist/${req.widget}/index.js`,
+    man: `/manifest/${req.widget}.json`,
+  });
+  if (server.withCss.has(req.widget)) q.set("css", `/dist/${req.widget}/index.css`);
+  if (server.withFiles.has(req.widget)) q.set("files", filesBase(req.widget));
+  q.set("ex", String(req.ex));
+  q.set("theme", req.theme);
+  if (req.box) {
+    q.set("pw", String(req.box.width));
+    q.set("ph", String(req.box.height));
   }
-  return out;
+  if (req.config) q.set("cfg", Buffer.from(JSON.stringify(req.config)).toString("base64url"));
+  for (const s of req.services ?? []) q.append("svc", s);
+  if (req.at) q.set("at", req.at.toISOString());
+  if (req.sheet) q.set("sheet", req.sheet);
+  return `${server.base}?${q}`;
 }
 
 /**
- * Build the widget bundles and serve the render harness over them.
- *
- * The vite root is a temp dir created UNDER the project so that: the harness's
- * `../dist/*.js` glob resolves to `<projectDir>/dist`, and every bare import
- * (@glasshome/*, iconify, solid) resolves from the project's own node_modules —
- * a single solid/ui instance, which the built bundle's external imports require.
+ * Build the widget bundles, fetch the dash's stage, and serve both on loopback.
+ * The stage page can reach only what is listed here: its verified files, the
+ * built bundles, files and manifests, and the two icon sets.
  */
 export async function serveHarness(
   projectDir: string,
   only: string[],
+  dashUrl: string,
   progress: (message: string) => void,
+  note: (line: string) => void,
 ): Promise<HarnessServer> {
-  const distDir = resolve(projectDir, "dist");
-  const harnessSrc = resolve(import.meta.dirname, "harness");
-  const tempRoot = resolve(projectDir, ".glasshome-preview");
-
   progress(only.length ? `Building ${only.join(", ")}...` : "Building widgets...");
-  process.chdir(projectDir);
-  await buildWidgets({
-    srcDir: "src",
-    outDir: "dist",
-    ...(only.length ? { only } : {}),
-    plugins: [solid({ solid: { delegateEvents: false } })],
-  });
+  const built = await runBuild(projectDir, only.length ? { only } : {});
+  if (built.refusal) throw new Error(formatRefusal(built.refusal));
+  const errors = built.items.filter((item) => item.status === "error");
+  if (errors.length) throw new Error(errors.map(formatItem).join("\n"));
 
-  const widgets = readdirSync(distDir)
-    .filter((f) => f.endsWith(".js"))
-    .map((f) => f.slice(0, -3))
-    .filter((n) => (only.length ? only.includes(n) : true))
-    .sort();
+  return serveBuilt(projectDir, built.widgets, dashUrl, progress, note);
+}
 
-  rmSync(tempRoot, { recursive: true, force: true });
-  mkdirSync(tempRoot, { recursive: true });
-  copyFileSync(resolve(harnessSrc, "harness.tsx"), resolve(tempRoot, "harness.tsx"));
-  copyFileSync(resolve(harnessSrc, "index.html"), resolve(tempRoot, "index.html"));
+/** Serves widgets that are already built: fetches the stage and starts the stage server. */
+export async function serveBuilt(
+  projectDir: string,
+  builtWidgets: BuiltWidget[],
+  dashUrl: string,
+  progress: (message: string) => void,
+  note: (line: string) => void,
+): Promise<HarnessServer> {
+  const cacheRoot = stageCacheRoot(dashUrl);
+  const distDir = resolve(projectDir, "dist");
+  const widgets = builtWidgets.map((w) => w.name).sort();
+  const manifestPath = (name: string) => distPaths(projectDir, name).manifest;
+  const withCss = new Set(widgets.filter((name) => existsSync(distPaths(projectDir, name).css)));
 
-  const server = await createServer({
-    root: tempRoot,
-    configFile: false,
-    // delegateEvents: false — widgets mount in closed shadow roots where Solid's
-    // document-level event delegation cannot see the target (matches the widgets
-    // build and dash mount). tailwindcss() compiles @glasshome/ui/styles so the
-    // app theme tokens land on :root exactly as they do in dash.
-    plugins: [tailwindcss(), solid({ solid: { delegateEvents: false } })],
-    // ui resolves to its Solid source; prebundling would compile that JSX as React unless ui is a direct dependency.
-    optimizeDeps: { exclude: ["@glasshome/ui"] },
-    server: { fs: { allow: [tempRoot, ...ancestors(projectDir)] } },
-  });
-
-  const close = async () => {
-    await server.close().catch(() => {});
-    // Temp root is throwaway staging; never leave it in the project tree.
-    rmSync(tempRoot, { recursive: true, force: true });
-  };
-
-  try {
-    await server.listen();
-    const base = server.resolvedUrls?.local[0];
-    if (!base) throw new Error("vite dev server has no local url");
-    return { base, origin: new URL(base).origin, distDir, widgets, close };
-  } catch (err) {
-    await close();
-    throw err;
+  progress(`Fetching the stage from ${dashUrl}...`);
+  const stage = await fetchStage(dashUrl, cacheRoot, "*", note);
+  for (const widget of builtWidgets) {
+    assertWidgetSdk(stage, widget.name, widget.manifest.sdkVersion);
+    assertExampleSetup(stage, widget.name, widget.manifest.examples ?? []);
   }
+
+  // An older dash's stage refuses a parameter it does not list.
+  const withFiles = new Set(
+    stage.params.has("files")
+      ? widgets.filter((name) => existsSync(resolve(distDir, name, "files")))
+      : [],
+  );
+
+  const base = "http://127.0.0.1/index.html";
+  const board = widgets.map((name) => ({
+    name,
+    stageQuery: new URL(
+      stageUrl({ base, withCss, withFiles }, { widget: name, ex: -1, theme: "light" }),
+    ).search.slice(1),
+  }));
+  const server = startStageServer({
+    files: readStage(stage),
+    distDir,
+    widgets,
+    manifestPath,
+    board,
+  });
+  return {
+    base: `${server.origin}/index.html`,
+    origin: server.origin,
+    board: `${server.origin}/board.html`,
+    rebuilt: server.rebuilt,
+    distDir,
+    widgets,
+    sdkVersion: stage.sdkVersion,
+    withCss,
+    withFiles,
+    close: server.stop,
+  };
 }

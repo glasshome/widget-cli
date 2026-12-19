@@ -1,0 +1,15 @@
+import { defineWidget, field, useEntity, type Infer } from "@glasshome/widget-sdk";
+
+const settings = { lamp: field.entity("light") };
+type Config = Infer<typeof settings>;
+
+function W(props: { config: Config }) {
+  const lamp = useEntity(() => props.config.lamp);
+  const sun = useEntity(() => "sun.sun");
+  const other = useEntity(() => "light.porch");
+  const domain = (id: string) => id.split(".")[0];
+  const version = (v: string) => v.split(".")[0];
+  return <b>{[lamp()?.id, sun()?.state, other()?.state, domain(lamp()?.id ?? ""), version("1.2")]}</b>;
+}
+
+export default defineWidget({ settings, component: W });

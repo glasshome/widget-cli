@@ -1,0 +1,5 @@
+import type { WidgetHandle } from "@glasshome/widget-sdk";
+
+export function Inner(props: { ctx: WidgetHandle }) {
+  return <b>{props.ctx.name()}</b>;
+}

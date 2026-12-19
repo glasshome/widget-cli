@@ -1,0 +1,13 @@
+import { WidgetDialog } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const ctx = props.ctx;
+  const save = (c) => ctx.write(c);
+  return (
+    <>
+      <WidgetDialog
+      />
+      <WidgetDialog />
+    </>
+  );
+}

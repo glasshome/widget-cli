@@ -1,0 +1,8 @@
+import { createSignal, startTransition, useTransition } from "solid-js";
+
+export default function W(props) {
+  const [tab, setTab] = createSignal(0);
+  const [pending, start] = useTransition();
+  const go = () => startTransition(() => setTab(2));
+  return <p onClick={() => start(go)}>{pending() ? "..." : tab()}</p>;
+}

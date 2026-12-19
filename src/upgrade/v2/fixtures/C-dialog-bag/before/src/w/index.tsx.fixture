@@ -1,0 +1,20 @@
+import {
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  TabsContent,
+  WidgetDialog,
+  useWidgetDialog,
+} from "@glasshome/widget-sdk";
+import { extraParts } from "./parts";
+
+const dialogParts = { ResponsiveDialog, ResponsiveDialogContent, TabsContent } as const;
+
+export default function W(props) {
+  const { dialogProps } = useWidgetDialog();
+  return <WidgetDialog {...dialogProps} {...dialogParts} />;
+}
+
+export function Other(props) {
+  const { dialogProps } = useWidgetDialog();
+  return <WidgetDialog {...dialogProps} {...extraParts} />;
+}

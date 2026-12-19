@@ -1,0 +1,15 @@
+import { defineWidget, field, useEntity, useTranslation, type Infer } from "@glasshome/widget-sdk";
+
+const settings = { heat: field.entity("climate") };
+type Config = Infer<typeof settings>;
+
+function W(props: { config: Config }) {
+  const { translateState } = useTranslation();
+  const heat = useEntity(() => props.config.heat);
+  const a = () => translateState(heat()!, { field: "activity", value: "heating" });
+  const m = () => translateState(heat()!, { field: "fanMode", value: "auto" });
+  const s = () => translateState(heat()!, { attribute: "swing_mode", value: "on" });
+  return <b>{[a(), m(), s()]}</b>;
+}
+
+export default defineWidget({ settings, component: W });

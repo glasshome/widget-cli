@@ -1,0 +1,26 @@
+import { defineWidget, Widget } from "@glasshome/widget-sdk";
+
+function Slider(props) {
+  let t: ReturnType<typeof setTimeout>;
+  const later = (v: number) => {
+    clearTimeout(t);
+    t = setTimeout(() => send(v), 300);
+  };
+  return (
+    <>
+      <Widget
+        slide={{
+          value: level(),
+          onChange: (v) => {
+            clearTimeout(t);
+            t = setTimeout(() => send(v), 300);
+          },
+        }}
+      />
+      <Widget slide={{ value: level(), onChange: later }} />
+      <Widget slide={{ value: level(), onChange: setLevel }} />
+    </>
+  );
+}
+
+export default defineWidget({ component: Slider });

@@ -1,0 +1,3 @@
+import type { Field } from "@glasshome/widget-sdk";
+
+export type Lamp = Field<string>;

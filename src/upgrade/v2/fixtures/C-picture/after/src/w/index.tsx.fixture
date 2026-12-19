@@ -1,0 +1,12 @@
+import { useEntity, field, defineWidget, type Infer } from "@glasshome/widget-sdk";
+
+const settings = { player: field.entity("media_player") };
+type Config = Infer<typeof settings>;
+
+function Art(props: { config: Config }) {
+  const player = useEntity(() => props.config.player);
+  const url = () => player()?.picture;
+  return <img src={url()} />;
+}
+
+export default defineWidget({ settings, component: Art });

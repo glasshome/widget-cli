@@ -1,0 +1,14 @@
+import { defineWidget, field, hassMediaUrl, useEntity, type Infer } from "@glasshome/widget-sdk";
+
+const settings = { player: field.entity("media_player") };
+type Config = Infer<typeof settings>;
+
+const cover = (path: string) => hassMediaUrl(path);
+
+function W(props: { config: Config }) {
+  const player = useEntity(() => props.config.player);
+  const src = () => hassMediaUrl(player()?.media?.title);
+  return <img src={src()} alt={cover("x")} />;
+}
+
+export default defineWidget({ settings, component: W });

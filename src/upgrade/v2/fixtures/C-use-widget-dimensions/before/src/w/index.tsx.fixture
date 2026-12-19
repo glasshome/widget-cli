@@ -1,0 +1,13 @@
+import { Widget, useWidgetDimensions } from "@glasshome/widget-sdk";
+
+function Inner() {
+  const dims = useWidgetDimensions();
+  const w = () => dims().width;
+  return <b>{w()}</b>;
+}
+
+export default function W(props) {
+  const dims = useWidgetDimensions();
+  const w = () => dims().width;
+  return <Widget><Inner />{w()}</Widget>;
+}

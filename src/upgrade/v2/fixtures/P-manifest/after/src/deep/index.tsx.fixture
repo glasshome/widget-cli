@@ -1,0 +1,7 @@
+import { defineWidget } from "@glasshome/widget-sdk";
+
+function Deep() {
+  return <div />;
+}
+
+export default defineWidget({ manifest: { name: "deep", icon: "mdi:door" }, component: Deep });

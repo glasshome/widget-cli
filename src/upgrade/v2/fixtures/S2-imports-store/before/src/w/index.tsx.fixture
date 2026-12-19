@@ -1,0 +1,8 @@
+import { createSignal } from "solid-js";
+import { createStore, reconcile } from "solid-js/store";
+
+export default function W(props) {
+  const [rows, setRows] = createStore({ list: [] as string[] });
+  const [n] = createSignal(0);
+  return <button onClick={() => setRows("list", reconcile(["a"]))}>{n()}</button>;
+}

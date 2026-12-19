@@ -1,0 +1,22 @@
+import { defineWidget, Widget } from "@glasshome/widget-sdk";
+
+interface ShellProps {
+  tap?: Parameters<typeof Widget>[0]["tap"];
+  hold?: Parameters<typeof Widget>[0]["hold"];
+  slide?: Parameters<typeof Widget>[0]["slide"];
+  children?: any;
+}
+
+function Shell(props: ShellProps) {
+  return <Widget tap={props.tap} hold={props.hold} slide={props.slide}>{props.children}</Widget>;
+}
+
+function Fan(props) {
+  return (
+    <Shell tap={toggle} slide={{ value: level(), onChange: setLevel }}>
+      <Widget.Head />
+    </Shell>
+  );
+}
+
+export default defineWidget({ component: Fan });

@@ -1,0 +1,15 @@
+import { defineWidget, useHome, Widget } from "@glasshome/widget-sdk";
+
+function Sky() {
+  const home = useHome();
+  return (
+    <Widget>
+      <Widget.Head name={home().daylight.phase} />
+    </Widget>
+  );
+}
+
+export default defineWidget({
+  manifest: { name: "Sky", minSize: { w: 1, h: 1 }, maxSize: { w: 2, h: 2 } },
+  component: Sky,
+});

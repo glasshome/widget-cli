@@ -1,0 +1,4 @@
+{
+  "extends": "@glasshome/widget-sdk/tsconfig",
+  "include": ["src"]
+}

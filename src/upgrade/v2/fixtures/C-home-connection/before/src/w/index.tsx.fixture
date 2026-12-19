@@ -1,0 +1,8 @@
+import { useConnection } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const conn = useConnection();
+  const online = () => conn.isConnected();
+  const label = () => useConnection().status();
+  return <b>{String(online())}{label()}</b>;
+}

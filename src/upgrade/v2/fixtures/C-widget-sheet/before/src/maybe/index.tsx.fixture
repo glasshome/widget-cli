@@ -1,0 +1,15 @@
+import { defineWidget, useWidgetDialog, Widget, WidgetDialog } from "@glasshome/widget-sdk";
+
+function Maybe(props) {
+  const { dialogProps, openDialog } = useWidgetDialog();
+  return (
+    <>
+      <Widget tap={() => openDialog()}>
+        <Widget.Head />
+      </Widget>
+      <WidgetDialog {...dialogProps} {...(hasRows() ? { sheet: () => <Rows /> } : {})} />
+    </>
+  );
+}
+
+export default defineWidget({ component: Maybe });

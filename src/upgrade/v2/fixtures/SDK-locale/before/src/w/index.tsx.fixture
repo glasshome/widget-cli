@@ -1,0 +1,7 @@
+import { useLocale } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const locale = useLocale();
+  const tag = useLocale();
+  return <b>{locale()}{tag()}</b>;
+}

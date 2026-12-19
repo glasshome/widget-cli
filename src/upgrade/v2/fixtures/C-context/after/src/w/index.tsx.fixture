@@ -1,0 +1,13 @@
+import { useWidget } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const widget = useWidget();
+  const material = widget.material;
+  const d = widget.dashboard;
+  const v = widget.member;
+  let m;
+  try {
+    m = widget.material;
+  } catch {}
+  return <b>{material().id}{d()?.id}{v()?.name}{m?.()?.id}</b>;
+}

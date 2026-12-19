@@ -1,0 +1,17 @@
+import { defineWidget, field, getEntityAttribute, useEntity, type Infer } from "@glasshome/widget-sdk";
+
+const settings = { heat: field.entity("climate"), lock: field.entity("lock") };
+type Config = Infer<typeof settings>;
+
+function W(props: { config: Config }) {
+  const heat = useEntity(() => props.config.heat);
+  const lock = useEntity(() => props.config.lock);
+  const now = () => getEntityAttribute(heat(), "current_temperature", 0);
+  const doing = () => getEntityAttribute(heat(), "hvac_action", "idle");
+  const code = () => getEntityAttribute(lock(), "code_format", "");
+  const plain = () => getEntityAttribute(heat(), "current_humidity");
+  const dynamic = (key: string) => getEntityAttribute(lock(), key, 0) + 1;
+  return <b>{[now(), doing(), code(), plain(), dynamic("x")]}</b>;
+}
+
+export default defineWidget({ settings, component: W });

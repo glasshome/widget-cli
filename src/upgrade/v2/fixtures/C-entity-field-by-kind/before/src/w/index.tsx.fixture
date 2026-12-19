@@ -1,0 +1,9 @@
+import { byDomain } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const lights = () => byDomain().light ?? [];
+  const helpers = () => byDomain().input_boolean;
+  const scripts = () => byDomain().script;
+  const other = () => byDomain()[props.kind];
+  return <b>{lights().length}{helpers()?.length}{scripts()?.length}{other()?.length}</b>;
+}

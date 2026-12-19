@@ -1,0 +1,21 @@
+import { defineWidget, Widget, useEntityCommand } from "@glasshome/widget-sdk";
+
+function More(props) {
+  const player = useEntityCommand(() => props.config.player, "volume");
+  const climate = useEntityCommand(() => props.config.climate, "setpoint");
+  const lamp = useEntityCommand(() => props.config.lamp, "color");
+  const panel = useEntityCommand(() => props.config.panel, "arm");
+  const night = useEntityCommand(() => "script.night", "press");
+  const volume = (v: number) =>
+    player.run(v * 100);
+  const band = (low: number, high: number) =>
+    climate.run({ low: low, high: high });
+  const tint = (h: number, s: number) =>
+    lamp.run({ h: h, s: s });
+  const arm = (code: string) =>
+    panel.run({ mode: "armed_home", code: code });
+  const scene = () => night.run();
+  return <Widget tap={scene}>{[volume, band, tint, arm]}</Widget>;
+}
+
+export default defineWidget({ component: More });

@@ -1,0 +1,6 @@
+import { useTranslation } from "@glasshome/widget-sdk";
+
+export function useKwh() {
+  const { t } = useTranslation();
+  return () => t("kwh");
+}

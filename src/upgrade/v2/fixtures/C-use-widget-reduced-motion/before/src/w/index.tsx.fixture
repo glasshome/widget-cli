@@ -1,0 +1,6 @@
+import { useReducedMotion } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const reduced = useReducedMotion();
+  return <b>{String(reduced())}</b>;
+}

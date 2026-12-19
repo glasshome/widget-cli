@@ -1,0 +1,10 @@
+import { defineWidget, Widget } from "@glasshome/widget-sdk";
+import { render } from "solid-js/web";
+
+export default defineWidget({
+  manifest: { name: "A", minSize: { w: 1, h: 1 }, maxSize: { w: 2, h: 2 }, capabilities: [] },
+  component: () => {
+    console.log(render);
+    return <Widget />;
+  },
+});

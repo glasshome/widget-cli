@@ -1,0 +1,27 @@
+import { Widget, WidgetGlyph, WidgetHead } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  return (
+    <>
+      <div>
+        <Widget.Head icon="mdi:lamp" />
+        <Widget.Glyph />
+      </div>
+      <div>
+        <Widget.Glyph icon="mdi:lamp" />
+        <Widget.Head icon="mdi:lamp" />
+      </div>
+      <div>
+        <Widget.Head icon="mdi:lamp" />
+        <Widget.Glyph icon="mdi:bulb" />
+      </div>
+      <div>
+        <WidgetHead icon="mdi:lamp" />
+        <WidgetGlyph icon="mdi:bulb" />
+      </div>
+      <div>
+        <Widget.Glyph icon="mdi:bulb" class="faint" />
+      </div>
+    </>
+  );
+}

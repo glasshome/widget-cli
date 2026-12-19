@@ -1,0 +1,15 @@
+import { defineWidget, field } from "@glasshome/widget-sdk";
+
+const settings = { entities: field.entities("light") };
+
+function Porch(props) {
+  return <h2>{props.config.title}</h2>;
+}
+
+export default defineWidget({
+  manifest: {
+    examples: [{ size: { w: 2, h: 2 }, config: { entities: [] } }],
+  },
+  settings,
+  component: Porch,
+});

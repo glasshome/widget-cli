@@ -1,0 +1,1 @@
+export const manifest = { name: "dyn", icon: "mdi:door" };

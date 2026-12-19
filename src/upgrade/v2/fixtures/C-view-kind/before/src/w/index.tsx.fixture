@@ -1,0 +1,26 @@
+import { defineWidget, field, useEntity, useEntities, type Infer } from "@glasshome/widget-sdk";
+
+const settings = { lamp: field.entity("light"), any: field.entities("switch") };
+type Config = Infer<typeof settings>;
+
+function W(props: { config: Config }) {
+  const lamp = useEntity(() => props.config.lamp);
+  const all = useEntities(() => props.config.any);
+  const isBinary = () => lamp()?.domain === "light";
+  const word = () => lamp()?.domain;
+  const guest = () => all().filter((e) => e.domain === "input_boolean");
+  const named = (e: { domain: string }) => e.domain;
+  const kinds = () => all().map((e) => e.domain);
+  const split = () => {
+    const { domain } = lamp()!;
+    return domain;
+  };
+  const service = { domain: "light" };
+  return <b>{[isBinary(), word(), guest(), named(service), kinds(), split()]}</b>;
+}
+
+export default defineWidget({
+  settings,
+  manifest: { capabilities: [{ domain: "light", access: "read" }] },
+  component: W,
+});

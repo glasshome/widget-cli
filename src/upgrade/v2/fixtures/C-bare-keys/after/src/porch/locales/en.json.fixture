@@ -1,0 +1,11 @@
+{
+  "title": "Porch",
+  "line": "Lights",
+  "on": "On",
+  "off": "Off",
+  "porch.pinned": "Pinned",
+  "porch.loose": "Loose",
+  "door": "Door",
+  "read": "Read",
+  "porch.stray": "Stray"
+}

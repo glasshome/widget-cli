@@ -1,0 +1,44 @@
+import { defineWidget, field, useEntity, type EntityView, type Infer } from "@glasshome/widget-sdk";
+
+const settings = {
+  heat: field.entity("climate"),
+  lamp: field.entity("light"),
+  player: field.entity("media_player"),
+  cam: field.entity("camera"),
+  sky: field.entity("weather"),
+  lock: field.entity("lock"),
+};
+type Config = Infer<typeof settings>;
+
+function W(props: { config: Config }) {
+  const heat = useEntity(() => props.config.heat);
+  const lamp = useEntity(() => props.config.lamp);
+  const player = useEntity(() => props.config.player);
+  const cam = useEntity(() => props.config.cam);
+  const sky = useEntity(() => props.config.sky);
+  const lock = useEntity(() => props.config.lock);
+  const now = () => heat()?.attributes.current_temperature;
+  const doing = () => heat()?.attributes.hvac_action;
+  const level = () => Math.round((lamp()?.attributes.brightness ?? 0) / 255 * 100);
+  const loose = () => (lamp()?.attributes.brightness ?? 0) / 255 * 100;
+  const raw = () => lamp()?.attributes.brightness;
+  const vol = () => Math.round((player()?.attributes.volume_level ?? 0) * 100);
+  const members = () => player()?.attributes.group_members;
+  const at = () => player()?.attributes.media_position;
+  const title = () => player()?.attributes.media_title;
+  const sound = () => player()?.attributes.sound_mode;
+  const model = () => cam()?.attributes.model_name;
+  const temp = () => sky()?.attributes.temperature;
+  const wind = () => sky()?.attributes.wind_speed;
+  const code = () => lock()?.attributes.code_format;
+  const name = () => lamp()?.attributes.friendly_name;
+  const all = () => ({ ...heat()?.attributes });
+  const wrong = () => lamp()?.attributes.current_temperature;
+  return <b>{[now(), doing(), level(), loose(), raw(), vol(), members(), at(), title(), sound(), model(), temp(), wind(), code(), name(), all(), wrong()]}</b>;
+}
+
+function describe(e: EntityView<"light">) {
+  return e.attributes.effect_list;
+}
+
+export default defineWidget({ settings, component: W });

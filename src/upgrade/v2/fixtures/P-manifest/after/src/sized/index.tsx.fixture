@@ -1,0 +1,13 @@
+import { defineWidget } from "@glasshome/widget-sdk";
+
+function Sized() {
+  return <div />;
+}
+
+export default defineWidget({
+  manifest: { name: "sized", minSize: { w: 1, h: 1 },
+      icon: "mdi:door-open",
+      capabilities: [{ domain: "binary_sensor", access: "read" }]
+},
+  component: Sized,
+});

@@ -1,0 +1,11 @@
+import { ResponsiveDialogClose, SectionIcon, SectionTitle } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  return (
+    <>
+      <SectionIcon icon="mdi:lamp" />
+      <SectionTitle>{t("porch.lights")}</SectionTitle>
+      <ResponsiveDialogClose>x</ResponsiveDialogClose>
+    </>
+  );
+}

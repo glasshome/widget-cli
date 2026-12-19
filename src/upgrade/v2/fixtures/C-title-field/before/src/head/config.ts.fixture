@@ -1,0 +1,3 @@
+import { field } from "@glasshome/widget-sdk";
+
+export const settings = { title: field.text({ title: "Title" }) };

@@ -1,0 +1,7 @@
+import { defineWidget } from "@glasshome/widget-sdk";
+
+declare function render(): JSX.Element;
+
+export default defineWidget({ manifest: { name: "w" }, component: (props) => (props.config.on ? "on" : 0) });
+
+export const other = defineWidget({ manifest: { name: "v" }, component: (props): any => render() });

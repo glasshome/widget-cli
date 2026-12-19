@@ -1,0 +1,5 @@
+import { Input } from "@glasshome/ui";
+
+export default function W(props) {
+  return <Input type="date" value={day()} onInput={(e) => setDay(e.currentTarget.value)} />;
+}

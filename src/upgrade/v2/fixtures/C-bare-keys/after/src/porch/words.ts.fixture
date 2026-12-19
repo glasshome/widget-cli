@@ -1,0 +1,13 @@
+const STATE = { on: "on", off: "off" };
+const LOOSE = { a: "porch.loose" };
+const KINDS = { door: "door" };
+
+type T = (key: string) => string;
+
+function pick(t: T, words: Record<string, string>, key: string): string {
+  return Object.hasOwn(words, key) ? t(words[key] ?? "") : key;
+}
+
+export const word = (t: T, on: boolean) => t(STATE[on ? "on" : "off"]);
+export const loose = () => LOOSE.a.toUpperCase();
+export const kind = (t: T, key: string) => pick(t, KINDS, key);

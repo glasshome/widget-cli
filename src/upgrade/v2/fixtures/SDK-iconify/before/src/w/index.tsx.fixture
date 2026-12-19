@@ -1,0 +1,10 @@
+import { Widget } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  return (
+    <Widget>
+      <iconify-icon icon="mdi:lamp" />
+      <iconify-icon icon="mdi:door">x</iconify-icon>
+    </Widget>
+  );
+}

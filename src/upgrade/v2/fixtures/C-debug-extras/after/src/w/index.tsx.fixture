@@ -1,0 +1,11 @@
+import { defineWidget, Widget } from "@glasshome/widget-sdk";
+
+function Lamp(props) {
+  return (
+    <Widget debug={{ seen: n() }}>
+      <Widget.Head />
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Lamp });

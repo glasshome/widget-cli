@@ -1,0 +1,13 @@
+import { Progress, Widget } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  return (
+    <>
+      <Widget.Meter value={v()} range={{ min: 0, max: 60 }} tone={c()} />
+      <Widget.Meter value={v()} />
+      <Progress value={v()} getValueLabel={() => "x"} />
+      <Progress value={v()} minValue={lo()} />
+      <Progress value={v()} {...rest} />
+    </>
+  );
+}

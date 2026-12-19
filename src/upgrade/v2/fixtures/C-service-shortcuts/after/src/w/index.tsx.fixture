@@ -1,0 +1,24 @@
+import {
+  defineWidget,
+  field,
+  useTurnOff,
+  Widget, useEntityCommand } from "@glasshome/widget-sdk";
+
+const settings = { entity: field.entity("light"), blind: field.entity("cover") };
+
+function Many(props) {
+  const porch = useEntityCommand(() => "light.porch", "power");
+  const entity = useEntityCommand(() => props.config.entity, "power");
+  const blind = useEntityCommand(() => props.config.blind, "open");
+  const off = useTurnOff();
+  return (
+    <Widget>
+      <button onClick={() => porch.run(true)}>a</button>
+      <button onClick={() => entity.run(!entity.value())}>b</button>
+      <button onClick={() => blind.run(!blind.value())}>c</button>
+      <button onClick={(e) => off(e.currentTarget.dataset.id)}>d</button>
+    </Widget>
+  );
+}
+
+export default defineWidget({ settings, component: Many });

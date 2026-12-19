@@ -1,0 +1,8 @@
+import { asset } from "@glasshome/widget-sdk";
+
+const dusk = asset("dusk.png");
+
+export default function W(props) {
+  const night = asset("night.png");
+  return <img src={night ?? dusk ?? ""} />;
+}

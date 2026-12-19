@@ -1,0 +1,14 @@
+import { useHassConfig, useHome, useTranslation } from "@glasshome/widget-sdk";
+import { useHass } from "@glasshome/widget-sdk/hass";
+
+export default function W(props) {
+  const home = useHome();
+  const hass = useHass();
+  const { language } = useTranslation();
+  const zone = () => home().timeZone;
+  const units = () => home().units;
+  const version = () => hass.version();
+  const lang = () => language();
+  const name = () => useHassConfig()().location_name;
+  return <b>{zone()}{String(units())}{version()}{lang()}{name()}</b>;
+}

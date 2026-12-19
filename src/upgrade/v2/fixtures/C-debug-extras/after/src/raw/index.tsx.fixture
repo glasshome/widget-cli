@@ -1,0 +1,11 @@
+import { buildDebugData, defineWidget, Widget } from "@glasshome/widget-sdk";
+
+function Raw(props) {
+  return (
+    <Widget>
+      <pre>{JSON.stringify(buildDebugData(props.config, ents()).entities)}</pre>
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Raw });

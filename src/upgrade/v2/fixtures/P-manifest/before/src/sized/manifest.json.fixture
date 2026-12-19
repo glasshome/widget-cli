@@ -1,0 +1,7 @@
+{
+  "name": "sized",
+  "version": "1.0.0",
+  "minSize": { "w": 1, "h": 1 },
+  "capabilities": [{ "domain": "binary_sensor", "access": "read" }],
+  "icon": "mdi:door-open"
+}

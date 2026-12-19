@@ -1,0 +1,23 @@
+import { defineWidget, field, useEntities, Widget } from "@glasshome/widget-sdk";
+
+const settings = { entities: field.entities("light") };
+
+function Porch(props) {
+  const ents = useEntities(() => props.config.entities);
+  return (
+    <>
+      <Widget.Head
+        icon="mdi:door"
+        name={props.config.title || ents()[0]?.name || "Porch"}
+        count={props.config.entities.length}
+      />
+      <Widget.Head homeName={home()} />
+      <Widget sheet={() => <Rows />}>
+        <Widget.Head name={props.config.title || ents()[0]?.name || "Porch"} />
+      </Widget>
+      <Widget.Head name={t("porch.name")} icon="mdi:lamp" />
+    </>
+  );
+}
+
+export default defineWidget({ manifest, settings, component: Porch });

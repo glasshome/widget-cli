@@ -1,0 +1,12 @@
+import { catalogsOf } from "./catalog";
+
+const word = (dir: string, tag: string, key: string): string => {
+  const text = catalogsOf(dir)[tag]?.[key];
+  if (text === undefined) throw new Error(`${dir} ${tag} ${key}`);
+  return text;
+};
+
+const label = (key: string): string => `#${key}`;
+
+export const read = word("porch", "en", "read");
+export const stray = label("porch.stray");

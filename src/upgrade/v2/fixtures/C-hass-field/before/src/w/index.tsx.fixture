@@ -1,0 +1,14 @@
+import { defineWidget, field } from "@glasshome/widget-sdk";
+
+const settings = {
+  night: field.entity("script"),
+  flags: field.entities("input_boolean"),
+  list: field.entity("todo"),
+  lamp: field.entity("light"),
+};
+
+function W() {
+  return <b />;
+}
+
+export default defineWidget({ settings, component: W });

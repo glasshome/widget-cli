@@ -1,0 +1,12 @@
+import { createContext } from "solid-js";
+
+interface Room {
+  name: string;
+}
+
+const Ctx = createContext<Room>();
+const Count = createContext<number>(0);
+
+export default function W(props) {
+  return <p>{String(Ctx)}{String(Count)}{props.title}</p>;
+}

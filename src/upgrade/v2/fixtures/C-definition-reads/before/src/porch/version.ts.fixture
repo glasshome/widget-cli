@@ -1,0 +1,3 @@
+import porch from "./index";
+
+export const version = porch.configVersion;

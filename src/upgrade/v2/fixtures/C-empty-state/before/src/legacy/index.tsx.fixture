@@ -1,0 +1,11 @@
+import { Icon, defineWidget, Widget } from "@glasshome/widget-sdk";
+
+function Legacy(props) {
+  return (
+    <Widget emptyState={{ icon: <Icon icon="mdi:gauge" />, title: "No sensor" }}>
+      <b />
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Legacy });

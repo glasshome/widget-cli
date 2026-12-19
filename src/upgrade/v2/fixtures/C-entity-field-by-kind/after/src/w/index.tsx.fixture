@@ -1,0 +1,12 @@
+import { byDomain, useEntities } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const lightViews = useEntities({ kind: "light" });
+  const switchViews = useEntities({ kind: "switch" });
+  const sceneViews = useEntities({ kind: "scene" });
+  const lights = () => lightViews().map((e) => e.id);
+  const helpers = () => switchViews().map((e) => e.id);
+  const scripts = () => sceneViews().map((e) => e.id);
+  const other = () => byDomain()[props.kind];
+  return <b>{lights().length}{helpers()?.length}{scripts()?.length}{other()?.length}</b>;
+}

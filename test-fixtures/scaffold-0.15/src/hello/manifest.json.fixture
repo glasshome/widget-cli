@@ -1,0 +1,24 @@
+{
+  "name": "Hello",
+  "description": "A GlassHome dashboard widget: hello",
+  "minSize": {
+    "w": 1,
+    "h": 1
+  },
+  "maxSize": {
+    "w": 8,
+    "h": 8
+  },
+  "defaultSize": {
+    "w": 2,
+    "h": 2
+  },
+  "sdkVersion": "^1.19.0",
+  "capabilities": [
+    {
+      "domain": "sensor",
+      "access": "read"
+    }
+  ],
+  "version": "0.1.0"
+}

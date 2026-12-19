@@ -1,0 +1,14 @@
+import { state, useStore, useEntities } from "@glasshome/widget-sdk";
+import { useHass } from "@glasshome/widget-sdk/hass";
+
+export default function W(props) {
+  const hass = useHass();
+  const all = useEntities({});
+  const few = useStore((s) => s.hass);
+  const url = () => hass.mediaUrl(props.path);
+  const tpl = () => hass.mediaUrl(props.path);
+  const dev = () => state.devices[props.id];
+  const ids = () => Object.keys(all());
+  const one = () => all()["light.a"];
+  return <b>{ids().length}{String(one())}{String(few())}{url()}{tpl()}{dev()?.name}</b>;
+}

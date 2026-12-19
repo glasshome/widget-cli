@@ -1,0 +1,10 @@
+import { defineWidget, field, type Infer } from "@glasshome/widget-sdk";
+
+const settings = { light: field.entity("light") };
+type LampConfig = Infer<typeof settings>;
+
+function Lamp(props: { config: LampConfig }) {
+  return <b>{props.config.light}</b>;
+}
+
+export default defineWidget<LampConfig>({ settings, component: Lamp });

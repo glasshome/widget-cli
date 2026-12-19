@@ -1,0 +1,19 @@
+import { defineWidget, Widget } from "@glasshome/widget-sdk";
+
+function Idle() {
+  return (
+    <Widget>
+      <Widget.Head name="Idle" />
+    </Widget>
+  );
+}
+
+export default defineWidget({
+  manifest: {
+    name: "Idle",
+    capabilities: [{ domain: "lock", access: "control" }],
+    minSize: { w: 1, h: 1 },
+    maxSize: { w: 2, h: 2 },
+  },
+  component: Idle,
+});

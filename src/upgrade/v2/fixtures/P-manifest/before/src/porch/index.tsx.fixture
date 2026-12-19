@@ -1,0 +1,7 @@
+import { defineWidget } from "@glasshome/widget-sdk";
+
+function Porch() {
+  return <div />;
+}
+
+export default defineWidget({ component: Porch });

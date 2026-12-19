@@ -1,0 +1,10 @@
+import { useWidgetDialog } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  return <b />;
+}
+
+export function Closing(props) {
+  const { closeDialog } = useWidgetDialog();
+  return <button onClick={() => closeDialog()} />;
+}

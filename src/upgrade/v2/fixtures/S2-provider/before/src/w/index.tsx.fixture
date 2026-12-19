@@ -1,0 +1,7 @@
+import { createContext } from "solid-js";
+
+const Ctx = createContext<number>(0);
+
+export default function W(props) {
+  return <Ctx.Provider value={1}>{props.children}</Ctx.Provider>;
+}

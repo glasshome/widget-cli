@@ -1,0 +1,14 @@
+import { Suspense, SuspenseList } from "solid-js";
+
+declare function Spin(): unknown;
+declare function Rows(): unknown;
+
+export default function W(props) {
+  return (
+    <SuspenseList revealOrder="forwards">
+      <Suspense fallback={<Spin />}>
+        <Rows />
+      </Suspense>
+    </SuspenseList>
+  );
+}

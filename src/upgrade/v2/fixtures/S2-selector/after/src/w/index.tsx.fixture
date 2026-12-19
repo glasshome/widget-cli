@@ -1,0 +1,7 @@
+import { createSelector, createSignal } from "solid-js";
+
+export default function W(props) {
+  const [selected] = createSignal("a");
+  const isSelected = createSelector(selected);
+  return <p>{isSelected("a") ? "yes" : "no"}</p>;
+}

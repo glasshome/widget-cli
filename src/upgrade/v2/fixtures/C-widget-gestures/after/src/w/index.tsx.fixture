@@ -1,0 +1,11 @@
+import { defineWidget, Widget } from "@glasshome/widget-sdk";
+
+function Lamp(props) {
+  return (
+    <Widget tap={toggle} slide={{ value: level(), onChange: setLevel, scrollWheelStep: 0 }}>
+      <Widget.Head />
+    </Widget>
+  );
+}
+
+export default defineWidget({ component: Lamp });

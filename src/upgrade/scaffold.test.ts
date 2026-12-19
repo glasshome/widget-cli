@@ -1,0 +1,55 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test } from "bun:test";
+import { runBuild } from "../build/run-build";
+import type { ReportItem } from "../cli/report";
+import { renderScaffold, SCAFFOLD_PINS } from "../scaffold/render";
+import { fixtureGit, gitCopy } from "../../test-fixtures/run-copy";
+import { runUpgrade, type UpgradeDeps } from "./run";
+
+const PINS = { solid: "2.0.5", web: "2.0.5", typescript: "7.0.2" };
+const TO = "2.0.0";
+const DEPS: UpgradeDeps = {
+  install: async () => ({ ok: true, stderr: "" }),
+  build: runBuild,
+  sdkPackage: async () => PINS,
+};
+
+function commit(dir: string, message: string): void {
+  fixtureGit(dir, "commit", "-qam", message);
+}
+
+const typeErrors = (items: readonly ReportItem[]): string[] =>
+  items
+    .filter((item) => item.rule === "CHECK-types")
+    .map((item) => `${item.file}:${item.line} ${item.message.split(":")[0]}`);
+
+// test-change-ok the Widget.Content compiler error now folds into its C-content fix line
+const OPEN_GAPS: string[] = [];
+const OPEN_ERRORS = 4;
+
+for (const name of ["scaffold-0x", "scaffold-0.15"]) {
+  test(`${name} upgrades to the SDK 2 scaffold and stays there`, async () => {
+    const dir = gitCopy(name);
+    const { description } = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+    const first = await runUpgrade(dir, { to: TO }, DEPS);
+    expect(typeErrors(first.items)).toEqual(OPEN_GAPS);
+    expect(first.build).toEqual({ ok: false, errors: OPEN_ERRORS, widgets: 1 });
+    const want = renderScaffold({ name: "hello", description });
+    const sdkPin = `"@glasshome/widget-sdk": "${SCAFFOLD_PINS["@glasshome/widget-sdk"]}"`;
+    want["package.json"] = (want["package.json"] ?? "").replace(
+      sdkPin,
+      `"@glasshome/widget-sdk": "${TO}"`,
+    );
+    for (const file of ["package.json", "tsconfig.json"]) {
+      expect(readFileSync(join(dir, file), "utf8")).toBe(want[file] ?? "");
+    }
+    for (const gone of [".mise.toml", "vite.config.ts", "src/hello/manifest.json"]) {
+      expect(existsSync(join(dir, gone))).toBe(false);
+    }
+    commit(dir, "upgrade");
+    const second = await runUpgrade(dir, { to: TO }, DEPS);
+    expect(second.summary.done).toBe(0);
+    expect(second.items).toEqual(first.items.filter((item) => item.status === "fix"));
+  });
+}

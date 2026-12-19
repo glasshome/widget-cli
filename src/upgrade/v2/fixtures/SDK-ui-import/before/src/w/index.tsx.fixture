@@ -1,0 +1,5 @@
+import { Icon, Button, SchemaForm } from "@glasshome/ui/solid";
+
+export default function W(props) {
+  return <Button><Icon icon="mdi:lamp" /><SchemaForm /></Button>;
+}

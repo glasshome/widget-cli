@@ -1,0 +1,8 @@
+import { useService, useWidgetContext } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const ctx = useWidgetContext();
+  const night = () => ctx.callService("script", "turn_on", { variables: { mode: "night" } }, { entity_id: "script.night" });
+  const add = () => useService().callService("todo", "add_item", { item: "Milk" }, { entity_id: props.id });
+  return <b onClick={night}>{String(add)}</b>;
+}

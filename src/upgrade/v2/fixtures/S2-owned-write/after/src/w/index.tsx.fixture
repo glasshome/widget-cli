@@ -1,0 +1,12 @@
+import { createMemo, createSignal } from "solid-js";
+
+export default function W(props) {
+  const [count, setCount] = createSignal(0);
+  const [seen, setSeen] = createSignal(false);
+  setCount(1);
+  const n = createMemo(() => {
+    setSeen(true);
+    return count();
+  });
+  return <p onClick={() => setCount(2)}>{n()}{String(seen())}</p>;
+}

@@ -1,0 +1,12 @@
+import { Widget, WidgetDialog } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  return (
+    <>
+      <Widget>
+        <Widget.Backdrop src={url()} />
+      </Widget>
+      <WidgetDialog />
+    </>
+  );
+}

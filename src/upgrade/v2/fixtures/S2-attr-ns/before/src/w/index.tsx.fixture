@@ -1,0 +1,15 @@
+declare const flag: () => boolean;
+declare const maybe: () => boolean | undefined;
+
+export default function W(props) {
+  const t = "tip";
+  const h = () => true;
+  const v = () => "text";
+  return (
+    <div>
+      <i attr:title={t} bool:hidden={h()} prop:value={v()} />
+      <i attr:title={t} title="own" />
+      <i attr:data-a={false} attr:data-b={flag()} attr:data-c={maybe()} attr:data-d={props.x} />
+    </div>
+  );
+}

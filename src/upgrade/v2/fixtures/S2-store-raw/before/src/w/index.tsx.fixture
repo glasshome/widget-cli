@@ -1,0 +1,8 @@
+import { $RAW, createMutable, createStore } from "solid-js/store";
+
+export default function W(props) {
+  const [timeline] = createStore({ points: [1] });
+  const raw = timeline[$RAW];
+  const live = createMutable({ n: 0 });
+  return <p>{raw.points.length + live.n}</p>;
+}

@@ -1,0 +1,7 @@
+import { defineWidget } from "@glasshome/widget-sdk";
+
+function Lamp() {
+  return <div />;
+}
+
+export default defineWidget({ manifest: { name: "lamp", icon: "mdi:lamp" }, component: Lamp });

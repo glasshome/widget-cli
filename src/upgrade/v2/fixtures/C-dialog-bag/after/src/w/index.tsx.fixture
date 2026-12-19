@@ -1,0 +1,14 @@
+import {
+  WidgetDialog,
+  useWidgetDialog,
+} from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const { dialogProps } = useWidgetDialog();
+  return <WidgetDialog {...dialogProps} />;
+}
+
+export function Other(props) {
+  const { dialogProps } = useWidgetDialog();
+  return <WidgetDialog {...dialogProps} />;
+}

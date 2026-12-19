@@ -1,0 +1,9 @@
+import { defineWidget, field } from "@glasshome/widget-sdk";
+
+const settings = { lamp: field.entity("light") };
+
+function Porch() {
+  return <b />;
+}
+
+export default defineWidget({ manifest: { name: "porch" }, settings, component: Porch });

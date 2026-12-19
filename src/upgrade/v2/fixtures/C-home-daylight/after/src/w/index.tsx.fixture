@@ -1,0 +1,7 @@
+import { useHome } from "@glasshome/widget-sdk";
+
+export default function W(props) {
+  const home = useHome();
+  const sky = () => home().daylight;
+  return <b>{sky().phase}</b>;
+}

@@ -1,0 +1,7 @@
+[
+  { "status": "fix", "file": "src/w/index.css", "line": 2 },
+  { "status": "fix", "file": "src/w/index.css", "line": 5 },
+  { "status": "fix", "file": "src/w/index.css", "line": 12 },
+  { "status": "fix", "file": "src/w/index.css", "line": 13 },
+  { "status": "fix", "file": "src/w/index.tsx", "line": 3 }
+]

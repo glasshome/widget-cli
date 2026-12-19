@@ -1,0 +1,21 @@
+import { defineWidget, field, useEntities, useEntity, type EntityView, type Infer } from "@glasshome/widget-sdk";
+
+const settings = { lamp: field.entity("light"), lamps: field.entities("light"), heat: field.entity("climate"), heats: field.entities("climate"), player: field.entity("media_player"), door: field.entity("lock") };
+type Config = Infer<typeof settings>;
+
+function W(props: { config: Config; any: EntityView }) {
+  const light = useEntity(() => props.config.lamp);
+  const lights = useEntities(() => props.config.lamps);
+  const heat = useEntity(() => props.config.heat);
+  const heats = useEntities(() => props.config.heats);
+  const player = useEntity(() => props.config.player);
+  const door = useEntity(() => props.config.door);
+  return (
+    <b>
+      {[(light()?.on ?? false), lights().filter((e) => e.on).length, (heat()?.on ?? false), heats().filter((e) => e.on).length]}
+      {[(player()?.on ?? false), (door()?.on ?? false), (props.any?.on ?? false)]}
+    </b>
+  );
+}
+
+export default defineWidget({ settings, component: W });

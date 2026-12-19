@@ -1,0 +1,16 @@
+import { defineWidget, useWidgetDialog, useWidgetGestures, Widget, WidgetDialog } from "@glasshome/widget-sdk";
+
+function Tabbed(props) {
+  const { dialogProps, openDialog } = useWidgetDialog();
+  const g = useWidgetGestures(() => ({ hold: { action: openDialog } }));
+  return (
+    <>
+      <Widget gestures={g}>
+        <Widget.Head />
+      </Widget>
+      <WidgetDialog {...dialogProps} tabs={[{ id: "a" }]} />
+    </>
+  );
+}
+
+export default defineWidget({ component: Tabbed });

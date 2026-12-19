@@ -1,0 +1,26 @@
+import { defineWidget, field, useEntity, type Infer } from "@glasshome/widget-sdk";
+
+const settings = { lamp: field.entity("light") };
+type Config = Infer<typeof settings>;
+
+function W(props: { config: Config }) {
+  const lamp = useEntity(() => props.config.lamp);
+  const off = () => lamp()?.state === "unavailable";
+  const on = () => lamp()?.state !== "unavailable";
+  const unknown = () => lamp()?.state === "unknown";
+  const known = () => lamp()?.state !== "unknown";
+  const both = () => Boolean(lamp()) && lamp()?.state === "unknown";
+  const mode = (m: string) => m !== "unavailable";
+  const pair = (s: string) => s !== "unavailable" && s !== "unknown";
+  const word = () => {
+    switch (lamp()?.state) {
+      case "unavailable":
+        return "gone";
+      default:
+        return "here";
+    }
+  };
+  return <b>{[off(), on(), unknown(), known(), both(), mode("x"), pair("y"), word()]}</b>;
+}
+
+export default defineWidget({ settings, component: W });

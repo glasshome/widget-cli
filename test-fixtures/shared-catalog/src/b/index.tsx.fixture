@@ -1,0 +1,12 @@
+import { defineWidget, Widget } from "@glasshome/widget-sdk";
+import { useKwh } from "../_shared/format";
+
+export default defineWidget({
+  manifest: { name: "B", minSize: { w: 1, h: 1 }, maxSize: { w: 2, h: 2 }, capabilities: [] },
+  component: () => {
+    const kwh = useKwh();
+    return (
+      <Widget><Widget.Head name={kwh()} /></Widget>
+    );
+  },
+});

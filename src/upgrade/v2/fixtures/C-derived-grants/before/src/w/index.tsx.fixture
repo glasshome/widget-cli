@@ -1,0 +1,15 @@
+import { defineWidget, field, useEntity, useEntityCommand, Widget } from "@glasshome/widget-sdk";
+
+const settings = { entity: field.entity("light") };
+
+function Lamp(props) {
+  const lamp = useEntity(() => props.config.entity);
+  const power = useEntityCommand(lamp, "power");
+  return <Widget tap={() => power.run(!power.value())} />;
+}
+
+export default defineWidget({
+  manifest: { icon: "mdi:lamp", capabilities: [{ domain: "light", access: "read" }, { domain: "light", access: "control" }] },
+  settings,
+  component: Lamp,
+});

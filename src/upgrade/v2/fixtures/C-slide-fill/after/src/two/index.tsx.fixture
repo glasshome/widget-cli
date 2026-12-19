@@ -1,0 +1,15 @@
+import { defineWidget, Widget } from "@glasshome/widget-sdk";
+
+function Two(props) {
+  return (
+    <>
+      <Widget slide={{ value: a(), onChange: setA }}>
+      </Widget>
+      <Widget slide={{ value: b(), onChange: setB }}>
+        <Widget.Head />
+      </Widget>
+    </>
+  );
+}
+
+export default defineWidget({ component: Two });

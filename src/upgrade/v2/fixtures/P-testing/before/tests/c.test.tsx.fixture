@@ -1,0 +1,10 @@
+import { createSignal } from "solid-js";
+import { expect, test } from "bun:test";
+
+test("two reads follow two writes", () => {
+  const [on, setOn] = createSignal(false);
+  setOn(true);
+  expect(on()).toBe(true);
+  setOn(false);
+  expect(on()).toBe(false);
+});
