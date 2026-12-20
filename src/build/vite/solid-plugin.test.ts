@@ -25,5 +25,5 @@ test("buildWidgets compiles Solid JSX with no plugins passed", async () => {
 
 test("vite and the Solid plugin are exact CLI dependencies", () => {
   const pkg = JSON.parse(readFileSync(join(import.meta.dir, "../../../package.json"), "utf8"));
-  expect(pkg.dependencies).toMatchObject({ vite: "8.2.4", "@solidjs/vite-plugin": "3.0.1" });
+  expect(pkg.dependencies).toMatchObject({ vite: "8.2.6", "@solidjs/vite-plugin": "3.0.1" });
 });
