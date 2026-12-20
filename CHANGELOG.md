@@ -5,6 +5,13 @@ All notable changes to `@glasshome/widget-cli` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.3](https://github.com/glasshome/widget-cli/compare/v1.1.2...v1.1.3) (2026-12-20)
+
+
+### Bug Fixes
+
+* **deps:** vite 8.2.6 for the dev server advisory GHSA-p4f5-76q4-ffq7 ([#145](https://github.com/glasshome/widget-cli/issues/145)) ([e2e803f](https://github.com/glasshome/widget-cli/commit/e2e803ff2f7de710d3ed6669f3e1222433fd2442))
+
 ## [1.1.2](https://github.com/glasshome/widget-cli/compare/v1.1.1...v1.1.2) (2026-12-19)
 
 
