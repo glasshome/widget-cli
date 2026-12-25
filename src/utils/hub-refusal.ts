@@ -55,6 +55,15 @@ export function hubRefusal(status: number, body: unknown): CliRefusal {
       message: `${detail ?? "This version"} is already on the Hub.`,
     };
   }
+  if (
+    code === "invalid_body" &&
+    /Unrecognized keys?:.*"releaseNotes"/.test(text(answer.error) ?? "")
+  ) {
+    return {
+      code,
+      message: "This Hub does not take release notes yet. Publish again without --notes.",
+    };
+  }
   return {
     code,
     message: text(answer.message) ?? text(answer.error) ?? `The Hub answered ${status}.`,

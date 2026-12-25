@@ -41,6 +41,8 @@ glasshome-widget publish --bump patch --scope ada
 
 `--name` is needed only when the project holds several widgets, and `--scope` defaults to the package name's scope (`@ada/widgets`). The Hub assigns the version from `--bump` and the last one it published; `publish` writes no source file and logs in itself (`--re-auth` starts over).
 
+`--notes "<text>"` or `--notes-file <path>` says what is new in this version: plain text, up to 4000 characters.
+
 ## Environment
 
 | Variable | Effect |

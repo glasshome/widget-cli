@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createManualClock } from "@glasshome/widget-contract/clock";
 import { PublishRequestSchema } from "@glasshome/widget-contract";
@@ -390,4 +390,71 @@ test("a Hub that stalls the publish request ends in hub_timeout naming the step"
   expect(result.refusal).toMatchObject({ code: "hub_timeout" });
   expect(result.refusal?.message).toContain("asking to publish");
   expect(exitCode(result)).toBe(1);
+});
+
+test("--notes sends the release notes, and no flag sends no key", async () => {
+  const dir = copyOf("one-widget");
+  const hub = fixtureHub();
+  const options = { bump: "patch", scope: "ada" };
+  await publish(dir, hub, { ...options, notes: " Rain by the hour.\n" });
+  await publish(dir, hub, options);
+  expect(hub.requests[0]?.releaseNotes).toBe("Rain by the hour.");
+  expect(hub.requests[1]).toBeDefined();
+  expect("releaseNotes" in (hub.requests[1] ?? {})).toBe(false);
+});
+
+test("--notes-file sends what the file holds", async () => {
+  const dir = copyOf("one-widget");
+  const notesFile = join(dir, "NOTES.md");
+  writeFileSync(notesFile, "Rain by the hour.\n\nFaster start.\n");
+  const hub = fixtureHub();
+  await publish(dir, hub, { bump: "patch", scope: "ada", notesFile });
+  expect(hub.requests[0]?.releaseNotes).toBe("Rain by the hour.\n\nFaster start.");
+});
+
+test("notes that cannot be sent refuse before anything is built", async () => {
+  const dir = copyOf("one-widget");
+  const hub = fixtureHub();
+  const refusalOf = async (options: PublishOptions) => {
+    const result = await publish(dir, hub, { bump: "patch", scope: "ada", ...options });
+    return [result.refusal?.code, result.refusal?.message];
+  };
+  expect(await refusalOf({ notes: "New", notesFile: "NOTES.md" })).toEqual([
+    "flag_value_refused",
+    "--notes and --notes-file both name the release notes.",
+  ]);
+  expect(await refusalOf({ notesFile: join(dir, "missing.md") })).toEqual([
+    "flag_value_refused",
+    `--notes-file cannot read ${join(dir, "missing.md")}.`,
+  ]);
+  const wrongLength = "Release notes run from 1 to 4000 characters.";
+  for (const notes of ["", "  ", "a".repeat(4001)]) {
+    expect(await refusalOf({ notes })).toEqual(["flag_value_refused", wrongLength]);
+  }
+  expect(hub.requests).toEqual([]);
+  expect(existsSync(join(dir, "dist"))).toBe(false);
+});
+
+test("a Hub that knows no release notes says to publish without them, and nothing is uploaded", async () => {
+  const unknownKey = {
+    error: 'invalid body: Unrecognized key: "releaseNotes"',
+    code: "invalid_body",
+  };
+  const hub = fixtureHub({ refuse: { status: 400, body: unknownKey } });
+  const options = { bump: "patch", scope: "ada", notes: "Rain by the hour." };
+  const result = await publish(copyOf("one-widget"), hub, options);
+  expect(result.refusal).toEqual({
+    code: "invalid_body",
+    message: "This Hub does not take release notes yet. Publish again without --notes.",
+  });
+  expect(hub.uploaded).toEqual({});
+  expect(hub.confirms).toEqual([]);
+});
+
+test("another body refusal keeps the Hub's words when notes were sent", async () => {
+  const body = { error: "invalid body: displayName: Too long", code: "invalid_body" };
+  const hub = fixtureHub({ refuse: { status: 400, body } });
+  const options = { bump: "patch", scope: "ada", notes: "Rain by the hour." };
+  const result = await publish(copyOf("one-widget"), hub, options);
+  expect(result.refusal).toEqual({ code: "invalid_body", message: body.error });
 });
