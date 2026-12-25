@@ -99,6 +99,8 @@ test("flag tables", () => {
     "re-auth": { type: "boolean" },
     "min-sdk": { type: "string" },
     "allow-prerelease-dash": { type: "boolean" },
+    notes: { type: "string" },
+    "notes-file": { type: "string" },
     json: { type: "boolean" },
   });
 });
