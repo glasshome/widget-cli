@@ -226,7 +226,7 @@ async function warnIfDevModeOff(api: string, token: string): Promise<void> {
   }).catch(() => null);
   if (config?.devMode === false) {
     log.warn(
-      "Developer Mode is off, so the dashboard won't reload your widgets on save. Switch it on in Settings > General.",
+      "Developer mode is off, so the dashboard won't reload your widgets on save. Switch it on in Settings > About > Advanced.",
     );
   }
 }
