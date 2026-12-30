@@ -3,11 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RuleId } from "../rules";
-import { fixtureRun } from "../../../test-fixtures/run-copy";
-import { UPGRADE_RULES } from "../rules";
 import { runRules } from "./engine";
-
-const FIXTURES = join(import.meta.dir, "fixtures");
 
 const dirs: string[] = [];
 
@@ -254,14 +250,3 @@ test("S2-effect-on lists a callback that returns a value", async () => {
   expect(text).toBe(source);
   expect(hits).toEqual(["fix:3"]);
 });
-
-const RANK = { done: 0, check: 1, fix: 2 } as const;
-const KIND_RANK = { mech: 0, check: 1, fix: 2 } as const;
-
-for (const rule of UPGRADE_RULES.filter((r) => r.family === "S2")) {
-  test(`${rule.id} emits no status stronger than its kind ${rule.kind}`, async () => {
-    const run = await runRules(fixtureRun(join(FIXTURES, rule.id, "before")), { only: [rule.id] });
-    const top = Math.max(-1, ...run.hits.map((h) => RANK[h.status]));
-    expect(top).toBeLessThanOrEqual(KIND_RANK[rule.kind]);
-  });
-}

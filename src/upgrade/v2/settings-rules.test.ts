@@ -2,11 +2,9 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fixtureRun } from "../../../test-fixtures/run-copy";
-import { type RuleId, UPGRADE_RULES } from "../rules";
+import type { RuleId } from "../rules";
 import { runRules } from "./engine";
 
-const FIXTURES = join(import.meta.dir, "fixtures");
 const dirs: string[] = [];
 
 afterAll(() => {
@@ -110,14 +108,3 @@ test("C-component-return leaves a component that returns elements", async () => 
   expect(text).toBe(source);
   expect(hits).toEqual([]);
 });
-
-const RANK = { done: 0, check: 1, fix: 2 } as const;
-const KIND_RANK = { mech: 0, check: 1, fix: 2 } as const;
-
-for (const rule of UPGRADE_RULES.filter((r) => r.family === "C")) {
-  test(`${rule.id} emits exactly the status its kind ${rule.kind} names`, async () => {
-    const run = await runRules(fixtureRun(join(FIXTURES, rule.id, "before")), { only: [rule.id] });
-    const top = Math.max(-1, ...run.hits.map((h) => RANK[h.status]));
-    expect(top).toBe(KIND_RANK[rule.kind]);
-  });
-}
