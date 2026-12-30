@@ -2,12 +2,17 @@ import { expect, test } from "bun:test";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureRun, gitCopy, treeText } from "../../../test-fixtures/run-copy";
-import { type RuleId, ruleDoc, UPGRADE_RULES } from "../rules";
+import { ruleDoc, UPGRADE_RULES } from "../rules";
 import { applyRules, type RuleImpl, runRules } from "./engine";
 import { siteHit } from "./ast";
 
 const FIXTURES = join(import.meta.dir, "fixtures");
 const ids = readdirSync(FIXTURES);
+const RANK = { done: 0, check: 1, fix: 2 } as const;
+const KIND_RANK = { mech: 0, check: 1, fix: 2 } as const;
+// These fixtures show no site of the rule's strongest status.
+const mayStayBelowKind = (rule: (typeof UPGRADE_RULES)[number]) =>
+  rule.family === "S2" || rule.id === "P-manifest";
 
 test("every fixture names a rule and every rule has a fixture", () => {
   expect(
@@ -36,17 +41,21 @@ test("gitCopy commits every file in the copy's own repository", () => {
   expect(git("rev-list", "--count", "HEAD")).toBe("1");
 });
 
-for (const id of ids) {
-  test(`${id}: before becomes after, the listed lines match, a second run edits nothing`, async () => {
+for (const rule of UPGRADE_RULES) {
+  const { id } = rule;
+  test(`${id}: before becomes after, the listed lines match, the statuses fit its kind, a second run edits nothing`, async () => {
     const dir = fixtureRun(join(FIXTURES, id, "before"));
-    const first = await runRules(dir, { only: [id as RuleId] });
+    const first = await runRules(dir, { only: [id] });
     expect(treeText(dir)).toEqual(treeText(join(FIXTURES, id, "after")));
     expect(
       first.hits
         .filter((h) => h.status !== "done")
         .map(({ status, file, line }) => ({ status, file, line })),
     ).toEqual(JSON.parse(readFileSync(join(FIXTURES, id, "items.json"), "utf8")));
-    const second = await runRules(dir, { only: [id as RuleId] });
+    const top = Math.max(-1, ...first.hits.map((h) => RANK[h.status]));
+    if (mayStayBelowKind(rule)) expect(top).toBeLessThanOrEqual(KIND_RANK[rule.kind]);
+    else expect(top).toBe(KIND_RANK[rule.kind]);
+    const second = await runRules(dir, { only: [id] });
     expect(second.edits).toBe(0);
     expect(second.hits).toEqual(first.hits.filter((h) => h.status === "fix"));
   });
