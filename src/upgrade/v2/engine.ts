@@ -44,6 +44,13 @@ export interface RulesOptions {
   only?: readonly RuleId[];
   dry?: boolean;
   pins?: Readonly<Record<string, string>>;
+  /** A project that already holds the root's files, so a caller with many roots loads the libraries once. */
+  project?: Project;
+}
+
+export function addOwnFiles(project: Project, root: string): void {
+  const globs = ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}"];
+  project.addSourceFilesAtPaths(globs.map((glob) => join(root, glob)));
 }
 
 function openProject(root: string): Project {
@@ -51,8 +58,7 @@ function openProject(root: string): Project {
   const project = existsSync(tsConfigFilePath)
     ? new Project({ tsConfigFilePath })
     : new Project({ compilerOptions: { allowJs: false } });
-  const globs = ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}"];
-  project.addSourceFilesAtPaths(globs.map((glob) => join(root, glob)));
+  addOwnFiles(project, root);
   return project;
 }
 
@@ -302,7 +308,7 @@ export async function applyRules(
   steps: readonly RuleStep[],
   options: RulesOptions = {},
 ): Promise<RulesRun> {
-  const project = openProject(root);
+  const project = options.project ?? openProject(root);
   const files = sourceFiles(project, root);
   const original = new Map(files.map((file) => [file.getFilePath(), file.getFullText()]));
   const widgets = discoverWidgets(root);

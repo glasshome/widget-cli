@@ -103,7 +103,7 @@ const DEFAULT_PACKAGE = JSON.stringify({
   name: "f",
   devDependencies: { "@glasshome/widget-sdk": SCAFFOLD_PINS["@glasshome/widget-sdk"] },
 });
-const DEFAULT_TSCONFIG = JSON.stringify({
+export const DEFAULT_TSCONFIG = JSON.stringify({
   extends: "@glasshome/widget-sdk/tsconfig",
   include: ["src"],
 });

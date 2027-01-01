@@ -1,13 +1,31 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fixtureRun, gitCopy, treeText } from "../../../test-fixtures/run-copy";
+import { Project } from "ts-morph";
+import { DEFAULT_TSCONFIG, fixtureRun, gitCopy, treeText } from "../../../test-fixtures/run-copy";
 import { ruleDoc, UPGRADE_RULES } from "../rules";
-import { applyRules, type RuleImpl, runRules } from "./engine";
+import { addOwnFiles, applyRules, type RuleImpl, type RulesOptions, runRules } from "./engine";
 import { siteHit } from "./ast";
 
 const FIXTURES = join(import.meta.dir, "fixtures");
 const ids = readdirSync(FIXTURES);
+let kept: Project | undefined;
+
+/** runRules on one project kept for the file, since loading the libraries is nearly all of a run on a fixture. */
+async function runFixture(root: string, options: RulesOptions = {}) {
+  const tsConfigFilePath = join(root, "tsconfig.json");
+  if (readFileSync(tsConfigFilePath, "utf8") !== DEFAULT_TSCONFIG) return runRules(root, options);
+  const project = (kept ??= new Project({ tsConfigFilePath, skipAddingFilesFromTsConfig: true }));
+  addOwnFiles(project, root);
+  try {
+    return await runRules(root, { ...options, project });
+  } finally {
+    for (const file of project.getSourceFiles()) {
+      if (file.getFilePath().startsWith(`${root}/`)) file.forget();
+    }
+  }
+}
+
 const RANK = { done: 0, check: 1, fix: 2 } as const;
 const KIND_RANK = { mech: 0, check: 1, fix: 2 } as const;
 // These fixtures show no site of the rule's strongest status.
@@ -45,7 +63,7 @@ for (const rule of UPGRADE_RULES) {
   const { id } = rule;
   test(`${id}: before becomes after, the listed lines match, the statuses fit its kind, a second run edits nothing`, async () => {
     const dir = fixtureRun(join(FIXTURES, id, "before"));
-    const first = await runRules(dir, { only: [id] });
+    const first = await runFixture(dir, { only: [id] });
     expect(treeText(dir)).toEqual(treeText(join(FIXTURES, id, "after")));
     expect(
       first.hits
@@ -55,7 +73,7 @@ for (const rule of UPGRADE_RULES) {
     const top = Math.max(-1, ...first.hits.map((h) => RANK[h.status]));
     if (mayStayBelowKind(rule)) expect(top).toBeLessThanOrEqual(KIND_RANK[rule.kind]);
     else expect(top).toBe(KIND_RANK[rule.kind]);
-    const second = await runRules(dir, { only: [id] });
+    const second = await runFixture(dir, { only: [id] });
     expect(second.edits).toBe(0);
     expect(second.hits).toEqual(first.hits.filter((h) => h.status === "fix"));
   });
@@ -64,8 +82,8 @@ for (const rule of UPGRADE_RULES) {
 for (const id of ids) {
   test(`${id}: the whole rule set run twice edits nothing the second time`, async () => {
     const dir = fixtureRun(join(FIXTURES, id, "before"));
-    await runRules(dir);
-    expect((await runRules(dir)).edits).toBe(0);
+    await runFixture(dir);
+    expect((await runFixture(dir)).edits).toBe(0);
   });
 }
 
