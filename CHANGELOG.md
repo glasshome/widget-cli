@@ -5,6 +5,14 @@ All notable changes to `@glasshome/widget-cli` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1](https://github.com/glasshome/widget-cli/compare/v1.2.0...v1.2.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **scaffold:** new widgets pin widget-sdk 2.3.3 ([a65003a](https://github.com/glasshome/widget-cli/commit/a65003a2100a692f7c9723746c09f492640da2a5))
+* **scaffold:** new widgets pin widget-sdk 2.3.3 ([b1ebdc9](https://github.com/glasshome/widget-cli/commit/b1ebdc99dfb080c92a83915623065136daf237f2))
+
 ## [1.2.0](https://github.com/glasshome/widget-cli/compare/v1.1.7...v1.2.0) (2027-01-01)
 
 
