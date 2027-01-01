@@ -54,6 +54,8 @@ export const COMMANDS: Record<CommandName, { summary: string; flags: Record<stri
       "re-auth": { type: "boolean" },
       "min-sdk": { type: "string" },
       "allow-prerelease-dash": { type: "boolean" },
+      notes: { type: "string" },
+      "notes-file": { type: "string" },
       json: { type: "boolean" },
     },
   },

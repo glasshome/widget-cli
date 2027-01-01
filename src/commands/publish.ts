@@ -3,7 +3,11 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Clock } from "@glasshome/widget-contract/clock";
 import { confirm, isCancel, log, select } from "@clack/prompts";
-import { formatSchemaError, PublishRequestSchema } from "@glasshome/widget-contract";
+import {
+  formatSchemaError,
+  PublishRequestSchema,
+  WIDGET_FIELD_LIMITS,
+} from "@glasshome/widget-contract";
 import { type BuiltWidget, runBuild } from "../build/run-build";
 import { widgetDistPaths } from "../build/vite/dist-layout";
 import type { CliRefusal } from "../cli/codes";
@@ -49,6 +53,8 @@ export interface PublishOptions {
   minSdk?: string;
   allowPrereleaseDash?: boolean;
   reAuth?: boolean;
+  notes?: string;
+  notesFile?: string;
 }
 
 export interface PublishDeps {
@@ -134,6 +140,26 @@ async function resolveBump(value: string | undefined, deps: PublishDeps): Promis
     message: `--bump ${chosen} is not a bump.`,
     next: `Pass one of ${BUMPS.join(", ")}`,
   });
+}
+
+function readNotes(path: string): string | null {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+function resolveNotes({ notes, notesFile }: PublishOptions): Step<string | undefined> {
+  const refuse = (message: string) => stop({ code: "flag_value_refused", message });
+  if (notes !== undefined && notesFile !== undefined) {
+    return refuse("--notes and --notes-file both name the release notes.");
+  }
+  const given = notesFile === undefined ? notes : readNotes(notesFile);
+  if (given === null) return refuse(`--notes-file cannot read ${notesFile}.`);
+  const parsed = PublishRequestSchema.shape.releaseNotes.safeParse(given);
+  if (parsed.success) return { ok: true, value: parsed.data };
+  return refuse(`Release notes run from 1 to ${WIDGET_FIELD_LIMITS.releaseNotes} characters.`);
 }
 
 const timeoutRefusal = (err: HubTimeout): CliRefusal => ({
@@ -226,7 +252,7 @@ function payloadOf(built: BuiltWidget): Payload {
 function requestOf(
   built: BuiltWidget,
   payload: Payload,
-  target: { scope: string; bump: Bump; floor: string },
+  target: { scope: string; bump: Bump; floor: string; releaseNotes: string | undefined },
 ): PublishRequest | CliRefusal {
   const { bundle, sheet, sidecars } = payload;
   const refused = refusedSidecars(sidecars);
@@ -246,6 +272,7 @@ function requestOf(
     manifest: { ...built.manifest, sdkVersion: target.floor },
     files,
     bump: target.bump,
+    releaseNotes: target.releaseNotes,
   });
   return parsed.success
     ? parsed.data
@@ -274,7 +301,7 @@ async function uploadPayload(
 
 async function publishBuilt(
   built: BuiltWidget,
-  target: { hubUrl: string; scope: string; bump: Bump; floor: string; clock?: Clock },
+  target: Parameters<typeof requestOf>[2] & { hubUrl: string; clock?: Clock },
   asHub: ReturnType<typeof renewingCaller>,
   say: (line: string) => void,
 ): Promise<CliRefusal | null> {
@@ -331,6 +358,8 @@ export async function runPublish(
   if (!scope.ok) return refused(scope.refusal);
   const bump = await resolveBump(options.bump, deps);
   if (!bump.ok) return refused(bump.refusal);
+  const notes = resolveNotes(options);
+  if (!notes.ok) return refused(notes.refusal);
   deps.say(`Publishing as @${scope.value}`);
 
   const built = await build(cwd, name.value);
@@ -364,7 +393,14 @@ export async function runPublish(
 
   const refusal = await publishBuilt(
     widget,
-    { hubUrl, scope: scope.value, bump: bump.value, floor: floor.floor, clock: deps.clock },
+    {
+      hubUrl,
+      scope: scope.value,
+      bump: bump.value,
+      floor: floor.floor,
+      releaseNotes: notes.value,
+      clock: deps.clock,
+    },
     asHub,
     deps.say,
   );

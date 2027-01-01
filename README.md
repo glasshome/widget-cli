@@ -31,7 +31,7 @@ bunx @glasshome/widget-cli create
 
 `build` and `dev` compile SDK 2 projects with the Vite and `@solidjs/vite-plugin` this CLI ships, so a project installs neither. A project on `@glasshome/widget-sdk` 1 is refused with `sdk_major_unsupported`; `bunx @glasshome/widget-cli@1 upgrade` moves it to SDK 2.
 
-Running `glasshome-widget` with no command inside a widget project shows help.
+`glasshome-widget` with no command shows help.
 
 ## Publishing
 
@@ -39,7 +39,9 @@ Running `glasshome-widget` with no command inside a widget project shows help.
 glasshome-widget publish --bump patch --scope ada
 ```
 
-`--name` is needed only when the project holds several widgets, and `--scope` defaults to the package name's scope (`@ada/widgets`). The Hub assigns the version from `--bump` and the last one it published; `publish` writes no source file and logs in itself (`--re-auth` starts over).
+`--name` is needed only when the project holds several widgets, and `--scope` defaults to the package name's scope (`@ada/widgets`). The Hub assigns the version from `--bump`, and `publish` logs in itself (`--re-auth` starts over).
+
+`--notes "<text>"` or `--notes-file <path>` adds release notes: plain text, up to 4000 characters.
 
 ## Environment
 

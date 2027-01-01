@@ -138,6 +138,8 @@ switch (command) {
         minSdk: str(flags["min-sdk"]),
         allowPrereleaseDash: flags["allow-prerelease-dash"] === true,
         reAuth: flags["re-auth"] === true,
+        notes: str(flags.notes),
+        notesFile: str(flags["notes-file"]),
       }),
       { json },
     );

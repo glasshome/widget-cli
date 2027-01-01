@@ -210,7 +210,7 @@ export const C_CONTEXT_RULES = [
     title: "`developer()` goes",
     before: "ctx.developer()",
     after: "listed",
-    why: "developer() leaves the handle. A widget behaves the same with Developer Mode on.",
+    why: "developer() leaves the handle. A widget behaves the same with Developer mode on.",
     example: {
       lang: "tsx",
       before: "const debug = () => useWidgetContext().developer();",
